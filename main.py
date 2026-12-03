@@ -1,57 +1,45 @@
 
+import asyncio
 import flet as ft
+
 from styles import colors
+from styles.theme import configure_theme
+from screens.home import home_view
+from screens.splash import splash_view
 
 
-def main(page: ft.Page):
+async def main(page: ft.Page):
 
-    # Configurações do aplicativo
     page.title = "Lunary"
-    page.bgcolor = colors.BACKGROUND
-    page.theme_mode = ft.ThemeMode.LIGHT
-    page.padding = 24
 
-    # Dimensões para simular um celular
+    # Dimensões para desenvolvimento
     page.window.width = 390
     page.window.height = 844
 
-    # Alinhamento dos elementos
-    page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
-    page.vertical_alignment = ft.MainAxisAlignment.CENTER
+    # Configuração visual
+    configure_theme(page)
 
-    # Tema
-    page.theme = ft.Theme(
-        color_scheme_seed=colors.PRIMARY
-    )
+    # Exibir a Splash Screen
+    page.padding = 0
+    page.bgcolor = colors.SECONDARY
 
-    # Conteúdo da primeira tela
-    page.add(
-        ft.Icon(
-            ft.Icons.DARK_MODE_ROUNDED,
-            size=100,
-            color=colors.PRIMARY
-        ),
+    page.add(splash_view())
+    page.update()
 
-        ft.Text(
-            "lunary.",
-            size=48,
-            weight=ft.FontWeight.BOLD,
-            color=colors.PRIMARY
-        ),
+    # Aguardar 2 segundos
+    await asyncio.sleep(2)
 
-        ft.Text(
-            "Transforme tempo em progresso.",
-            size=16,
-            color=colors.TEXT_SECONDARY
-        ),
+    # Remover a Splash Screen
+    page.controls.clear()
 
-        ft.Text(
-            "Sua nova companhia de estudos!",
-            size=14,
-            color=colors.TEXT_PRIMARY
-        )
-    )
+    # Restaurar o visual da Home
+    page.padding = 24
+    page.bgcolor = colors.BACKGROUND
+
+    # Exibir a tela inicial
+    page.add(home_view(page))
+    page.update()
 
 
 if __name__ == "__main__":
-    ft.run(main)
+    ft.run(main, assets_dir="assets")
