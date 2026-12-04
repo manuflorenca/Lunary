@@ -1,0 +1,874 @@
+
+import sqlite3
+import flet as ft
+
+from datetime import datetime
+
+from styles import colors
+
+from services.statistics import duration_label
+
+from services.backup import (
+    MAX_BYTES,
+    PENDING,
+    RECOVERY,
+    export_backup,
+    decode_backup,
+    stage_restore,
+    cancel_restore,
+    read_limited,
+)
+
+
+def backup_view(page: ft.Page, on_back, picker):
+
+    selected_raw = None
+
+    # ==========================
+    # COMPONENTES DINÂMICOS
+    # ==========================
+
+    message = ft.Text(
+        "",
+        size=13,
+        color=colors.PRIMARY,
+        visible=False,
+    )
+
+    confirmation = ft.Column(
+        visible=False,
+        spacing=12,
+
+        horizontal_alignment=(
+            ft.CrossAxisAlignment.STRETCH
+        ),
+    )
+
+    pending_area = ft.Column(
+        visible=False,
+        spacing=12,
+
+        horizontal_alignment=(
+            ft.CrossAxisAlignment.STRETCH
+        ),
+    )
+
+    def show_message(text, error=False):
+
+        message.value = text
+
+        message.visible = bool(text)
+
+        message.color = (
+            "#AD6262"
+
+            if error
+
+            else colors.PRIMARY
+        )
+
+    # ==========================
+    # COMPONENTES AUXILIARES
+    # ==========================
+
+    def button(
+        label,
+        action,
+        background=None,
+        foreground=None,
+    ):
+
+        return ft.Container(
+            bgcolor=background or colors.PRIMARY,
+            border_radius=16,
+            padding=14,
+            alignment=ft.Alignment.CENTER,
+            on_click=action,
+
+            content=ft.Text(
+                label,
+                size=14,
+                weight=ft.FontWeight.BOLD,
+                color=foreground or colors.WHITE,
+                text_align=ft.TextAlign.CENTER,
+            ),
+        )
+
+    def menu_card(title, subtitle, icon, action):
+
+        return ft.Container(
+            bgcolor=colors.WHITE,
+            border_radius=20,
+            padding=16,
+            on_click=action,
+
+            content=ft.Row(
+                spacing=12,
+
+                controls=[
+
+                    ft.Container(
+                        bgcolor=colors.SECONDARY,
+                        border_radius=14,
+                        padding=12,
+
+                        content=ft.Icon(
+                            icon,
+                            color=colors.PRIMARY,
+                            size=25,
+                        ),
+                    ),
+
+                    ft.Column(
+                        expand=True,
+                        spacing=4,
+
+                        controls=[
+
+                            ft.Text(
+                                title,
+                                size=15,
+                                weight=ft.FontWeight.BOLD,
+                                color=colors.TEXT_PRIMARY,
+                            ),
+
+                            ft.Text(
+                                subtitle,
+                                size=12,
+                                color=colors.TEXT_SECONDARY,
+                            ),
+                        ],
+                    ),
+
+                    ft.Icon(
+                        ft.Icons.CHEVRON_RIGHT,
+                        color=colors.PRIMARY,
+                    ),
+                ],
+            ),
+        )
+
+    # ==========================
+    # SALVAR ARQUIVO
+    # ==========================
+
+    async def save_file(raw, prefix):
+
+        filename = (
+            prefix
+            + datetime.now().strftime(
+                "%Y-%m-%d_%H-%M-%S"
+            )
+            + ".json"
+        )
+
+        path = await picker.save_file(
+            dialog_title="Salvar backup do Lunary",
+            file_name=filename,
+
+            file_type=(
+                ft.FilePickerFileType.CUSTOM
+            ),
+
+            allowed_extensions=["json"],
+
+            src_bytes=raw,
+        )
+
+        if path:
+
+            show_message(
+                "Backup exportado com sucesso! ♡"
+            )
+
+        else:
+
+            show_message(
+                "Exportação cancelada."
+            )
+
+    # ==========================
+    # EXPORTAR DADOS
+    # ==========================
+
+    async def export_data(e):
+
+        e.control.disabled = True
+
+        page.update()
+
+        try:
+
+            raw = export_backup()
+
+            await save_file(
+                raw,
+                "lunary_backup_",
+            )
+
+        except (
+            OSError,
+            ValueError,
+            sqlite3.Error,
+        ) as error:
+
+            print(
+                "Erro na exportação:",
+                error,
+            )
+
+            show_message(
+                "Não foi possível exportar o backup.",
+                error=True,
+            )
+
+        except Exception as error:
+
+            print(error)
+
+            show_message(
+                "Erro ao abrir o seletor de arquivos.",
+                error=True,
+            )
+
+        finally:
+
+            e.control.disabled = False
+
+            page.update()
+
+    # ==========================
+    # EXPORTAR CÓPIA ANTERIOR
+    # ==========================
+
+    async def export_recovery(e):
+
+        e.control.disabled = True
+
+        page.update()
+
+        try:
+
+            if not RECOVERY.exists():
+
+                show_message(
+                    "Ainda não existe uma "
+                    "cópia de recuperação."
+                )
+
+                return
+
+            raw = read_limited(RECOVERY)
+
+            decode_backup(raw)
+
+            await save_file(
+                raw,
+                "lunary_recuperacao_",
+            )
+
+        except Exception as error:
+
+            print(
+                "Erro na recuperação:",
+                error,
+            )
+
+            show_message(
+                "Não foi possível exportar "
+                "a cópia de recuperação.",
+                error=True,
+            )
+
+        finally:
+
+            e.control.disabled = False
+
+            page.update()
+
+    # ==========================
+    # ATUALIZAR ESTADO
+    # ==========================
+
+    def refresh_pending():
+
+        pending_area.visible = PENDING.exists()
+
+        import_card.disabled = PENDING.exists()
+
+        recovery_card.disabled = (
+            not RECOVERY.exists()
+        )
+
+        recovery_card.opacity = (
+            1.0
+            if RECOVERY.exists()
+            else 0.55
+        )
+
+    # ==========================
+    # CANCELAR IMPORTAÇÃO
+    # ==========================
+
+    async def cancel_import(e):
+
+        nonlocal selected_raw
+
+        selected_raw = None
+
+        confirmation.controls = []
+
+        confirmation.visible = False
+
+        show_message(
+            "Importação cancelada."
+        )
+
+        page.update()
+
+    # ==========================
+    # CONFIRMAR RESTAURAÇÃO
+    # ==========================
+
+    async def confirm_import(e):
+
+        nonlocal selected_raw
+
+        if selected_raw is None:
+
+            return
+
+        try:
+
+            stage_restore(selected_raw)
+
+            selected_raw = None
+
+            confirmation.controls = []
+
+            confirmation.visible = False
+
+            refresh_pending()
+
+            show_message(
+                "Backup preparado! "
+                "Feche e abra o Lunary novamente "
+                "para restaurar seus dados."
+            )
+
+        except (OSError, ValueError) as error:
+
+            print(error)
+
+            show_message(
+                "Não foi possível preparar "
+                "a restauração.",
+                error=True,
+            )
+
+        page.update()
+
+    # ==========================
+    # CANCELAR RESTAURAÇÃO
+    # ==========================
+
+    async def cancel_pending(e):
+
+        try:
+
+            cancel_restore()
+
+            refresh_pending()
+
+            show_message(
+                "Restauração cancelada. "
+                "Seus dados continuam intactos."
+            )
+
+        except OSError:
+
+            show_message(
+                "Não foi possível cancelar.",
+                error=True,
+            )
+
+        page.update()
+
+    # ==========================
+    # IMPORTAR ARQUIVO
+    # ==========================
+
+    async def import_data(e):
+
+        nonlocal selected_raw
+
+        if PENDING.exists():
+
+            return
+
+        selected_raw = None
+
+        confirmation.controls = []
+
+        confirmation.visible = False
+
+        e.control.disabled = True
+
+        page.update()
+
+        try:
+
+            files = await picker.pick_files(
+                dialog_title="Selecionar backup do Lunary",
+
+                allow_multiple=False,
+
+                file_type=(
+                    ft.FilePickerFileType.CUSTOM
+                ),
+
+                allowed_extensions=["json"],
+
+                with_data=True,
+            )
+
+            if not files:
+
+                show_message(
+                    "Nenhum arquivo selecionado."
+                )
+
+                return
+
+            file = files[0]
+
+            if file.size > MAX_BYTES:
+
+                raise ValueError(
+                    "O arquivo ultrapassa 20 MB."
+                )
+
+            raw = file.bytes
+
+            if raw is None and file.path:
+
+                raw = read_limited(file.path)
+
+            if raw is None:
+
+                raise ValueError(
+                    "Não foi possível ler o arquivo."
+                )
+
+            data = decode_backup(raw)
+
+            selected_raw = raw
+
+            sessions = data["study_sessions"]
+
+            total = sum(
+                row["duration"]
+                for row in sessions
+            )
+
+            profile = data["app_settings"][0]
+
+            name = (
+                profile["display_name"]
+                or "Estudante"
+            )
+
+            # Prévia antes de restaurar
+
+            confirmation.controls = [
+
+                ft.Container(
+                    bgcolor=colors.SECONDARY,
+                    border_radius=24,
+                    padding=16,
+
+                    content=ft.Column(
+                        spacing=12,
+
+                        controls=[
+
+                            ft.Icon(
+                                ft.Icons.CHECK_CIRCLE_OUTLINE,
+                                size=36,
+                                color="#678565",
+                            ),
+
+                            ft.Text(
+                                "Backup válido!",
+                                size=20,
+                                weight=ft.FontWeight.BOLD,
+                                color=colors.TEXT_PRIMARY,
+                            ),
+
+                            ft.Text(
+                                file.name,
+                                size=12,
+                                color=colors.PRIMARY,
+                            ),
+
+                            ft.Text(
+                                f"Perfil: {name}",
+                                size=14,
+                            ),
+
+                            ft.Text(
+                                f"Sessões: {len(sessions)}",
+                                size=14,
+                            ),
+
+                            ft.Text(
+                                f"Matérias: "
+                                f"{len(data['subjects'])}",
+                                size=14,
+                            ),
+
+                            ft.Text(
+                                "Tempo estudado: "
+                                + duration_label(total),
+                                size=14,
+                            ),
+
+                            ft.Divider(
+                                color=colors.WHITE,
+                            ),
+
+                            ft.Text(
+                                "Atenção",
+                                size=16,
+                                weight=ft.FontWeight.BOLD,
+                                color="#AD6262",
+                            ),
+
+                            ft.Text(
+                                "A restauração substituirá "
+                                "os dados atuais do Lunary. "
+                                "Os registros não serão somados.",
+
+                                size=13,
+                                color=colors.TEXT_PRIMARY,
+                            ),
+
+                            ft.Text(
+                                "Uma cópia dos dados atuais "
+                                "será criada antes da restauração.",
+
+                                size=12,
+                                color=colors.TEXT_SECONDARY,
+                            ),
+
+                            button(
+                                "Confirmar restauração",
+                                confirm_import,
+                                background="#AD6262",
+                            ),
+
+                            button(
+                                "Cancelar",
+                                cancel_import,
+                                background=colors.WHITE,
+                                foreground=colors.PRIMARY,
+                            ),
+                        ],
+                    ),
+                ),
+            ]
+
+            confirmation.visible = True
+
+            show_message("")
+
+        except ValueError as error:
+
+            show_message(
+                str(error),
+                error=True,
+            )
+
+        except Exception as error:
+
+            print(
+                "Erro na importação:",
+                error,
+            )
+
+            show_message(
+                "Não foi possível abrir o backup.",
+                error=True,
+            )
+
+        finally:
+
+            refresh_pending()
+
+            page.update()
+
+    # ==========================
+    # CARTÕES DE AÇÕES
+    # ==========================
+
+    export_card = menu_card(
+        "Exportar backup",
+        "Salvar uma cópia dos seus dados",
+        ft.Icons.DOWNLOAD,
+        export_data,
+    )
+
+    import_card = menu_card(
+        "Importar backup",
+        "Restaurar uma jornada anterior",
+        ft.Icons.UPLOAD,
+        import_data,
+    )
+
+    recovery_card = menu_card(
+        "Exportar cópia de recuperação",
+        "Dados anteriores à última restauração",
+        ft.Icons.SHIELD_OUTLINED,
+        export_recovery,
+    )
+
+    # ==========================
+    # RESTAURAÇÃO PENDENTE
+    # ==========================
+
+    pending_area.controls = [
+
+        ft.Container(
+            bgcolor=colors.MOON_GOLD,
+            border_radius=20,
+            padding=16,
+
+            content=ft.Column(
+                spacing=10,
+
+                controls=[
+
+                    ft.Text(
+                        "Restauração preparada",
+                        size=18,
+                        weight=ft.FontWeight.BOLD,
+                    ),
+
+                    ft.Text(
+                        "Encerre suas sessões de estudo "
+                        "e reinicie o Lunary.",
+                        size=14,
+                    ),
+
+                    ft.Text(
+                        "Evite criar ou editar registros "
+                        "antes de reiniciar, pois serão "
+                        "substituídos pelo backup.",
+
+                        size=13,
+                    ),
+
+                    button(
+                        "Cancelar restauração",
+                        cancel_pending,
+                        background=colors.WHITE,
+                        foreground=colors.PRIMARY,
+                    ),
+                ],
+            ),
+        ),
+    ]
+
+    refresh_pending()
+
+    # ==========================
+    # DADOS INCLUÍDOS
+    # ==========================
+
+    included = [
+
+        "Histórico de estudos",
+        "Matérias personalizadas",
+        "Perfil e metas",
+        "Conquistas e fases lunares",
+        "Acessório equipado da Luna",
+        "Preferências do Pomodoro",
+        "Configurações de avisos",
+    ]
+
+    included_controls = [
+
+        ft.Row(
+            spacing=8,
+
+            controls=[
+
+                ft.Icon(
+                    ft.Icons.CHECK_CIRCLE_OUTLINE,
+                    color="#678565",
+                    size=18,
+                ),
+
+                ft.Text(
+                    item,
+                    size=13,
+                    expand=True,
+                    color=colors.TEXT_PRIMARY,
+                ),
+            ],
+        )
+
+        for item in included
+    ]
+
+    # ==========================
+    # INTERFACE COMPLETA
+    # ==========================
+
+    return ft.Column(
+        expand=True,
+        spacing=16,
+        scroll=ft.ScrollMode.AUTO,
+
+        horizontal_alignment=(
+            ft.CrossAxisAlignment.STRETCH
+        ),
+
+        controls=[
+
+            ft.Row(
+                spacing=4,
+
+                controls=[
+
+                    ft.IconButton(
+                        icon=ft.Icons.CHEVRON_LEFT,
+                        icon_color=colors.PRIMARY,
+                        on_click=on_back,
+                    ),
+
+                    ft.Text(
+                        "Meus dados",
+                        size=28,
+                        weight=ft.FontWeight.BOLD,
+                        color=colors.TEXT_PRIMARY,
+                        expand=True,
+                    ),
+                ],
+            ),
+
+            ft.Text(
+                "Proteja sua jornada de estudos. ♡",
+                size=14,
+                color=colors.TEXT_SECONDARY,
+            ),
+
+            # Cartão da Luna
+
+            ft.Container(
+                bgcolor=colors.SECONDARY,
+                border_radius=28,
+                padding=20,
+
+                content=ft.Column(
+                    spacing=10,
+
+                    horizontal_alignment=(
+                        ft.CrossAxisAlignment.CENTER
+                    ),
+
+                    controls=[
+
+                        ft.Image(
+                            src="luna/luna_default.png",
+                            width=120,
+                            height=120,
+                        ),
+
+                        ft.Text(
+                            "Sua jornada é preciosa",
+                            size=21,
+                            weight=ft.FontWeight.BOLD,
+                            color=colors.PRIMARY,
+                            text_align=ft.TextAlign.CENTER,
+                        ),
+
+                        ft.Text(
+                            "Guarde uma cópia do seu "
+                            "progresso para não precisar "
+                            "começar do zero.",
+
+                            size=14,
+                            color=colors.TEXT_SECONDARY,
+                            text_align=ft.TextAlign.CENTER,
+                        ),
+                    ],
+                ),
+            ),
+
+            export_card,
+
+            import_card,
+
+            recovery_card,
+
+            message,
+
+            confirmation,
+
+            pending_area,
+
+            # Informações do backup
+
+            ft.Container(
+                bgcolor=colors.SAGE_GREEN,
+                border_radius=20,
+                padding=16,
+
+                content=ft.Column(
+                    spacing=10,
+
+                    controls=[
+
+                        ft.Text(
+                            "O que será salvo?",
+                            size=18,
+                            weight=ft.FontWeight.BOLD,
+                            color=colors.TEXT_PRIMARY,
+                        ),
+
+                        *included_controls,
+                    ],
+                ),
+            ),
+
+            ft.Container(
+                bgcolor=colors.WHITE,
+                border_radius=20,
+                padding=16,
+
+                content=ft.Row(
+                    spacing=10,
+
+                    controls=[
+
+                        ft.Icon(
+                            ft.Icons.LOCK_OUTLINE,
+                            color=colors.PRIMARY,
+                        ),
+
+                        ft.Text(
+                            "O backup não é criptografado. "
+                            "Guarde seu arquivo em um "
+                            "local seguro e não o compartilhe "
+                            "com desconhecidos.",
+
+                            size=12,
+                            color=colors.TEXT_SECONDARY,
+                            expand=True,
+                        ),
+                    ],
+                ),
+            ),
+        ],
+    )

@@ -232,3 +232,13 @@ __marimo__/
 
 # Arquivos locais do Flet
 .flet/
+
+# Backups pessoais do Lunary
+lunary_backup_*.json
+lunary_recuperacao_*.json
+backup_pending.json
+backup_processing.json
+backup_recovery.json
+backup_pending.tmp
+backup_processing.tmp
+backup_recovery.tmp

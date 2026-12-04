@@ -15,6 +15,7 @@ from screens.onboarding import onboarding_view
 from screens.achievements import achievements_view
 from screens.wardrobe import wardrobe_view
 from screens.preferences import preferences_view
+from screens.backup import backup_view
 
 from screens.profile import (
     profile_view,
@@ -27,8 +28,10 @@ from components.navbar import create_navbar
 from services.database import init_db
 from services.subjects import init_subjects
 from services.wardrobe import init_wardrobe
-
 from services.preferences import init_preferences
+
+from services.history import ensure_history_schema
+from services.backup import apply_pending_restore
 
 from services.alerts import AlertService
 
@@ -68,7 +71,9 @@ async def main(page: ft.Page):
 
     page.update()
 
-    # Inicializar banco de dados
+    # ==========================
+    # INICIALIZAR BANCO
+    # ==========================
 
     init_db()
 
@@ -80,9 +85,23 @@ async def main(page: ft.Page):
 
     init_preferences()
 
-    # Serviço de avisos
+    ensure_history_schema()
+
+    # Restaurar backup, se necessário
+
+    restore_message = apply_pending_restore()
+
+    # ==========================
+    # SERVIÇOS
+    # ==========================
 
     alerts = AlertService(page)
+
+    picker = ft.FilePicker()
+
+    page.services.append(picker)
+
+    page.update()
 
     await asyncio.sleep(2)
 
@@ -223,6 +242,20 @@ async def main(page: ft.Page):
 
         page.update()
 
+    async def open_backup(e):
+
+        nonlocal profile_section
+
+        profile_section = "backup"
+
+        content.content = backup_view(
+            page,
+            on_back=back_to_profile,
+            picker=picker,
+        )
+
+        page.update()
+
     async def back_to_profile(e):
 
         navigate(4)
@@ -323,6 +356,18 @@ async def main(page: ft.Page):
                 ),
             )
 
+            profile.controls.insert(
+
+                -1,
+
+                menu_card(
+                    "Meus dados",
+                    "Exporte ou restaure seu progresso",
+                    ft.Icons.STORAGE,
+                    open_backup,
+                ),
+            )
+
             content.content = profile
 
         navbar.selected_index = index
@@ -403,6 +448,32 @@ async def main(page: ft.Page):
         )
 
         page.update()
+
+    # ==========================
+    # AVISO DE RESTAURAÇÃO
+    # ==========================
+
+    if restore_message:
+
+        try:
+
+            page.show_dialog(
+
+                ft.SnackBar(
+                    content=ft.Text(
+                        restore_message
+                    ),
+
+                    bgcolor=colors.PRIMARY,
+                )
+            )
+
+        except Exception as error:
+
+            print(
+                restore_message,
+                error,
+            )
 
 
 if __name__ == "__main__":
