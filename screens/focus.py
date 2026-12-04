@@ -1,12 +1,14 @@
 
 import asyncio
+import sqlite3
 import flet as ft
 
 from styles import colors
 from services.timer import StudyTimer
+from services.database import save_session
 
 
-def focus_view(page: ft.Page):
+def focus_view(page: ft.Page, on_saved=None):
 
     timer = StudyTimer()
 
@@ -15,7 +17,9 @@ def focus_view(page: ft.Page):
     session_started = False
     task_id = 0
 
-    # Textos da interface
+    # ==========================
+    # ELEMENTOS DA INTERFACE
+    # ==========================
 
     timer_text = ft.Text(
         "25:00",
@@ -44,8 +48,6 @@ def focus_view(page: ft.Page):
         weight=ft.FontWeight.BOLD,
     )
 
-    # Indicador circular
-
     progress = ft.ProgressRing(
         width=210,
         height=210,
@@ -54,8 +56,6 @@ def focus_view(page: ft.Page):
         color=colors.PRIMARY,
         bgcolor=colors.SECONDARY,
     )
-
-    # Seleção de matéria
 
     subject = ft.Dropdown(
         label="O que vamos estudar?",
@@ -72,26 +72,39 @@ def focus_view(page: ft.Page):
         bgcolor=colors.WHITE,
     )
 
-    # Atualizar a interface
+    # ==========================
+    # ATUALIZAR CRONÔMETRO
+    # ==========================
 
     def refresh_timer():
 
         elapsed = timer.elapsed()
 
         if mode == "Pomodoro":
-            remaining = max(0, minutes * 60 - elapsed)
 
-            timer_text.value = timer.format_time(remaining)
+            remaining = max(
+                0, minutes * 60 - elapsed
+            )
+
+            timer_text.value = timer.format_time(
+                remaining
+            )
 
             progress.value = min(
                 elapsed / (minutes * 60), 1
             )
 
         else:
-            timer_text.value = timer.format_time(elapsed)
+
+            timer_text.value = timer.format_time(
+                elapsed
+            )
+
             progress.value = 0
 
-    # Selecionar modo
+    # ==========================
+    # ALTERAR MODO
+    # ==========================
 
     def change_mode(new_mode):
 
@@ -103,7 +116,9 @@ def focus_view(page: ft.Page):
         mode = new_mode
         timer.reset()
 
-        duration_controls.visible = mode == "Pomodoro"
+        duration_controls.visible = (
+            mode == "Pomodoro"
+        )
 
         pomodoro_button.bgcolor = (
             colors.PRIMARY
@@ -132,7 +147,9 @@ def focus_view(page: ft.Page):
         refresh_timer()
         page.update()
 
-    # Alterar duração
+    # ==========================
+    # ALTERAR DURAÇÃO
+    # ==========================
 
     def change_duration(value):
 
@@ -148,40 +165,106 @@ def focus_view(page: ft.Page):
         refresh_timer()
         page.update()
 
-    # Encerrar sessão
+    # ==========================
+    # ENCERRAR E SALVAR SESSÃO
+    # ==========================
 
-    def finish_session(completed=False):
+    async def finish_session(completed=False):
 
         nonlocal session_started, task_id
 
+        if not session_started:
+            return
+
         timer.pause()
+        task_id += 1
+
         elapsed = timer.elapsed()
 
-        if completed:
-            status_text.value = "Tempo de foco concluído!"
+        if mode == "Pomodoro":
+
+            elapsed = min(elapsed, minutes * 60)
+
+            completed = (
+                completed or elapsed >= minutes * 60
+            )
+
+        saved = False
+
+        # Salvar sessão no SQLite
+
+        if elapsed > 0:
+
+            try:
+
+                save_session(
+                    subject=subject.value or "Outros",
+                    duration=elapsed,
+                    mode=mode,
+                    completed=completed,
+                )
+
+                saved = True
+
+            except sqlite3.Error as error:
+
+                print(f"Erro ao salvar sessão: {error}")
+
+                status_text.value = (
+                    "Não foi possível salvar."
+                )
+
+                luna_message.value = (
+                    "Tente encerrar a sessão novamente."
+                )
+
+                start_label.value = "Continuar"
+
+                page.update()
+                return
+
+        # Mensagem de conclusão
+
+        if saved:
+
+            status_text.value = "Sessão salva!"
+
+            luna_message.value = (
+                f"Parabéns! Você estudou "
+                f"{timer.format_time(elapsed)} ♡"
+            )
+
         else:
+
             status_text.value = "Sessão encerrada."
 
-        luna_message.value = (
-            f"Parabéns! Você estudou "
-            f"{timer.format_time(elapsed)} ♡"
-        )
+            luna_message.value = (
+                "Vamos tentar novamente?"
+            )
 
         session_started = False
-        task_id += 1
 
         timer.reset()
 
         start_label.value = "Iniciar sessão"
+
         finish_button.visible = False
 
         subject.disabled = False
         duration_controls.disabled = False
 
         refresh_timer()
+
+        # Atualizar outras telas após salvar
+
+        if saved and on_saved is not None:
+            on_saved()
+
         page.update()
 
-    # Loop assíncrono do cronômetro
+    # ==========================
+    # LOOP DO CRONÔMETRO
+    # ==========================
 
     async def update_timer(current_task):
 
@@ -196,14 +279,17 @@ def focus_view(page: ft.Page):
                 mode == "Pomodoro"
                 and timer.elapsed() >= minutes * 60
             ):
-                finish_session(completed=True)
+
+                await finish_session(completed=True)
                 return
 
             page.update()
 
             await asyncio.sleep(0.2)
 
-    # Iniciar, pausar e retomar
+    # ==========================
+    # INICIAR E PAUSAR
+    # ==========================
 
     async def toggle_timer(e):
 
@@ -215,6 +301,7 @@ def focus_view(page: ft.Page):
             task_id += 1
 
             start_label.value = "Continuar"
+
             status_text.value = "Sessão pausada"
 
             luna_message.value = (
@@ -224,12 +311,15 @@ def focus_view(page: ft.Page):
         else:
 
             session_started = True
-            timer.start()
 
+            timer.start()
             task_id += 1
 
             start_label.value = "Pausar"
-            status_text.value = "Sessão em andamento"
+
+            status_text.value = (
+                "Sessão em andamento"
+            )
 
             luna_message.value = (
                 "A Luna está estudando com você!"
@@ -245,7 +335,13 @@ def focus_view(page: ft.Page):
         refresh_timer()
         page.update()
 
-    # Botões dos modos
+    async def stop_timer(e):
+
+        await finish_session()
+
+    # ==========================
+    # BOTÕES DOS MODOS
+    # ==========================
 
     free_label = ft.Text(
         "Cronômetro",
@@ -279,16 +375,22 @@ def focus_view(page: ft.Page):
         on_click=lambda e: change_mode("Pomodoro"),
     )
 
-    # Configuração do tempo
+    # ==========================
+    # CONFIGURAÇÃO DO TEMPO
+    # ==========================
 
     duration_controls = ft.Column(
-        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        horizontal_alignment=(
+            ft.CrossAxisAlignment.CENTER
+        ),
         spacing=8,
 
         controls=[
+
             ft.Row(
                 alignment=ft.MainAxisAlignment.CENTER,
                 controls=[
+
                     ft.IconButton(
                         icon=ft.Icons.REMOVE,
                         icon_color=colors.PRIMARY,
@@ -310,25 +412,31 @@ def focus_view(page: ft.Page):
             ft.Row(
                 alignment=ft.MainAxisAlignment.CENTER,
                 controls=[
+
                     ft.Container(
                         padding=8,
                         border_radius=12,
                         bgcolor=colors.SECONDARY,
+
                         content=ft.Text(
                             f"{value} min",
                             color=colors.PRIMARY,
                             size=12,
                         ),
+
                         on_click=lambda e, v=value:
                             change_duration(v),
                     )
+
                     for value in [15, 25, 45, 60]
                 ],
             ),
         ],
     )
 
-    # Botões da sessão
+    # ==========================
+    # BOTÕES DA SESSÃO
+    # ==========================
 
     start_label = ft.Text(
         "Iniciar sessão",
@@ -352,21 +460,27 @@ def focus_view(page: ft.Page):
         border_radius=16,
         padding=14,
         alignment=ft.Alignment.CENTER,
+
         content=ft.Text(
             "Encerrar sessão",
             color=colors.PRIMARY,
             weight=ft.FontWeight.BOLD,
         ),
-        on_click=lambda e: finish_session(),
+
+        on_click=stop_timer,
     )
 
-    # Interface completa
+    # ==========================
+    # INTERFACE COMPLETA
+    # ==========================
 
     return ft.Column(
         expand=True,
         spacing=16,
         scroll=ft.ScrollMode.AUTO,
-        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+        horizontal_alignment=(
+            ft.CrossAxisAlignment.STRETCH
+        ),
 
         controls=[
 
@@ -396,16 +510,20 @@ def focus_view(page: ft.Page):
                 bgcolor=colors.SECONDARY,
                 border_radius=24,
                 padding=12,
+
                 content=ft.Column(
                     horizontal_alignment=(
                         ft.CrossAxisAlignment.CENTER
                     ),
+
                     controls=[
+
                         ft.Image(
                             src="luna/luna_default.png",
                             width=100,
                             height=100,
                         ),
+
                         luna_message,
                     ],
                 ),
@@ -416,26 +534,33 @@ def focus_view(page: ft.Page):
             ft.Container(
                 alignment=ft.Alignment.CENTER,
                 padding=8,
+
                 content=ft.Stack(
                     width=230,
                     height=230,
                     alignment=ft.Alignment.CENTER,
+
                     controls=[
+
                         progress,
 
                         ft.Column(
                             alignment=(
                                 ft.MainAxisAlignment.CENTER
                             ),
+
                             horizontal_alignment=(
                                 ft.CrossAxisAlignment.CENTER
                             ),
+
                             controls=[
+
                                 ft.Icon(
                                     ft.Icons.DARK_MODE_ROUNDED,
                                     color=colors.PRIMARY,
                                     size=24,
                                 ),
+
                                 timer_text,
                                 status_text,
                             ],

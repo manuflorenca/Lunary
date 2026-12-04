@@ -14,6 +14,7 @@ def create_navbar(on_change):
         on_change=on_change,
 
         destinations=[
+
             ft.NavigationBarDestination(
                 icon=ft.Icons.HOME_OUTLINED,
                 selected_icon=ft.Icons.HOME,
@@ -32,9 +33,8 @@ def create_navbar(on_change):
             ),
 
             ft.NavigationBarDestination(
-                icon=ft.Icons.PEOPLE_OUTLINE,
-                selected_icon=ft.Icons.PEOPLE,
-                label="Amigos",
+                icon=ft.Icons.HISTORY,
+                label="Histórico",
             ),
 
             ft.NavigationBarDestination(

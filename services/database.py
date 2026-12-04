@@ -1,0 +1,218 @@
+
+import os
+import sqlite3
+import uuid
+
+from pathlib import Path
+from contextlib import closing
+from datetime import datetime, date, timedelta, timezone
+
+
+# ==========================
+# LOCALIZAÇÃO DO BANCO
+# ==========================
+
+DATA_DIR = Path(
+    os.environ.get("FLET_APP_STORAGE_DATA")
+    or Path.home() / ".lunary"
+)
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+DB_PATH = DATA_DIR / "lunary.db"
+
+
+# ==========================
+# CONEXÃO
+# ==========================
+
+def get_connection():
+
+    connection = sqlite3.connect(DB_PATH)
+
+    connection.row_factory = sqlite3.Row
+
+    return connection
+
+
+# ==========================
+# INICIALIZAR BANCO
+# ==========================
+
+def init_db():
+
+    with closing(get_connection()) as connection:
+        with connection:
+
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS study_sessions (
+                    id TEXT PRIMARY KEY,
+                    subject TEXT NOT NULL,
+                    duration INTEGER NOT NULL
+                        CHECK (duration > 0),
+                    mode TEXT NOT NULL,
+                    completed INTEGER NOT NULL
+                        CHECK (completed IN (0, 1)),
+                    study_date TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+
+            connection.execute("""
+                CREATE INDEX IF NOT EXISTS
+                idx_sessions_date
+                ON study_sessions(study_date)
+            """)
+
+            connection.execute("PRAGMA user_version = 1")
+
+
+# ==========================
+# SALVAR SESSÃO
+# ==========================
+
+def save_session(
+    subject,
+    duration,
+    mode,
+    completed=False,
+):
+
+    duration = int(duration)
+
+    if duration <= 0:
+        return None
+
+    session_id = str(uuid.uuid4())
+
+    now = datetime.now(timezone.utc).isoformat()
+
+    study_date = date.today().isoformat()
+
+    with closing(get_connection()) as connection:
+        with connection:
+
+            connection.execute("""
+                INSERT INTO study_sessions (
+                    id,
+                    subject,
+                    duration,
+                    mode,
+                    completed,
+                    study_date,
+                    created_at,
+                    updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                session_id,
+                subject,
+                duration,
+                mode,
+                int(completed),
+                study_date,
+                now,
+                now,
+            ))
+
+    return session_id
+
+
+# ==========================
+# HISTÓRICO DE ESTUDOS
+# ==========================
+
+def get_sessions():
+
+    with closing(get_connection()) as connection:
+
+        sessions = connection.execute("""
+            SELECT *
+            FROM study_sessions
+            ORDER BY created_at DESC
+        """).fetchall()
+
+    return [dict(session) for session in sessions]
+
+
+# ==========================
+# TEMPO TOTAL DE HOJE
+# ==========================
+
+def get_today_duration():
+
+    today = date.today().isoformat()
+
+    with closing(get_connection()) as connection:
+
+        result = connection.execute("""
+            SELECT COALESCE(SUM(duration), 0)
+            FROM study_sessions
+            WHERE study_date = ?
+        """, (today,)).fetchone()
+
+    return result[0]
+
+
+# ==========================
+# TEMPO TOTAL DE ESTUDO
+# ==========================
+
+def get_total_duration():
+
+    with closing(get_connection()) as connection:
+
+        result = connection.execute("""
+            SELECT COALESCE(SUM(duration), 0)
+            FROM study_sessions
+        """).fetchone()
+
+    return result[0]
+
+
+# ==========================
+# SEQUÊNCIA DE ESTUDOS
+# ==========================
+
+def get_streak():
+
+    with closing(get_connection()) as connection:
+
+        rows = connection.execute("""
+            SELECT DISTINCT study_date
+            FROM study_sessions
+        """).fetchall()
+
+    study_days = {row[0] for row in rows}
+
+    current_day = date.today()
+
+    # Preserva a sequência de ontem
+    # enquanto o usuário ainda não estudou hoje
+
+    if current_day.isoformat() not in study_days:
+        current_day -= timedelta(days=1)
+
+    streak = 0
+
+    while current_day.isoformat() in study_days:
+
+        streak += 1
+
+        current_day -= timedelta(days=1)
+
+    return streak
+
+
+# ==========================
+# FORMATAR DURAÇÃO
+# ==========================
+
+def format_duration(seconds):
+
+    hours, remainder = divmod(int(seconds), 3600)
+
+    minutes = remainder // 60
+
+    return f"{hours}h {minutes:02d}m"

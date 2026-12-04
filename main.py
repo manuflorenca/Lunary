@@ -8,107 +8,160 @@ from styles.theme import configure_theme
 from screens.home import home_view
 from screens.splash import splash_view
 from screens.focus import focus_view
+from screens.history import history_view
 from screens.placeholder import placeholder_view
 
 from components.navbar import create_navbar
+
+from services.database import init_db
 
 
 async def main(page: ft.Page):
 
     page.title = "Lunary"
 
-    # Dimensões para desenvolvimento
     page.window.width = 390
     page.window.height = 844
 
     # Configuração visual
+
     configure_theme(page)
 
     page.padding = 0
     page.spacing = 0
-    page.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
+    page.horizontal_alignment = (
+        ft.CrossAxisAlignment.STRETCH
+    )
+
     page.bgcolor = colors.SECONDARY
 
     # Splash Screen
+
     page.add(splash_view())
     page.update()
 
+    # Inicializar banco de dados
+
+    init_db()
+
     await asyncio.sleep(2)
 
-    # Remover a Splash Screen
     page.controls.clear()
     page.bgcolor = colors.BACKGROUND
 
-    # Criar a tela de foco uma única vez
-    focus_screen = focus_view(page)
+    # Área principal
 
-    # Área principal do aplicativo
     content = ft.Container(
         expand=True,
         padding=24,
     )
 
-    # Navegação entre telas
-    def navigate(index):
+    current_index = 0
 
-        # Tela inicial
-        if index == 0:
+    # Atualizar dados após salvar sessão
+
+    def refresh_study_data():
+
+        if current_index == 0:
+
             content.content = home_view(
                 page,
                 on_start=lambda e: navigate(1),
             )
 
-        # Tela de foco
+        elif current_index == 3:
+
+            content.content = history_view(page)
+
+        page.update()
+
+    # Criar a tela de foco uma única vez
+
+    focus_screen = focus_view(
+        page,
+        on_saved=refresh_study_data,
+    )
+
+    # Navegação entre telas
+
+    def navigate(index):
+
+        nonlocal current_index
+
+        current_index = index
+
+        # Home
+
+        if index == 0:
+
+            content.content = home_view(
+                page,
+                on_start=lambda e: navigate(1),
+            )
+
+        # Foco
+
         elif index == 1:
+
             content.content = focus_screen
 
-        # Tela de estatísticas
+        # Estatísticas
+
         elif index == 2:
+
             content.content = placeholder_view(
                 "Seu progresso",
                 ft.Icons.BAR_CHART,
                 "Acompanhe sua evolução nos estudos.",
             )
 
-        # Tela de amigos
-        elif index == 3:
-            content.content = placeholder_view(
-                "Meus amigos",
-                ft.Icons.PEOPLE_OUTLINE,
-                "Estudar é melhor em companhia.",
-            )
+        # Histórico
 
-        # Tela de perfil
+        elif index == 3:
+
+            content.content = history_view(page)
+
+        # Perfil
+
         elif index == 4:
+
             content.content = placeholder_view(
                 "Meu perfil",
                 ft.Icons.PERSON_OUTLINE,
                 "Seu cantinho no Lunary.",
             )
 
-        # Atualizar a aba selecionada
         navbar.selected_index = index
+
         page.update()
 
-    # Evento da barra de navegação
+    # Evento de navegação
+
     def on_navigation_change(e):
+
         navigate(e.control.selected_index)
 
-    # Criar a barra de navegação
-    navbar = create_navbar(on_navigation_change)
+    navbar = create_navbar(
+        on_navigation_change
+    )
 
-    # Definir a Home como tela inicial
+    # Tela inicial
+
     content.content = home_view(
         page,
         on_start=lambda e: navigate(1),
     )
 
     # Estrutura principal do aplicativo
+
     page.add(
         ft.Column(
             expand=True,
             spacing=0,
-            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            horizontal_alignment=(
+                ft.CrossAxisAlignment.STRETCH
+            ),
+
             controls=[
                 content,
                 navbar,
@@ -120,4 +173,5 @@ async def main(page: ft.Page):
 
 
 if __name__ == "__main__":
+
     ft.run(main, assets_dir="assets")
