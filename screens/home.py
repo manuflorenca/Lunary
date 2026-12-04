@@ -6,41 +6,126 @@ from styles import colors
 from services.database import (
     get_today_duration,
     get_streak,
-    format_duration,
 )
+
+from services.settings import get_settings
+
+from services.statistics import duration_label
 
 
 def home_view(page: ft.Page, on_start=None):
 
     # ==========================
-    # DADOS REAIS DE ESTUDO
+    # CONFIGURAÇÕES DO USUÁRIO
+    # ==========================
+
+    settings = get_settings()
+
+    user_name = (
+        settings["display_name"]
+        or "estudante"
+    )
+
+    daily_goal_minutes = settings[
+        "daily_goal_minutes"
+    ]
+
+    daily_goal_seconds = (
+        daily_goal_minutes * 60
+    )
+
+    # ==========================
+    # DADOS DE ESTUDOS
     # ==========================
 
     today_seconds = get_today_duration()
 
     streak = get_streak()
 
-    daily_goal_hours = 4
-
-    daily_goal_seconds = daily_goal_hours * 3600
-
     progress = min(
-        today_seconds / daily_goal_seconds, 1
+        today_seconds / daily_goal_seconds,
+        1,
     )
 
     percentage = int(progress * 100)
 
+    remaining_seconds = max(
+        daily_goal_seconds - today_seconds,
+        0,
+    )
+
     # ==========================
-    # INTERFACE
+    # MENSAGEM DA LUNA
+    # ==========================
+
+    if progress >= 1:
+
+        luna_message = (
+            "Você alcançou sua meta! Parabéns! ♡"
+        )
+
+    elif today_seconds == 0:
+
+        luna_message = (
+            "Vamos estudar juntinhos?"
+        )
+
+    else:
+
+        luna_message = (
+            "Você está indo muito bem! ♡"
+        )
+
+    # ==========================
+    # COMPONENTE DE RESUMO
+    # ==========================
+
+    def summary_card(icon, icon_color, label, value):
+
+        return ft.Container(
+            expand=True,
+            bgcolor=colors.WHITE,
+            border_radius=20,
+            padding=16,
+
+            content=ft.Column(
+                spacing=8,
+
+                controls=[
+
+                    ft.Icon(
+                        icon,
+                        color=icon_color,
+                    ),
+
+                    ft.Text(
+                        label,
+                        size=14,
+                        color=colors.TEXT_SECONDARY,
+                    ),
+
+                    ft.Text(
+                        value,
+                        size=22,
+                        weight=ft.FontWeight.BOLD,
+                        color=colors.TEXT_PRIMARY,
+                    ),
+                ],
+            ),
+        )
+
+    # ==========================
+    # INTERFACE COMPLETA
     # ==========================
 
     return ft.Column(
         spacing=16,
         expand=True,
+        scroll=ft.ScrollMode.AUTO,
+
         horizontal_alignment=(
             ft.CrossAxisAlignment.STRETCH
         ),
-        scroll=ft.ScrollMode.AUTO,
 
         controls=[
 
@@ -74,7 +159,7 @@ def home_view(page: ft.Page, on_start=None):
             ),
 
             ft.Text(
-                "Olá, estudante! ♡",
+                f"Olá, {user_name}! ♡",
                 size=28,
                 weight=ft.FontWeight.BOLD,
                 color=colors.TEXT_PRIMARY,
@@ -83,12 +168,13 @@ def home_view(page: ft.Page, on_start=None):
             # CARTÃO DA LUNA
 
             ft.Container(
-                width=float("inf"),
                 bgcolor=colors.SECONDARY,
                 border_radius=24,
-                padding=20,
+                padding=16,
 
                 content=ft.Column(
+                    spacing=8,
+
                     horizontal_alignment=(
                         ft.CrossAxisAlignment.CENTER
                     ),
@@ -96,10 +182,7 @@ def home_view(page: ft.Page, on_start=None):
                     controls=[
 
                         ft.Text(
-                            "Vamos estudar juntinhos?"
-                            if today_seconds == 0
-                            else "Você está indo muito bem! ♡",
-
+                            luna_message,
                             size=16,
                             color=colors.PRIMARY,
                             text_align=ft.TextAlign.CENTER,
@@ -107,8 +190,8 @@ def home_view(page: ft.Page, on_start=None):
 
                         ft.Image(
                             src="luna/luna_default.png",
-                            width=190,
-                            height=190,
+                            width=165,
+                            height=165,
                         ),
 
                         ft.Text(
@@ -128,72 +211,19 @@ def home_view(page: ft.Page, on_start=None):
 
                 controls=[
 
-                    # Tempo estudado hoje
-
-                    ft.Container(
-                        expand=True,
-                        bgcolor=colors.WHITE,
-                        border_radius=20,
-                        padding=16,
-
-                        content=ft.Column(
-                            controls=[
-
-                                ft.Icon(
-                                    ft.Icons.ACCESS_TIME,
-                                    color=colors.PRIMARY,
-                                ),
-
-                                ft.Text(
-                                    "Estudado hoje",
-                                    size=14,
-                                    color=colors.TEXT_SECONDARY,
-                                ),
-
-                                ft.Text(
-                                    format_duration(
-                                        today_seconds
-                                    ),
-                                    size=24,
-                                    weight=ft.FontWeight.BOLD,
-                                    color=colors.TEXT_PRIMARY,
-                                ),
-                            ],
-                        ),
+                    summary_card(
+                        ft.Icons.ACCESS_TIME,
+                        colors.PRIMARY,
+                        "Estudado hoje",
+                        duration_label(today_seconds),
                     ),
 
-                    # Sequência de estudos
-
-                    ft.Container(
-                        expand=True,
-                        bgcolor=colors.WHITE,
-                        border_radius=20,
-                        padding=16,
-
-                        content=ft.Column(
-                            controls=[
-
-                                ft.Icon(
-                                    ft.Icons.LOCAL_FIRE_DEPARTMENT,
-                                    color=colors.DUSTY_ROSE,
-                                ),
-
-                                ft.Text(
-                                    "Sequência",
-                                    size=14,
-                                    color=colors.TEXT_SECONDARY,
-                                ),
-
-                                ft.Text(
-                                    f"{streak} "
-                                    f"{'dia' if streak == 1 else 'dias'}",
-
-                                    size=24,
-                                    weight=ft.FontWeight.BOLD,
-                                    color=colors.TEXT_PRIMARY,
-                                ),
-                            ],
-                        ),
+                    summary_card(
+                        ft.Icons.LOCAL_FIRE_DEPARTMENT,
+                        colors.DUSTY_ROSE,
+                        "Sequência",
+                        f"{streak} "
+                        f"{'dia' if streak == 1 else 'dias'}",
                     ),
                 ],
             ),
@@ -258,8 +288,8 @@ def home_view(page: ft.Page, on_start=None):
                                 ft.Text(
                                     f"{percentage}%",
                                     size=14,
-                                    color=colors.PRIMARY,
                                     weight=ft.FontWeight.BOLD,
+                                    color=colors.PRIMARY,
                                 ),
                             ],
                         ),
@@ -271,17 +301,24 @@ def home_view(page: ft.Page, on_start=None):
                         ),
 
                         ft.Text(
-                            f"{format_duration(today_seconds)} "
-                            f"de {daily_goal_hours}h estudadas",
-
-                            size=12,
+                            f"{duration_label(today_seconds)} "
+                            f"de {duration_label(daily_goal_seconds)}",
+                            size=13,
                             color=colors.TEXT_SECONDARY,
                         ),
 
                         ft.Text(
-                            "Meta concluída! Parabéns! ♡"
+
+                            "Meta concluída! "
+                            "Você merece descansar. ♡"
+
                             if progress >= 1
-                            else "Cada pequeno passo importa.",
+
+                            else
+
+                            f"Faltam "
+                            f"{duration_label(remaining_seconds)} "
+                            f"para sua meta.",
 
                             size=12,
                             color=colors.PRIMARY,

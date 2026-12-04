@@ -10,16 +10,18 @@ from screens.splash import splash_view
 from screens.focus import focus_view
 from screens.history import history_view
 from screens.statistics import statistics_view
+from screens.subjects import subjects_view
 
-from screens.subjects import (
+from screens.profile import (
     profile_view,
-    subjects_view,
+    goals_view,
 )
 
 from components.navbar import create_navbar
 
 from services.database import init_db
 from services.subjects import init_subjects
+from services.settings import init_settings
 
 
 async def main(page: ft.Page):
@@ -52,11 +54,13 @@ async def main(page: ft.Page):
 
     page.update()
 
-    # Inicializar banco e matérias
+    # Inicializar banco de dados
 
     init_db()
 
     init_subjects()
+
+    init_settings()
 
     await asyncio.sleep(2)
 
@@ -117,6 +121,15 @@ async def main(page: ft.Page):
 
         page.update()
 
+    async def open_goals(e):
+
+        content.content = goals_view(
+            page,
+            on_back=back_to_profile,
+        )
+
+        page.update()
+
     async def back_to_profile(e):
 
         navigate(4)
@@ -166,7 +179,9 @@ async def main(page: ft.Page):
 
         elif index == 3:
 
-            content.content = history_view(page)
+            content.content = history_view(
+                page
+            )
 
         # PERFIL
 
@@ -175,6 +190,7 @@ async def main(page: ft.Page):
             content.content = profile_view(
                 page,
                 on_subjects=open_subjects,
+                on_goals=open_goals,
             )
 
         navbar.selected_index = index
@@ -185,7 +201,9 @@ async def main(page: ft.Page):
 
     async def on_navigation_change(e):
 
-        navigate(e.control.selected_index)
+        navigate(
+            e.control.selected_index
+        )
 
     navbar = create_navbar(
         on_navigation_change
