@@ -14,6 +14,7 @@ from screens.subjects import subjects_view
 from screens.onboarding import onboarding_view
 from screens.achievements import achievements_view
 from screens.wardrobe import wardrobe_view
+from screens.preferences import preferences_view
 
 from screens.profile import (
     profile_view,
@@ -26,6 +27,10 @@ from components.navbar import create_navbar
 from services.database import init_db
 from services.subjects import init_subjects
 from services.wardrobe import init_wardrobe
+
+from services.preferences import init_preferences
+
+from services.alerts import AlertService
 
 from services.settings import (
     init_settings,
@@ -72,6 +77,12 @@ async def main(page: ft.Page):
     init_settings()
 
     init_wardrobe()
+
+    init_preferences()
+
+    # Serviço de avisos
+
+    alerts = AlertService(page)
 
     await asyncio.sleep(2)
 
@@ -139,6 +150,7 @@ async def main(page: ft.Page):
     focus_screen, refresh_subjects = focus_view(
         page,
         on_saved=refresh_study_data,
+        alerts=alerts,
     )
 
     # ==========================
@@ -193,6 +205,20 @@ async def main(page: ft.Page):
         content.content = wardrobe_view(
             page,
             on_back=back_to_profile,
+        )
+
+        page.update()
+
+    async def open_preferences(e):
+
+        nonlocal profile_section
+
+        profile_section = "preferences"
+
+        content.content = preferences_view(
+            page,
+            on_back=back_to_profile,
+            alerts=alerts,
         )
 
         page.update()
@@ -261,8 +287,6 @@ async def main(page: ft.Page):
                 on_goals=open_goals,
             )
 
-            # Acesso às conquistas
-
             profile.controls.insert(
 
                 -1,
@@ -275,8 +299,6 @@ async def main(page: ft.Page):
                 ),
             )
 
-            # Acesso ao guarda-roupa
-
             profile.controls.insert(
 
                 -1,
@@ -286,6 +308,18 @@ async def main(page: ft.Page):
                     "Personalize sua companheira",
                     ft.Icons.PETS,
                     open_wardrobe,
+                ),
+            )
+
+            profile.controls.insert(
+
+                -1,
+
+                menu_card(
+                    "Configurações",
+                    "Personalize sua experiência",
+                    ft.Icons.SETTINGS_OUTLINED,
+                    open_preferences,
                 ),
             )
 

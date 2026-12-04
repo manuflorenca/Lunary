@@ -4,6 +4,7 @@ import sqlite3
 import flet as ft
 
 from styles import colors
+
 from services.timer import StudyTimer
 from services.pomodoro import PomodoroCycle
 from services.database import save_session
@@ -13,18 +14,32 @@ from services.subjects import (
     get_subject_name,
 )
 
+from services.preferences import (
+    get_preferences,
+    save_preference,
+)
 
-def focus_view(page: ft.Page, on_saved=None):
+
+def focus_view(
+    page: ft.Page,
+    on_saved=None,
+    alerts=None,
+):
 
     timer = StudyTimer()
 
     mode = "Pomodoro"
 
+    preferences = get_preferences()
+
     config = {
-        "focus": 25,
-        "short": 5,
-        "long": 15,
-        "cycles": 4,
+        key: preferences[key]
+        for key in [
+            "focus",
+            "short",
+            "long",
+            "cycles",
+        ]
     }
 
     cycle = None
@@ -33,32 +48,6 @@ def focus_view(page: ft.Page, on_saved=None):
     subject_id = None
     task_id = 0
     pending = None
-
-    # ==========================
-    # EXPRESSÕES DA LUNA
-    # ==========================
-
-    expressions = {
-        "default": "luna/luna_default.png",
-        "studying": "luna/luna_studying.png",
-        "sleeping": "luna/luna_sleeping.png",
-        "celebrating": "luna/luna_celebrating.png",
-    }
-
-    luna_image = ft.Image(
-        src=expressions["default"],
-        width=120,
-        height=120,
-    )
-
-    def set_luna(expression, message):
-
-        luna_image.src = expressions.get(
-            expression,
-            expressions["default"],
-        )
-
-        luna_message.value = message
 
     # ==========================
     # COMPONENTES AUXILIARES
@@ -91,7 +80,40 @@ def focus_view(page: ft.Page, on_saved=None):
         )
 
     # ==========================
-    # ELEMENTOS DINÂMICOS
+    # EXPRESSÕES DA LUNA
+    # ==========================
+
+    expressions = {
+        "default": "luna/luna_default.png",
+        "studying": "luna/luna_studying.png",
+        "sleeping": "luna/luna_sleeping.png",
+        "celebrating": "luna/luna_celebrating.png",
+    }
+
+    luna_image = ft.Image(
+        src=expressions["default"],
+        width=120,
+        height=120,
+    )
+
+    luna_message = ft.Text(
+        "Vamos focar juntinhos? ♡",
+        size=14,
+        color=colors.PRIMARY,
+        text_align=ft.TextAlign.CENTER,
+    )
+
+    def set_luna(expression, message):
+
+        luna_image.src = expressions.get(
+            expression,
+            expressions["default"],
+        )
+
+        luna_message.value = message
+
+    # ==========================
+    # ELEMENTOS DO CRONÔMETRO
     # ==========================
 
     heading = ft.Text(
@@ -112,13 +134,6 @@ def focus_view(page: ft.Page, on_saved=None):
         "Pronta para começar?",
         size=14,
         color=colors.TEXT_SECONDARY,
-        text_align=ft.TextAlign.CENTER,
-    )
-
-    luna_message = ft.Text(
-        "Vamos focar juntinhos? ♡",
-        size=14,
-        color=colors.PRIMARY,
         text_align=ft.TextAlign.CENTER,
     )
 
@@ -181,7 +196,8 @@ def focus_view(page: ft.Page, on_saved=None):
         )
 
         ids = [
-            item["id"] for item in items
+            item["id"]
+            for item in items
         ]
 
         subject.options = [
@@ -200,6 +216,7 @@ def focus_view(page: ft.Page, on_saved=None):
                 (
                     item["id"]
                     for item in items
+
                     if item["name"] == "Programação"
                 ),
                 None,
@@ -260,7 +277,7 @@ def focus_view(page: ft.Page, on_saved=None):
         return config["focus"] * 60
 
     # ==========================
-    # ATUALIZAR CRONÔMETRO
+    # ATUALIZAR TEMPO
     # ==========================
 
     def refresh_clock():
@@ -348,19 +365,17 @@ def focus_view(page: ft.Page, on_saved=None):
 
             number = cycle.current.number
 
+            count = cycle.cycles
+
             completed_focus = (
                 number
                 if is_break
                 else number - 1
             )
 
-            count = cycle.cycles
-
             cycle_text.value = (
                 f"Descanso após foco {number} de {count}"
-
                 if is_break
-
                 else f"Foco {number} de {count}"
             )
 
@@ -395,8 +410,6 @@ def focus_view(page: ft.Page, on_saved=None):
             for n in range(1, count + 1)
         ]
 
-        # Bloquear alterações durante o ciclo
-
         subject.disabled = active
 
         free_button.disabled = active
@@ -424,8 +437,6 @@ def focus_view(page: ft.Page, on_saved=None):
                 if selected
                 else colors.PRIMARY
             )
-
-        # Botão principal
 
         if pending is not None:
 
@@ -493,6 +504,25 @@ def focus_view(page: ft.Page, on_saved=None):
         )
 
     # ==========================
+    # CONTROLAR AVISOS E TELA
+    # ==========================
+
+    def update_running(running):
+
+        if alerts is not None:
+
+            alerts.set_running(running)
+
+    def notify(message):
+
+        if alerts is not None:
+
+            page.run_task(
+                alerts.notify,
+                message,
+            )
+
+    # ==========================
     # ALTERAR MODO
     # ==========================
 
@@ -529,7 +559,7 @@ def focus_view(page: ft.Page, on_saved=None):
         await change_mode("Pomodoro")
 
     # ==========================
-    # ENCERRAR OU AVANÇAR ETAPA
+    # ENCERRAR ETAPA
     # ==========================
 
     def finish_phase(action="advance"):
@@ -546,6 +576,8 @@ def focus_view(page: ft.Page, on_saved=None):
 
         timer.pause()
 
+        update_running(False)
+
         task_id += 1
 
         kind = phase_kind()
@@ -561,9 +593,15 @@ def focus_view(page: ft.Page, on_saved=None):
                 target,
             )
 
+        natural_finish = (
+            action == "advance"
+            and target is not None
+            and elapsed >= target
+        )
+
         saved = False
 
-        # Salvar somente tempo de estudo
+        # Salvar apenas tempo de estudo
 
         if (
             kind in ["focus", "free"]
@@ -594,7 +632,8 @@ def focus_view(page: ft.Page, on_saved=None):
             except (sqlite3.Error, ValueError) as error:
 
                 print(
-                    f"Erro ao salvar: {error}"
+                    "Erro ao salvar:",
+                    error
                 )
 
                 pending = action
@@ -621,7 +660,7 @@ def focus_view(page: ft.Page, on_saved=None):
 
         phase_started = False
 
-        # Encerramento manual ou cronômetro livre
+        # Encerramento manual
 
         if action == "end" or mode == "Livre":
 
@@ -721,6 +760,31 @@ def focus_view(page: ft.Page, on_saved=None):
 
         page.update()
 
+        # Avisar somente quando o tempo
+        # programado terminar naturalmente
+
+        if natural_finish:
+
+            if not active:
+
+                notify(
+                    "Ciclo Pomodoro concluído! ♡"
+                )
+
+            elif kind == "focus":
+
+                notify(
+                    "Foco concluído! "
+                    "Hora de descansar. ♡"
+                )
+
+            else:
+
+                notify(
+                    "Descanso concluído! "
+                    "Vamos continuar? ♡"
+                )
+
     # ==========================
     # LOOP DO CRONÔMETRO
     # ==========================
@@ -743,9 +807,6 @@ def focus_view(page: ft.Page, on_saved=None):
                 finish_phase("advance")
 
                 return
-
-            # Atualizar somente os valores
-            # do cronômetro durante a contagem
 
             refresh_clock()
 
@@ -786,6 +847,8 @@ def focus_view(page: ft.Page, on_saved=None):
 
             timer.pause()
 
+            update_running(False)
+
             task_id += 1
 
             status_text.value = (
@@ -803,7 +866,7 @@ def focus_view(page: ft.Page, on_saved=None):
 
             return
 
-        # Criar uma nova sessão
+        # Criar sessão
 
         if not active:
 
@@ -831,13 +894,11 @@ def focus_view(page: ft.Page, on_saved=None):
 
         timer.start()
 
+        update_running(True)
+
         task_id += 1
 
-        # Expressão correspondente à atividade
-
-        if phase_kind() in [
-            "short", "long"
-        ]:
+        if phase_kind() in ["short", "long"]:
 
             status_text.value = (
                 "Descanso em andamento"
@@ -870,7 +931,7 @@ def focus_view(page: ft.Page, on_saved=None):
         )
 
     # ==========================
-    # ENCERRAR E PULAR DESCANSO
+    # ENCERRAR OU PULAR
     # ==========================
 
     async def stop_timer(e):
@@ -909,8 +970,14 @@ def focus_view(page: ft.Page, on_saved=None):
     pomodoro_button.expand = True
 
     # ==========================
-    # CONFIGURAÇÕES DO POMODORO
+    # CONFIGURAÇÕES PERSISTENTES
     # ==========================
+
+    settings_message = ft.Text(
+        "",
+        size=12,
+        color=colors.PRIMARY,
+    )
 
     def setting_slider(
         key,
@@ -935,10 +1002,60 @@ def focus_view(page: ft.Page, on_saved=None):
                 round(e.control.value)
             )
 
-            config[key] = max(
+            value = max(
                 minimum,
                 min(maximum, value),
             )
+
+            value_text.value = (
+                f"{value} {unit}"
+            )
+
+            page.update()
+
+        async def on_change_end(e):
+
+            if active:
+                return
+
+            previous = config[key]
+
+            value = int(
+                round(e.control.value)
+            )
+
+            value = max(
+                minimum,
+                min(maximum, value),
+            )
+
+            try:
+
+                save_preference(
+                    key,
+                    value,
+                )
+
+                config[key] = value
+
+                settings_message.value = (
+                    "Configurações salvas! ♡"
+                )
+
+                settings_message.color = (
+                    colors.PRIMARY
+                )
+
+            except (ValueError, sqlite3.Error):
+
+                e.control.value = previous
+
+                settings_message.value = (
+                    "Não foi possível salvar "
+                    "esta configuração."
+                )
+
+                settings_message.color = "#AD6262"
 
             value_text.value = (
                 f"{config[key]} {unit}"
@@ -977,7 +1094,10 @@ def focus_view(page: ft.Page, on_saved=None):
                     value=config[key],
                     active_color=colors.PRIMARY,
                     inactive_color=colors.SECONDARY,
+
                     on_change=on_change,
+
+                    on_change_end=on_change_end,
                 ),
             ],
         )
@@ -1031,9 +1151,13 @@ def focus_view(page: ft.Page, on_saved=None):
                     "x",
                 ),
 
+                settings_message,
+
                 ft.Text(
-                    "Os descansos não serão "
-                    "contabilizados como estudo.",
+                    "Suas preferências são salvas "
+                    "automaticamente. Os descansos "
+                    "não contam como estudo.",
+
                     size=12,
                     color=colors.TEXT_SECONDARY,
                 ),
@@ -1042,7 +1166,7 @@ def focus_view(page: ft.Page, on_saved=None):
     )
 
     # ==========================
-    # CARTÃO DINÂMICO DA LUNA
+    # CARTÃO DA LUNA
     # ==========================
 
     luna_card = ft.Container(
@@ -1124,8 +1248,6 @@ def focus_view(page: ft.Page, on_saved=None):
             luna_card,
 
             subject,
-
-            # Cronômetro circular
 
             ft.Container(
                 alignment=ft.Alignment.CENTER,
