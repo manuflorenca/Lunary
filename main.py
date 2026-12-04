@@ -9,6 +9,7 @@ from screens.home import home_view
 from screens.splash import splash_view
 from screens.focus import focus_view
 from screens.history import history_view
+from screens.statistics import statistics_view
 from screens.placeholder import placeholder_view
 
 from components.navbar import create_navbar
@@ -23,33 +24,39 @@ async def main(page: ft.Page):
     page.window.width = 390
     page.window.height = 844
 
-    # Configuração visual
+    # ==========================
+    # CONFIGURAÇÃO VISUAL
+    # ==========================
 
     configure_theme(page)
 
     page.padding = 0
     page.spacing = 0
+
     page.horizontal_alignment = (
         ft.CrossAxisAlignment.STRETCH
     )
 
     page.bgcolor = colors.SECONDARY
 
-    # Splash Screen
+    # ==========================
+    # SPLASH SCREEN
+    # ==========================
 
     page.add(splash_view())
     page.update()
-
-    # Inicializar banco de dados
 
     init_db()
 
     await asyncio.sleep(2)
 
     page.controls.clear()
+
     page.bgcolor = colors.BACKGROUND
 
-    # Área principal
+    # ==========================
+    # ÁREA PRINCIPAL
+    # ==========================
 
     content = ft.Container(
         expand=True,
@@ -58,31 +65,38 @@ async def main(page: ft.Page):
 
     current_index = 0
 
-    # Atualizar dados após salvar sessão
+    statistics_period = "Semana"
+
+    # Guardar o filtro das estatísticas
+
+    def set_statistics_period(period):
+
+        nonlocal statistics_period
+
+        statistics_period = period
+
+    # ==========================
+    # ATUALIZAR DADOS
+    # ==========================
 
     def refresh_study_data():
 
-        if current_index == 0:
+        if current_index in [0, 2, 3]:
 
-            content.content = home_view(
-                page,
-                on_start=lambda e: navigate(1),
-            )
+            navigate(current_index)
 
-        elif current_index == 3:
-
-            content.content = history_view(page)
-
-        page.update()
-
-    # Criar a tela de foco uma única vez
+    # ==========================
+    # TELA DE FOCO
+    # ==========================
 
     focus_screen = focus_view(
         page,
         on_saved=refresh_study_data,
     )
 
-    # Navegação entre telas
+    # ==========================
+    # NAVEGAÇÃO
+    # ==========================
 
     def navigate(index):
 
@@ -90,7 +104,7 @@ async def main(page: ft.Page):
 
         current_index = index
 
-        # Home
+        # HOME
 
         if index == 0:
 
@@ -99,29 +113,29 @@ async def main(page: ft.Page):
                 on_start=lambda e: navigate(1),
             )
 
-        # Foco
+        # FOCO
 
         elif index == 1:
 
             content.content = focus_screen
 
-        # Estatísticas
+        # ESTATÍSTICAS
 
         elif index == 2:
 
-            content.content = placeholder_view(
-                "Seu progresso",
-                ft.Icons.BAR_CHART,
-                "Acompanhe sua evolução nos estudos.",
+            content.content = statistics_view(
+                page,
+                period=statistics_period,
+                on_period_change=set_statistics_period,
             )
 
-        # Histórico
+        # HISTÓRICO
 
         elif index == 3:
 
             content.content = history_view(page)
 
-        # Perfil
+        # PERFIL
 
         elif index == 4:
 
@@ -135,7 +149,7 @@ async def main(page: ft.Page):
 
         page.update()
 
-    # Evento de navegação
+    # Evento da barra de navegação
 
     def on_navigation_change(e):
 
@@ -145,19 +159,24 @@ async def main(page: ft.Page):
         on_navigation_change
     )
 
-    # Tela inicial
+    # ==========================
+    # TELA INICIAL
+    # ==========================
 
     content.content = home_view(
         page,
         on_start=lambda e: navigate(1),
     )
 
-    # Estrutura principal do aplicativo
+    # ==========================
+    # ESTRUTURA DO APLICATIVO
+    # ==========================
 
     page.add(
         ft.Column(
             expand=True,
             spacing=0,
+
             horizontal_alignment=(
                 ft.CrossAxisAlignment.STRETCH
             ),
