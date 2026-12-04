@@ -12,10 +12,12 @@ from screens.history import history_view
 from screens.statistics import statistics_view
 from screens.subjects import subjects_view
 from screens.onboarding import onboarding_view
+from screens.achievements import achievements_view
 
 from screens.profile import (
     profile_view,
     goals_view,
+    menu_card,
 )
 
 from components.navbar import create_navbar
@@ -86,6 +88,8 @@ async def main(page: ft.Page):
 
     statistics_period = "Semana"
 
+    achievements_open = False
+
     # Preservar filtro das estatísticas
 
     def set_statistics_period(period):
@@ -104,6 +108,15 @@ async def main(page: ft.Page):
 
             navigate(current_index)
 
+        elif achievements_open:
+
+            content.content = achievements_view(
+                page,
+                on_back=back_to_profile,
+            )
+
+            page.update()
+
     # ==========================
     # TELA DE FOCO
     # ==========================
@@ -119,6 +132,10 @@ async def main(page: ft.Page):
 
     async def open_subjects(e):
 
+        nonlocal achievements_open
+
+        achievements_open = False
+
         content.content = subjects_view(
             page,
             on_back=back_to_profile,
@@ -128,7 +145,24 @@ async def main(page: ft.Page):
 
     async def open_goals(e):
 
+        nonlocal achievements_open
+
+        achievements_open = False
+
         content.content = goals_view(
+            page,
+            on_back=back_to_profile,
+        )
+
+        page.update()
+
+    async def open_achievements(e):
+
+        nonlocal achievements_open
+
+        achievements_open = True
+
+        content.content = achievements_view(
             page,
             on_back=back_to_profile,
         )
@@ -150,8 +184,11 @@ async def main(page: ft.Page):
     def navigate(index):
 
         nonlocal current_index
+        nonlocal achievements_open
 
         current_index = index
+
+        achievements_open = False
 
         # HOME
 
@@ -192,11 +229,27 @@ async def main(page: ft.Page):
 
         elif index == 4:
 
-            content.content = profile_view(
+            profile = profile_view(
                 page,
                 on_subjects=open_subjects,
                 on_goals=open_goals,
             )
+
+            # Adicionar acesso às conquistas
+
+            profile.controls.insert(
+
+                -1,
+
+                menu_card(
+                    "Minha jornada lunar",
+                    "Acompanhe seus níveis e conquistas",
+                    ft.Icons.DARK_MODE_ROUNDED,
+                    open_achievements,
+                ),
+            )
+
+            content.content = profile
 
         navbar.selected_index = index
 
@@ -221,8 +274,11 @@ async def main(page: ft.Page):
     def show_app():
 
         nonlocal current_index
+        nonlocal achievements_open
 
         current_index = 0
+
+        achievements_open = False
 
         page.controls.clear()
 
@@ -260,13 +316,9 @@ async def main(page: ft.Page):
 
     if is_onboarding_completed():
 
-        # Usuário já conhece o Lunary
-
         show_app()
 
     else:
-
-        # Primeira apresentação
 
         page.add(
 

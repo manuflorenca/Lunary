@@ -1,0 +1,212 @@
+
+from datetime import date, timedelta
+
+from services.database import get_sessions
+
+
+# ==========================
+# FASES LUNARES
+# ==========================
+
+LEVELS = [
+    {"name": "Lua nova", "hours": 0, "moon": "🌑"},
+    {"name": "Lua crescente", "hours": 10, "moon": "🌒"},
+    {"name": "Quarto crescente", "hours": 25, "moon": "🌓"},
+    {"name": "Lua gibosa", "hours": 50, "moon": "🌔"},
+    {"name": "Lua cheia", "hours": 100, "moon": "🌕"},
+]
+
+
+# ==========================
+# MAIOR SEQUÊNCIA DE ESTUDOS
+# ==========================
+
+def longest_streak(days):
+
+    best = 0
+    current = 0
+    previous = None
+
+    for day in sorted(set(days)):
+
+        if (
+            previous is not None
+            and day - previous == timedelta(days=1)
+        ):
+
+            current += 1
+
+        else:
+
+            current = 1
+
+        best = max(best, current)
+
+        previous = day
+
+    return best
+
+
+# ==========================
+# CALCULAR CONQUISTAS
+# ==========================
+
+def calculate_achievements(sessions):
+
+    total = sum(
+        s["duration"] for s in sessions
+    )
+
+    count = len(sessions)
+
+    days = [
+        date.fromisoformat(s["study_date"])
+        for s in sessions
+    ]
+
+    streak = longest_streak(days)
+
+    subjects = len({
+        s["subject"].strip().casefold()
+        for s in sessions
+    })
+
+    pomodoros = sum(
+        1 for s in sessions
+
+        if s["mode"] == "Pomodoro"
+        and s["completed"] == 1
+    )
+
+    # Identificar nível atual
+
+    level_index = max(
+        i for i, level in enumerate(LEVELS)
+
+        if total >= level["hours"] * 3600
+    )
+
+    level = LEVELS[level_index]
+
+    next_level = (
+        LEVELS[level_index + 1]
+
+        if level_index + 1 < len(LEVELS)
+
+        else None
+    )
+
+    # Progresso até o próximo nível
+
+    if next_level:
+
+        lower = level["hours"] * 3600
+
+        upper = next_level["hours"] * 3600
+
+        progress = (
+            (total - lower) / (upper - lower)
+        )
+
+        remaining = upper - total
+
+    else:
+
+        progress = 1.0
+        remaining = 0
+
+    # Definir conquistas
+
+    badges = [
+
+        (
+            "Primeiros passos",
+            "Primeira sessão",
+            "🐾",
+            count,
+            1,
+        ),
+
+        (
+            "Ao luar",
+            "1 hora estudada",
+            "🌙",
+            total,
+            3600,
+        ),
+
+        (
+            "Constelação",
+            "7 dias consecutivos",
+            "✨",
+            streak,
+            7,
+        ),
+
+        (
+            "Mente curiosa",
+            "3 matérias estudadas",
+            "📚",
+            subjects,
+            3,
+        ),
+
+        (
+            "Ritual de foco",
+            "5 focos Pomodoro completos",
+            "⏱",
+            pomodoros,
+            5,
+        ),
+
+        (
+            "Brilho lunar",
+            "100 horas estudadas",
+            "🏆",
+            total,
+            360000,
+        ),
+    ]
+
+    return {
+
+        "total": total,
+
+        "level_index": level_index,
+
+        "level": level,
+
+        "next_level": next_level,
+
+        "progress": progress,
+
+        "remaining": remaining,
+
+        "streak": streak,
+
+        "badges": [
+
+            {
+                "name": name,
+                "description": description,
+                "icon": icon,
+                "value": value,
+                "target": target,
+                "unlocked": value >= target,
+            }
+
+            for name, description, icon,
+                value, target in badges
+        ],
+    }
+
+
+# ==========================
+# CONSULTAR BANCO DE DADOS
+# ==========================
+
+def get_achievements():
+
+    return calculate_achievements(
+        get_sessions()
+    )
