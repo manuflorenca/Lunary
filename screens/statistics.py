@@ -480,7 +480,7 @@ def statistics_view(
 
         controls=[
 
-            ft.Row(
+            ft.Row( 
                 alignment=(
                     ft.MainAxisAlignment.SPACE_BETWEEN
                 ),

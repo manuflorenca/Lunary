@@ -10,11 +10,16 @@ from screens.splash import splash_view
 from screens.focus import focus_view
 from screens.history import history_view
 from screens.statistics import statistics_view
-from screens.placeholder import placeholder_view
+
+from screens.subjects import (
+    profile_view,
+    subjects_view,
+)
 
 from components.navbar import create_navbar
 
 from services.database import init_db
+from services.subjects import init_subjects
 
 
 async def main(page: ft.Page):
@@ -44,9 +49,14 @@ async def main(page: ft.Page):
     # ==========================
 
     page.add(splash_view())
+
     page.update()
 
+    # Inicializar banco e matérias
+
     init_db()
+
+    init_subjects()
 
     await asyncio.sleep(2)
 
@@ -67,7 +77,7 @@ async def main(page: ft.Page):
 
     statistics_period = "Semana"
 
-    # Guardar o filtro das estatísticas
+    # Preservar filtro das estatísticas
 
     def set_statistics_period(period):
 
@@ -89,13 +99,34 @@ async def main(page: ft.Page):
     # TELA DE FOCO
     # ==========================
 
-    focus_screen = focus_view(
+    focus_screen, refresh_subjects = focus_view(
         page,
         on_saved=refresh_study_data,
     )
 
     # ==========================
-    # NAVEGAÇÃO
+    # NAVEGAÇÃO INTERNA
+    # ==========================
+
+    async def open_subjects(e):
+
+        content.content = subjects_view(
+            page,
+            on_back=back_to_profile,
+        )
+
+        page.update()
+
+    async def back_to_profile(e):
+
+        navigate(4)
+
+    async def start_from_home(e):
+
+        navigate(1)
+
+    # ==========================
+    # NAVEGAÇÃO PRINCIPAL
     # ==========================
 
     def navigate(index):
@@ -110,12 +141,14 @@ async def main(page: ft.Page):
 
             content.content = home_view(
                 page,
-                on_start=lambda e: navigate(1),
+                on_start=start_from_home,
             )
 
         # FOCO
 
         elif index == 1:
+
+            refresh_subjects()
 
             content.content = focus_screen
 
@@ -139,10 +172,9 @@ async def main(page: ft.Page):
 
         elif index == 4:
 
-            content.content = placeholder_view(
-                "Meu perfil",
-                ft.Icons.PERSON_OUTLINE,
-                "Seu cantinho no Lunary.",
+            content.content = profile_view(
+                page,
+                on_subjects=open_subjects,
             )
 
         navbar.selected_index = index
@@ -151,7 +183,7 @@ async def main(page: ft.Page):
 
     # Evento da barra de navegação
 
-    def on_navigation_change(e):
+    async def on_navigation_change(e):
 
         navigate(e.control.selected_index)
 
@@ -165,7 +197,7 @@ async def main(page: ft.Page):
 
     content.content = home_view(
         page,
-        on_start=lambda e: navigate(1),
+        on_start=start_from_home,
     )
 
     # ==========================
@@ -173,6 +205,7 @@ async def main(page: ft.Page):
     # ==========================
 
     page.add(
+
         ft.Column(
             expand=True,
             spacing=0,

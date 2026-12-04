@@ -4,8 +4,14 @@ import sqlite3
 import flet as ft
 
 from styles import colors
+
 from services.timer import StudyTimer
 from services.database import save_session
+
+from services.subjects import (
+    list_subjects,
+    get_subject_name,
+)
 
 
 def focus_view(page: ft.Page, on_saved=None):
@@ -16,6 +22,7 @@ def focus_view(page: ft.Page, on_saved=None):
     minutes = 25
     session_started = False
     task_id = 0
+    subject_id = None
 
     # ==========================
     # ELEMENTOS DA INTERFACE
@@ -57,19 +64,28 @@ def focus_view(page: ft.Page, on_saved=None):
         bgcolor=colors.SECONDARY,
     )
 
+    # Identificar a matéria selecionada
+    async def on_subject_select(e):
+
+        subject.value = e.control.value
+
+        if subject.value:
+            name = get_subject_name(subject.value)
+
+            status_text.value = f"Matéria: {name}"
+
+            print(f"Matéria selecionada: {name}")
+
+        page.update()
+
+    # Seletor de matérias
     subject = ft.Dropdown(
         label="O que vamos estudar?",
-        value="Programação",
-        options=[
-            ft.DropdownOption(key="Programação"),
-            ft.DropdownOption(key="Matemática"),
-            ft.DropdownOption(key="Português"),
-            ft.DropdownOption(key="Inglês"),
-            ft.DropdownOption(key="Outros"),
-        ],
+        options=[],
         border_radius=16,
         border_color=colors.SECONDARY,
         bgcolor=colors.WHITE,
+        on_select=on_subject_select,
     )
 
     # ==========================
@@ -82,12 +98,8 @@ def focus_view(page: ft.Page, on_saved=None):
 
         if mode == "Pomodoro":
 
-            remaining = max(
-                0, minutes * 60 - elapsed
-            )
-
             timer_text.value = timer.format_time(
-                remaining
+                max(0, minutes * 60 - elapsed)
             )
 
             progress.value = min(
@@ -103,10 +115,82 @@ def focus_view(page: ft.Page, on_saved=None):
             progress.value = 0
 
     # ==========================
+    # ATUALIZAR MATÉRIAS
+    # ==========================
+
+    def refresh_subjects():
+
+        # Preservar a matéria da sessão atual
+
+        if session_started:
+            return
+
+        items = list_subjects(active_only=True)
+
+        ids = [
+            item["id"] for item in items
+        ]
+
+        subject.options = [
+
+            ft.DropdownOption(
+                key=item["id"],
+                text=item["name"],
+            )
+
+            for item in items
+        ]
+
+        if subject.value not in ids:
+
+            default = next(
+                (
+                    item["id"]
+                    for item in items
+                    if item["name"] == "Programação"
+                ),
+                None,
+            )
+
+            subject.value = (
+                default or (ids[0] if ids else None)
+            )
+
+        start_button.disabled = not bool(ids)
+
+        start_button.bgcolor = (
+            colors.PRIMARY
+
+            if ids
+
+            else colors.SECONDARY
+        )
+
+        if not ids:
+
+            status_text.value = (
+                "Nenhuma matéria ativa"
+            )
+
+            luna_message.value = (
+                "Crie ou restaure uma matéria em Perfil. ♡"
+            )
+
+        elif status_text.value == "Nenhuma matéria ativa":
+
+            status_text.value = (
+                "Pronta para começar?"
+            )
+
+            luna_message.value = (
+                "Vamos focar juntinhos? ♡"
+            )
+
+    # ==========================
     # ALTERAR MODO
     # ==========================
 
-    def change_mode(new_mode):
+    async def change_mode(new_mode):
 
         nonlocal mode
 
@@ -114,6 +198,7 @@ def focus_view(page: ft.Page, on_saved=None):
             return
 
         mode = new_mode
+
         timer.reset()
 
         duration_controls.visible = (
@@ -145,13 +230,14 @@ def focus_view(page: ft.Page, on_saved=None):
         )
 
         refresh_timer()
+
         page.update()
 
     # ==========================
     # ALTERAR DURAÇÃO
     # ==========================
 
-    def change_duration(value):
+    async def change_duration(value):
 
         nonlocal minutes
 
@@ -160,30 +246,38 @@ def focus_view(page: ft.Page, on_saved=None):
 
         minutes = max(1, min(180, value))
 
-        minutes_text.value = f"{minutes} minutos"
+        minutes_text.value = (
+            f"{minutes} minutos"
+        )
 
         refresh_timer()
+
         page.update()
 
     # ==========================
-    # ENCERRAR E SALVAR SESSÃO
+    # ENCERRAR E SALVAR
     # ==========================
 
     async def finish_session(completed=False):
 
-        nonlocal session_started, task_id
+        nonlocal session_started
+        nonlocal task_id
+        nonlocal subject_id
 
         if not session_started:
             return
 
         timer.pause()
+
         task_id += 1
 
         elapsed = timer.elapsed()
 
         if mode == "Pomodoro":
 
-            elapsed = min(elapsed, minutes * 60)
+            elapsed = min(
+                elapsed, minutes * 60
+            )
 
             completed = (
                 completed or elapsed >= minutes * 60
@@ -191,14 +285,16 @@ def focus_view(page: ft.Page, on_saved=None):
 
         saved = False
 
-        # Salvar sessão no SQLite
-
         if elapsed > 0:
 
             try:
 
+                # Buscar o nome atualizado da matéria
+
+                name = get_subject_name(subject_id)
+
                 save_session(
-                    subject=subject.value or "Outros",
+                    subject=name,
                     duration=elapsed,
                     mode=mode,
                     completed=completed,
@@ -206,9 +302,11 @@ def focus_view(page: ft.Page, on_saved=None):
 
                 saved = True
 
-            except sqlite3.Error as error:
+            except (sqlite3.Error, ValueError) as error:
 
-                print(f"Erro ao salvar sessão: {error}")
+                print(
+                    f"Erro ao salvar sessão: {error}"
+                )
 
                 status_text.value = (
                     "Não foi possível salvar."
@@ -221,28 +319,30 @@ def focus_view(page: ft.Page, on_saved=None):
                 start_label.value = "Continuar"
 
                 page.update()
+
                 return
 
-        # Mensagem de conclusão
+        status_text.value = (
+            "Sessão salva!"
 
-        if saved:
+            if saved
 
-            status_text.value = "Sessão salva!"
+            else "Sessão encerrada."
+        )
 
-            luna_message.value = (
-                f"Parabéns! Você estudou "
-                f"{timer.format_time(elapsed)} ♡"
-            )
+        luna_message.value = (
 
-        else:
+            f"Parabéns! Você estudou "
+            f"{timer.format_time(elapsed)} ♡"
 
-            status_text.value = "Sessão encerrada."
+            if saved
 
-            luna_message.value = (
-                "Vamos tentar novamente?"
-            )
+            else "Vamos tentar novamente?"
+        )
 
         session_started = False
+
+        subject_id = None
 
         timer.reset()
 
@@ -251,13 +351,19 @@ def focus_view(page: ft.Page, on_saved=None):
         finish_button.visible = False
 
         subject.disabled = False
+
         duration_controls.disabled = False
+
+        free_button.disabled = False
+
+        pomodoro_button.disabled = False
+
+        refresh_subjects()
 
         refresh_timer()
 
-        # Atualizar outras telas após salvar
-
         if saved and on_saved is not None:
+
             on_saved()
 
         page.update()
@@ -280,7 +386,10 @@ def focus_view(page: ft.Page, on_saved=None):
                 and timer.elapsed() >= minutes * 60
             ):
 
-                await finish_session(completed=True)
+                await finish_session(
+                    completed=True
+                )
+
                 return
 
             page.update()
@@ -293,11 +402,14 @@ def focus_view(page: ft.Page, on_saved=None):
 
     async def toggle_timer(e):
 
-        nonlocal session_started, task_id
+        nonlocal session_started
+        nonlocal task_id
+        nonlocal subject_id
 
         if timer.running:
 
             timer.pause()
+
             task_id += 1
 
             start_label.value = "Continuar"
@@ -310,9 +422,17 @@ def focus_view(page: ft.Page, on_saved=None):
 
         else:
 
+            if not session_started:
+
+                if not subject.value:
+                    return
+
+                subject_id = subject.value
+
             session_started = True
 
             timer.start()
+
             task_id += 1
 
             start_label.value = "Pausar"
@@ -328,19 +448,55 @@ def focus_view(page: ft.Page, on_saved=None):
             finish_button.visible = True
 
             subject.disabled = True
+
             duration_controls.disabled = True
 
-            page.run_task(update_timer, task_id)
+            free_button.disabled = True
+
+            pomodoro_button.disabled = True
+
+            page.run_task(
+                update_timer, task_id
+            )
 
         refresh_timer()
+
         page.update()
+
+    # ==========================
+    # EVENTOS DOS BOTÕES
+    # ==========================
 
     async def stop_timer(e):
 
         await finish_session()
 
+    async def free_click(e):
+
+        await change_mode("Livre")
+
+    async def pomodoro_click(e):
+
+        await change_mode("Pomodoro")
+
+    async def minus(e):
+
+        await change_duration(minutes - 5)
+
+    async def plus(e):
+
+        await change_duration(minutes + 5)
+
+    def preset_handler(value):
+
+        async def handler(e):
+
+            await change_duration(value)
+
+        return handler
+
     # ==========================
-    # BOTÕES DOS MODOS
+    # MODOS DE ESTUDO
     # ==========================
 
     free_label = ft.Text(
@@ -362,7 +518,7 @@ def focus_view(page: ft.Page, on_saved=None):
         bgcolor=colors.SECONDARY,
         alignment=ft.Alignment.CENTER,
         content=free_label,
-        on_click=lambda e: change_mode("Livre"),
+        on_click=free_click,
     )
 
     pomodoro_button = ft.Container(
@@ -372,7 +528,7 @@ def focus_view(page: ft.Page, on_saved=None):
         bgcolor=colors.PRIMARY,
         alignment=ft.Alignment.CENTER,
         content=pomodoro_label,
-        on_click=lambda e: change_mode("Pomodoro"),
+        on_click=pomodoro_click,
     )
 
     # ==========================
@@ -389,13 +545,13 @@ def focus_view(page: ft.Page, on_saved=None):
 
             ft.Row(
                 alignment=ft.MainAxisAlignment.CENTER,
+
                 controls=[
 
                     ft.IconButton(
                         icon=ft.Icons.REMOVE,
                         icon_color=colors.PRIMARY,
-                        on_click=lambda e:
-                            change_duration(minutes - 5),
+                        on_click=minus,
                     ),
 
                     minutes_text,
@@ -403,14 +559,14 @@ def focus_view(page: ft.Page, on_saved=None):
                     ft.IconButton(
                         icon=ft.Icons.ADD,
                         icon_color=colors.PRIMARY,
-                        on_click=lambda e:
-                            change_duration(minutes + 5),
+                        on_click=plus,
                     ),
                 ],
             ),
 
             ft.Row(
                 alignment=ft.MainAxisAlignment.CENTER,
+
                 controls=[
 
                     ft.Container(
@@ -419,16 +575,15 @@ def focus_view(page: ft.Page, on_saved=None):
                         bgcolor=colors.SECONDARY,
 
                         content=ft.Text(
-                            f"{value} min",
+                            f"{v} min",
                             color=colors.PRIMARY,
                             size=12,
                         ),
 
-                        on_click=lambda e, v=value:
-                            change_duration(v),
+                        on_click=preset_handler(v),
                     )
 
-                    for value in [15, 25, 45, 60]
+                    for v in [15, 25, 45, 60]
                 ],
             ),
         ],
@@ -460,24 +615,26 @@ def focus_view(page: ft.Page, on_saved=None):
         border_radius=16,
         padding=14,
         alignment=ft.Alignment.CENTER,
+        on_click=stop_timer,
 
         content=ft.Text(
             "Encerrar sessão",
             color=colors.PRIMARY,
             weight=ft.FontWeight.BOLD,
         ),
-
-        on_click=stop_timer,
     )
+
+    refresh_subjects()
 
     # ==========================
     # INTERFACE COMPLETA
     # ==========================
 
-    return ft.Column(
+    view = ft.Column(
         expand=True,
         spacing=16,
         scroll=ft.ScrollMode.AUTO,
+
         horizontal_alignment=(
             ft.CrossAxisAlignment.STRETCH
         ),
@@ -562,6 +719,7 @@ def focus_view(page: ft.Page, on_saved=None):
                                 ),
 
                                 timer_text,
+
                                 status_text,
                             ],
                         ),
@@ -578,3 +736,5 @@ def focus_view(page: ft.Page, on_saved=None):
             finish_button,
         ],
     )
+
+    return view, refresh_subjects

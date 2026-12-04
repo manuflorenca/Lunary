@@ -1,9 +1,12 @@
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from calendar import monthrange
 from collections import defaultdict
 
-from services.database import get_sessions
+from services.history import (
+    get_history_sessions,
+    session_end,
+)
 
 
 # ==========================
@@ -12,14 +15,22 @@ from services.database import get_sessions
 
 def duration_label(seconds):
 
-    hours, remainder = divmod(int(seconds), 3600)
-    minutes, seconds = divmod(remainder, 60)
+    hours, remainder = divmod(
+        int(seconds), 3600
+    )
+
+    minutes, seconds = divmod(
+        remainder, 60
+    )
 
     if hours:
+
         return f"{hours}h {minutes:02d}m"
 
     if minutes:
+
         if seconds:
+
             return f"{minutes}m {seconds:02d}s"
 
         return f"{minutes}m"
@@ -34,9 +45,10 @@ def duration_label(seconds):
 def get_statistics(period="Semana"):
 
     today = date.today()
-    sessions = get_sessions()
 
-    # Definir os intervalos
+    sessions = get_history_sessions()
+
+    # DIA
 
     if period == "Dia":
 
@@ -52,6 +64,8 @@ def get_statistics(period="Semana"):
             "20–24",
         ]
 
+    # SEMANA
+
     elif period == "Semana":
 
         start = today - timedelta(
@@ -61,40 +75,73 @@ def get_statistics(period="Semana"):
         end = start + timedelta(days=6)
 
         labels = [
-            "Seg", "Ter", "Qua", "Qui",
-            "Sex", "Sáb", "Dom",
+            "Seg",
+            "Ter",
+            "Qua",
+            "Qui",
+            "Sex",
+            "Sáb",
+            "Dom",
         ]
+
+    # MÊS
 
     elif period == "Mês":
 
         days = monthrange(
-            today.year, today.month
+            today.year,
+            today.month,
         )[1]
 
         start = today.replace(day=1)
+
         end = today.replace(day=days)
 
         labels = [
+
             f"{day}–{min(day + 6, days)}"
+
             for day in range(1, days + 1, 7)
         ]
 
+    # ANO
+
     elif period == "Ano":
 
-        start = today.replace(month=1, day=1)
-        end = today.replace(month=12, day=31)
+        start = today.replace(
+            month=1,
+            day=1,
+        )
+
+        end = today.replace(
+            month=12,
+            day=31,
+        )
 
         labels = [
-            "Jan", "Fev", "Mar", "Abr",
-            "Mai", "Jun", "Jul", "Ago",
-            "Set", "Out", "Nov", "Dez",
+            "Jan",
+            "Fev",
+            "Mar",
+            "Abr",
+            "Mai",
+            "Jun",
+            "Jul",
+            "Ago",
+            "Set",
+            "Out",
+            "Nov",
+            "Dez",
         ]
 
     else:
 
-        raise ValueError("Período inválido")
+        raise ValueError(
+            "Período inválido"
+        )
 
-    # Preparar os valores
+    # ==========================
+    # PROCESSAR SESSÕES
+    # ==========================
 
     values = [0] * len(labels)
 
@@ -102,34 +149,41 @@ def get_statistics(period="Semana"):
 
     count = 0
 
-    # Processar as sessões
-
     for session in sessions:
 
         study_day = date.fromisoformat(
             session["study_date"]
         )
 
-        if not start <= study_day <= min(end, today):
+        if not (
+            start <= study_day <= min(end, today)
+        ):
+
             continue
 
-        duration = int(session["duration"])
+        duration = int(
+            session["duration"]
+        )
+
+        # Utilizar o horário real de encerramento
 
         if period == "Dia":
 
-            session_time = datetime.fromisoformat(
-                session["created_at"]
-            ).astimezone()
+            end_time = session_end(session)
 
-            index = session_time.hour // 4
+            index = end_time.hour // 4
 
         elif period == "Semana":
 
-            index = (study_day - start).days
+            index = (
+                study_day - start
+            ).days
 
         elif period == "Mês":
 
-            index = (study_day.day - 1) // 7
+            index = (
+                study_day.day - 1
+            ) // 7
 
         else:
 
@@ -137,26 +191,41 @@ def get_statistics(period="Semana"):
 
         values[index] += duration
 
-        subjects[session["subject"]] += duration
+        subjects[
+            session["subject"]
+        ] += duration
 
         count += 1
 
-    # Organizar matérias por tempo estudado
+    # ==========================
+    # ORGANIZAR MATÉRIAS
+    # ==========================
 
     sorted_subjects = sorted(
         subjects.items(),
+
         key=lambda item: item[1],
+
         reverse=True,
     )
 
-    # Retornar os resultados
+    # ==========================
+    # RETORNAR RESULTADOS
+    # ==========================
 
     return {
+
         "labels": labels,
+
         "values": values,
+
         "total": sum(values),
+
         "count": count,
+
         "subjects": sorted_subjects,
+
         "start": start,
+
         "end": end,
     }
