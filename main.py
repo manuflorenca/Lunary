@@ -1,5 +1,9 @@
 
 import asyncio
+import sys
+
+from pathlib import Path
+
 import flet as ft
 
 from styles import colors
@@ -49,6 +53,22 @@ async def main(page: ft.Page):
     page.window.height = 844
 
     # ==========================
+    # ÍCONE PERSONALIZADO
+    # ==========================
+
+    if sys.platform == "win32":
+
+        icon_path = (
+            Path(__file__).resolve().parent
+            / "assets"
+            / "lunary_windows.ico"
+        )
+
+        if icon_path.exists():
+
+            page.window.icon = str(icon_path)
+
+    # ==========================
     # CONFIGURAÇÃO VISUAL
     # ==========================
 
@@ -61,13 +81,15 @@ async def main(page: ft.Page):
         ft.CrossAxisAlignment.STRETCH
     )
 
-    page.bgcolor = colors.SECONDARY
+    page.bgcolor = colors.BACKGROUND
 
     # ==========================
-    # SPLASH SCREEN
+    # NOVA SPLASH ANIMADA
     # ==========================
 
-    page.add(splash_view())
+    splash, play_splash = splash_view(page)
+
+    page.add(splash)
 
     page.update()
 
@@ -92,7 +114,7 @@ async def main(page: ft.Page):
     restore_message = apply_pending_restore()
 
     # ==========================
-    # SERVIÇOS
+    # INICIALIZAR SERVIÇOS
     # ==========================
 
     alerts = AlertService(page)
@@ -103,7 +125,9 @@ async def main(page: ft.Page):
 
     page.update()
 
-    await asyncio.sleep(2)
+    # Executar animação de entrada
+
+    await play_splash()
 
     page.controls.clear()
 
@@ -123,8 +147,6 @@ async def main(page: ft.Page):
     statistics_period = "Semana"
 
     profile_section = None
-
-    # Preservar filtro das estatísticas
 
     def set_statistics_period(period):
 
@@ -374,7 +396,9 @@ async def main(page: ft.Page):
 
         page.update()
 
-    # Evento da barra de navegação
+    # ==========================
+    # BARRA DE NAVEGAÇÃO
+    # ==========================
 
     async def on_navigation_change(e):
 

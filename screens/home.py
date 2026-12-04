@@ -2,7 +2,6 @@
 import flet as ft
 
 from styles import colors
-
 from components.luna import luna_avatar
 
 from services.database import (
@@ -79,7 +78,7 @@ def home_view(page: ft.Page, on_start=None):
         )
 
     # ==========================
-    # COMPONENTE DE RESUMO
+    # CARTÕES DE RESUMO
     # ==========================
 
     def summary_card(icon, icon_color, label, value):
@@ -131,25 +130,30 @@ def home_view(page: ft.Page, on_start=None):
 
         controls=[
 
-            # CABEÇALHO
+            # NOVO CABEÇALHO
 
             ft.Row(
                 alignment=(
                     ft.MainAxisAlignment.SPACE_BETWEEN
                 ),
 
+                vertical_alignment=(
+                    ft.CrossAxisAlignment.CENTER
+                ),
+
                 controls=[
 
-                    ft.Text(
-                        "lunary.",
-                        size=26,
-                        weight=ft.FontWeight.BOLD,
-                        color=colors.PRIMARY,
+                    ft.Image(
+                        src="brand/lunary_horizontal.png",
+                        width=185,
+                        height=60,
+                        fit=ft.BoxFit.CONTAIN,
                     ),
 
                     ft.Icon(
                         ft.Icons.NOTIFICATIONS_NONE,
                         color=colors.PRIMARY,
+                        size=25,
                     ),
                 ],
             ),
@@ -191,7 +195,7 @@ def home_view(page: ft.Page, on_start=None):
                         ),
 
                         luna_avatar(
-                            size=165,
+                            size=150,
                             accessory=accessory,
                         ),
 
@@ -245,7 +249,10 @@ def home_view(page: ft.Page, on_start=None):
                 on_click=on_start,
 
                 content=ft.Row(
-                    alignment=ft.MainAxisAlignment.CENTER,
+                    alignment=(
+                        ft.MainAxisAlignment.CENTER
+                    ),
+
                     spacing=8,
 
                     controls=[
