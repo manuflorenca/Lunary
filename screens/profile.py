@@ -1,11 +1,17 @@
+import asyncio
 import sqlite3
+from contextlib import closing
+from io import BytesIO
+from pathlib import Path
+
 import flet as ft
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from components.animated_luna import animated_luna
 from services.settings import (
-    get_settings, save_name, save_daily_goal, MIN_GOAL, MAX_GOAL,
+    get_settings, validate_name, save_daily_goal, MIN_GOAL, MAX_GOAL,
 )
-from services.database import get_today_duration, get_streak
+from services.database import get_connection, get_today_duration, get_streak
 from services.statistics import duration_label
 from services.achievements import get_achievements
 from services.wardrobe import get_wardrobe
@@ -26,6 +32,80 @@ GOLD_BG = "#FFF5DE"
 GOLD_TEXT = "#826339"
 ERROR = "#AD6262"
 
+PHOTO_LIMIT = 15 * 1024 * 1024
+PHOTO_SIZE = 512
+
+
+# ==========================
+# FOTO DE PERFIL LOCAL
+# ==========================
+
+def ensure_photo_table(db):
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS profile_photo (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            image BLOB NOT NULL
+        )
+    """)
+
+
+def get_profile_photo():
+    with closing(get_connection()) as db, db:
+        ensure_photo_table(db)
+        row = db.execute(
+            "SELECT image FROM profile_photo WHERE id = 1"
+        ).fetchone()
+        return bytes(row[0]) if row else None
+
+
+def save_profile(name, photo):
+    name = validate_name(name)
+    # Nome e foto são gravados na mesma transação.
+    with closing(get_connection()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        ensure_photo_table(db)
+        db.execute("UPDATE app_settings SET display_name = ? WHERE id = 1", (name,))
+        if photo is None:
+            db.execute("DELETE FROM profile_photo WHERE id = 1")
+        else:
+            db.execute("""
+                INSERT INTO profile_photo (id, image) VALUES (1, ?)
+                ON CONFLICT(id) DO UPDATE SET image = excluded.image
+            """, (photo,))
+    return name
+
+
+def prepare_photo(raw):
+    if not raw or len(raw) > PHOTO_LIMIT:
+        raise ValueError("Escolha uma imagem de até 15 MB.")
+    try:
+        with Image.open(BytesIO(raw)) as source:
+            if source.format not in {"JPEG", "PNG", "WEBP"}:
+                raise ValueError("Escolha uma imagem JPG, PNG ou WebP.")
+            if source.width * source.height > 25_000_000:
+                raise ValueError("A imagem é muito grande. Escolha uma menor.")
+            oriented = ImageOps.exif_transpose(source).convert("RGBA")
+            square = ImageOps.fit(oriented, (PHOTO_SIZE, PHOTO_SIZE),
+                                  method=Image.Resampling.LANCZOS)
+            # Fundo neutro para imagens transparentes; sem metadados EXIF.
+            result = Image.new("RGB", square.size, CREAM)
+            result.paste(square, mask=square.getchannel("A"))
+            output = BytesIO()
+            result.save(output, format="JPEG", quality=90, optimize=True)
+            return output.getvalue()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise ValueError("Não foi possível abrir essa imagem.") from exc
+
+
+def read_selected_photo(file):
+    if file.size > PHOTO_LIMIT:
+        raise ValueError("Escolha uma imagem de até 15 MB.")
+    raw = file.bytes
+    if raw is None and file.path:
+        with Path(file.path).open("rb") as stream:
+            raw = stream.read(PHOTO_LIMIT + 1)
+    return prepare_photo(raw)
+
 
 def register_font(page):
     fonts = dict(page.fonts or {})
@@ -36,8 +116,7 @@ def register_font(page):
 
 def title(value, size=20, color=PURPLE, **kwargs):
     return ft.Text(value, size=size, color=color,
-                   font_family="Fredoka", weight=ft.FontWeight.BOLD,
-                   **kwargs)
+                   font_family="Fredoka", weight=ft.FontWeight.BOLD, **kwargs)
 
 
 def note(value, size=12, color=MUTED, **kwargs):
@@ -66,16 +145,13 @@ def progress_bar(value, color=PURPLE, background=LAVENDER):
                           color=color, bgcolor=background)
 
 
-# Mantém a assinatura original usada pelo main.py.
 def primary_button(label, action):
-    return ft.Container(
-        bgcolor=PURPLE, border_radius=22, padding=14,
+    return ft.Container(bgcolor=PURPLE, border_radius=22, padding=14,
         alignment=ft.Alignment.CENTER, on_click=action,
-        content=title(label, 16, WHITE, text_align=ft.TextAlign.CENTER),
-    )
+        content=title(label, 16, WHITE, text_align=ft.TextAlign.CENTER))
 
 
-# O main.py também usa esta função para inserir seus próprios atalhos.
+# O main.py usa esta função para inserir atalhos extras.
 def menu_card(title_text, subtitle, icon, action):
     accents = {
         "Minhas matérias": (GREEN, GREEN_TEXT),
@@ -86,28 +162,20 @@ def menu_card(title_text, subtitle, icon, action):
         "Meus dados": (GREEN, GREEN_TEXT),
     }
     bg, fg = accents.get(title_text, (LAVENDER, PURPLE))
-    return ft.Container(
-        bgcolor=WHITE, border_radius=22, padding=12, on_click=action,
+    return ft.Container(bgcolor=WHITE, border_radius=22, padding=12, on_click=action,
         content=ft.Row(spacing=11, controls=[
             icon_box(icon, bg, fg),
             ft.Column(expand=True, spacing=3, controls=[
-                title(title_text, 17, DEEP_PURPLE),
-                note(subtitle, 11),
-            ]),
+                title(title_text, 17, DEEP_PURPLE), note(subtitle, 11)]),
             ft.Icon(ft.Icons.CHEVRON_RIGHT, size=20, color=PURPLE),
-        ]),
-    )
+        ]))
 
 
 def metric(value, label, icon, bg, fg):
-    return ft.Container(
-        expand=True, bgcolor=bg, border_radius=23, padding=12,
+    return ft.Container(expand=True, bgcolor=bg, border_radius=23, padding=12,
         content=ft.Column(spacing=6, controls=[
             icon_box(icon, WHITE, fg, 36),
-            title(value, 21 if len(value) < 10 else 16, fg),
-            note(label, 11, fg),
-        ]),
-    )
+            title(value, 21 if len(value) < 10 else 16, fg), note(label, 11, fg)]))
 
 
 def moon_image(level_index, size=51):
@@ -126,6 +194,19 @@ def moon_image(level_index, size=51):
     return ft.Image(src=svg, width=size, height=size, fit=ft.BoxFit.CONTAIN)
 
 
+def avatar(name, photo, size=134):
+    initial = (name.strip() or "Estudante")[0].upper()
+    fallback = ft.Container(bgcolor="#E5D7ED", alignment=ft.Alignment.CENTER,
+                            content=title(initial, int(size * .48), DEEP_PURPLE))
+    inside = (ft.Image(src=photo, width=size-8, height=size-8,
+                       fit=ft.BoxFit.COVER, error_content=fallback)
+              if photo else fallback)
+    return ft.Container(width=size, height=size, border_radius=size/2,
+        bgcolor=WHITE, padding=4, content=ft.Container(
+            border_radius=size/2, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+            bgcolor="#E5D7ED", alignment=ft.Alignment.CENTER, content=inside))
+
+
 # ==========================
 # TELA DE PERFIL
 # ==========================
@@ -134,97 +215,159 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
     settings = get_settings()
     journey = get_achievements()
     wardrobe = get_wardrobe()
-    accessory = wardrobe["equipped_item"]
     level_index = journey["level_index"]
     badges = journey["badges"]
     unlocked = sum(bool(badge["unlocked"]) for badge in badges)
     streak = get_streak()
+    photo = get_profile_photo()
     profile_name = title(settings["display_name"] or "Estudante", 29,
                          DEEP_PURPLE, text_align=ft.TextAlign.CENTER)
     saved_message = note("", 12, GREEN_TEXT, visible=False,
                          text_align=ft.TextAlign.CENTER)
+    portrait = ft.Container(alignment=ft.Alignment.CENTER,
+                            content=avatar(profile_name.value, photo))
 
-    async def edit_name(e):
-        field = ft.TextField(
-            label="Como podemos chamar você?",
+    async def edit_profile(e):
+        nonlocal photo
+        draft_photo = photo
+        busy = False
+        field = ft.TextField(label="Como podemos chamar você?",
             value=get_settings()["display_name"], max_length=40,
             color=DEEP_PURPLE, filled=True, fill_color="#F8F4FA",
-            border=ft.OutlineInputBorder(
-                border_radius=16, side=ft.BorderSide(width=1, color="#DFD5E8")
-            ),
-        )
+            border=ft.OutlineInputBorder(border_radius=16,
+                side=ft.BorderSide(width=1, color="#DFD5E8")))
+        preview = ft.Container(alignment=ft.Alignment.CENTER,
+                               content=avatar(field.value or "", draft_photo, 112))
         error = note("", color=ERROR, visible=False)
 
+        def refresh_preview():
+            preview.content = avatar(field.value or "", draft_photo, 112)
+            remove_button.visible = draft_photo is not None
+
+        async def changed(e):
+            if not draft_photo:
+                refresh_preview()
+                page.update()
+
+        field.on_change = changed
+
+        def set_busy(value):
+            nonlocal busy
+            busy = value
+            choose_button.disabled = value
+            remove_button.disabled = value
+            save_button.disabled = value
+            cancel_button.disabled = value
+
+        async def choose(e):
+            nonlocal draft_photo
+            if busy:
+                return
+            set_busy(True)
+            error.visible = False
+            page.update()
+            try:
+                files = await ft.FilePicker().pick_files(
+                    dialog_title="Escolha sua foto de perfil",
+                    allow_multiple=False, with_data=True,
+                    file_type=ft.FilePickerFileType.CUSTOM,
+                    allowed_extensions=["jpg", "jpeg", "png", "webp"])
+                if files:
+                    draft_photo = await asyncio.to_thread(read_selected_photo, files[0])
+                    refresh_preview()
+            except Exception as exc:
+                error.value = (str(exc) if isinstance(exc, ValueError)
+                               else "Não foi possível selecionar a foto. Tente novamente.")
+                error.visible = True
+            finally:
+                set_busy(False)
+                page.update()
+
+        async def remove(e):
+            nonlocal draft_photo
+            if busy:
+                return
+            draft_photo = None
+            error.visible = False
+            refresh_preview()
+            page.update()
+
         async def cancel(e):
-            page.pop_dialog()
+            if not busy:
+                page.pop_dialog()
 
         async def save(e):
-            e.control.disabled = True
+            nonlocal photo
+            if busy:
+                return
+            set_busy(True)
             try:
-                save_name(field.value or "")
-                name = get_settings()["display_name"]
+                name = save_profile(field.value or "", draft_photo)
             except (ValueError, sqlite3.Error) as exc:
                 error.value = (str(exc) if isinstance(exc, ValueError)
-                               else "Não foi possível salvar seu nome.")
+                               else "Não foi possível salvar seu perfil.")
                 error.visible = True
-                e.control.disabled = False
+                set_busy(False)
                 page.update()
                 return
+            photo = draft_photo
             profile_name.value = name or "Estudante"
+            portrait.content = avatar(profile_name.value, photo)
             saved_message.value = "Seu perfil foi atualizado!"
             saved_message.visible = True
             page.pop_dialog()
             page.update()
 
-        page.show_dialog(ft.AlertDialog(
-            modal=True, bgcolor=CREAM,
+        choose_button = ft.TextButton("Escolher foto", icon=ft.Icons.PHOTO_LIBRARY_OUTLINED,
+                                      on_click=choose)
+        remove_button = ft.TextButton("Remover foto", on_click=remove,
+                                      visible=draft_photo is not None)
+        cancel_button = ft.TextButton("Cancelar", on_click=cancel)
+        save_button = ft.TextButton("Salvar", on_click=save)
+        page.show_dialog(ft.AlertDialog(modal=True, bgcolor=CREAM,
             title=title("Editar perfil", 24),
             content=ft.Container(width=270, content=ft.Column(
-                tight=True, spacing=12, controls=[field, error]
-            )),
-            actions=[ft.TextButton("Cancelar", on_click=cancel),
-                     ft.TextButton("Salvar", on_click=save)],
-        ))
+                tight=True, spacing=10, scroll=ft.ScrollMode.AUTO,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
+                    preview,
+                    ft.Row(wrap=True, alignment=ft.MainAxisAlignment.CENTER,
+                           controls=[choose_button, remove_button]),
+                    note("JPG, PNG ou WebP · até 15 MB", 11, text_align=ft.TextAlign.CENTER),
+                    field, error,
+                    note("A foto é salva somente neste dispositivo.", 11,
+                         text_align=ft.TextAlign.CENTER),
+                ])), actions=[cancel_button, save_button]))
 
-    # O cenário usa a ilustração animada original da Home.
-    scene = ft.Container(
-        height=190, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+    scene = ft.Container(height=172, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
         gradient=ft.LinearGradient(begin=ft.Alignment.TOP_CENTER,
                                    end=ft.Alignment.BOTTOM_CENTER,
                                    colors=["#BBA7D0", "#F1E5F0"]),
-        content=ft.Stack(height=190, controls=[
+        content=ft.Stack(height=172, controls=[
             ft.Container(top=15, left=19, content=ft.Icon(
-                ft.Icons.DARK_MODE_ROUNDED, size=46, color="#FFF0C6")),
-            ft.Container(top=13, right=24, content=note("✦", 22, GOLD)),
-            ft.Container(top=62, right=35, content=note("✦", 13, WHITE)),
+                ft.Icons.DARK_MODE_ROUNDED, size=39, color="#FFF0C6")),
+            ft.Container(top=13, right=57, content=note("✦", 19, GOLD)),
+            ft.Container(top=62, right=25, content=note("✦", 13, WHITE)),
             ft.Container(top=94, left=23, content=note("✦", 14, WHITE)),
-            ft.Container(left=0, right=0, bottom=0, height=70,
-                         content=ft.Image(src="brand/lunary_clouds.png",
-                                          fit=ft.BoxFit.FILL, opacity=.65)),
-            ft.Container(left=0, right=0, top=0, height=190,
-                         alignment=ft.Alignment.CENTER,
-                         content=animated_luna(size=184, accessory=accessory)),
+            ft.Container(left=0, right=0, bottom=0, height=65,
+                         content=ft.Image(src="brand/lunary_clouds.png", fit=ft.BoxFit.FILL, opacity=.65)),
+            ft.Container(left=0, right=0, top=0, height=172, alignment=ft.Alignment.CENTER,
+                on_click=edit_profile, content=ft.Stack(width=144, height=144,
+                    alignment=ft.Alignment.CENTER, controls=[portrait,
+                        ft.Container(right=2, bottom=2, width=35, height=35,
+                            bgcolor=PURPLE, border_radius=20, alignment=ft.Alignment.CENTER,
+                            content=ft.Icon(ft.Icons.CAMERA_ALT_OUTLINED, size=18, color=WHITE))])),
             ft.Container(top=5, right=5, content=ft.IconButton(
                 icon=ft.Icons.EDIT_OUTLINED, icon_color=DEEP_PURPLE,
-                tooltip="Editar nome", on_click=edit_name)),
-        ]),
-    )
-    identity = ft.Container(
-        bgcolor="#F1E5F0", border_radius=30,
-        clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
-        content=column([
+                tooltip="Editar perfil", on_click=edit_profile)),
+        ]))
+    identity = ft.Container(bgcolor="#F1E5F0", border_radius=30,
+        clip_behavior=ft.ClipBehavior.ANTI_ALIAS, content=column([
             scene,
-            ft.Container(padding=14, content=ft.Column(
-                spacing=5, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[profile_name, note("Minha jornada de estudos", 13, PURPLE),
-                          ft.Container(bgcolor=LAVENDER, border_radius=18,
-                              padding=8, content=ft.Row(tight=True, spacing=5,
-                                  controls=[ft.Icon(ft.Icons.PETS, size=14, color=PURPLE),
-                                            note(accessory["name"], 11, PURPLE)])),
-                          saved_message],
-            )),
-        ], spacing=0),
-    )
+            ft.Container(padding=14, content=ft.Column(spacing=5,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                    profile_name, note("Minha jornada de estudos", 13, PURPLE),
+                    ft.TextButton("Editar perfil", on_click=edit_profile), saved_message])),
+        ], spacing=0))
 
     next_level = journey["next_level"]
     remaining_text = (f'Faltam {duration_label(journey["remaining"])} para {next_level["name"]}.'
@@ -235,33 +378,24 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
                          alignment=ft.Alignment.CENTER, content=moon_image(level_index)),
             ft.Column(expand=True, spacing=3, controls=[
                 note(f"MINHA JORNADA · NÍVEL {level_index + 1}", 10, PURPLE),
-                title(journey["level"]["name"], 23, DEEP_PURPLE),
-                note(remaining_text, 11, PURPLE),
-            ]),
+                title(journey["level"]["name"], 23, DEEP_PURPLE), note(remaining_text, 11, PURPLE)]),
         ]),
         progress_bar(journey["progress"], "#9B89B3", CREAM),
         ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
             note("Próxima fase" if next_level else "Nível máximo", 11, PURPLE),
-            title(f'{int(journey["progress"] * 100)}%', 15),
-        ]),
+            title(f'{int(journey["progress"] * 100)}%', 15)]),
     ], LAVENDER)
 
-    badge_icons = {
-        "Primeiros passos": ft.Icons.PETS,
-        "Ao luar": ft.Icons.DARK_MODE_ROUNDED,
-        "Constelação": ft.Icons.AUTO_AWESOME,
-        "Mente curiosa": ft.Icons.BOOK_OUTLINED,
-        "Ritual de foco": ft.Icons.TIMER_OUTLINED,
-        "Brilho lunar": ft.Icons.EMOJI_EVENTS,
-    }
+    badge_icons = {"Primeiros passos": ft.Icons.PETS, "Ao luar": ft.Icons.DARK_MODE_ROUNDED,
+        "Constelação": ft.Icons.AUTO_AWESOME, "Mente curiosa": ft.Icons.BOOK_OUTLINED,
+        "Ritual de foco": ft.Icons.TIMER_OUTLINED, "Brilho lunar": ft.Icons.EMOJI_EVENTS}
     badge_colors = [(LAVENDER, PURPLE), (GOLD_BG, GOLD_TEXT), (PINK, PINK_TEXT),
                     (GREEN, GREEN_TEXT), ("#E1E8F2", "#7188A3"), (GOLD_BG, GOLD_TEXT)]
     medals = []
     for i, badge in enumerate(badges):
         earned = badge["unlocked"]
         bg, fg = badge_colors[i % len(badge_colors)]
-        medals.append(ft.Container(
-            tooltip=f'{badge["name"]} — {badge["description"]}',
+        medals.append(ft.Container(tooltip=f'{badge["name"]} — {badge["description"]}',
             content=ft.Column(spacing=4, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[ft.Container(width=39, height=39, padding=2, border_radius=22,
                     bgcolor="#D5B980" if earned else "#E7E0DB",
@@ -270,46 +404,38 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
                             badge_icons.get(badge["name"], ft.Icons.STAR_ROUNDED),
                             size=20, color=fg if earned else "#AFA4B1"))),
                     ft.Icon(ft.Icons.CHECK if earned else ft.Icons.LOCK_OUTLINE,
-                            size=12, color=GOLD_TEXT if earned else "#AFA4B1")]),
-        ))
+                            size=12, color=GOLD_TEXT if earned else "#AFA4B1")])))
     collection = card([
         ft.Row(controls=[ft.Container(expand=True, content=title("Minhas estrelinhas", 19)),
                          title(f"{unlocked}/{len(badges)}", 16)]),
         ft.Row(spacing=6, wrap=True, alignment=ft.MainAxisAlignment.CENTER, controls=medals),
         progress_bar(unlocked / max(len(badges), 1), "#A894BB", "#EEE7F1"),
         note(f'{wardrobe["unlocked_count"]} de {len(wardrobe["items"])} acessórios desbloqueados.'),
-        note("Explore sua coleção nos atalhos abaixo.", 11),
-    ])
+        note("Explore sua coleção nos atalhos abaixo.", 11)])
 
-    # A privacidade precisa continuar sendo o último controle:
-    # o main.py insere os quatro atalhos extras imediatamente antes dele.
+    # O main.py insere os atalhos extras antes do último controle.
     privacy = ft.Container(bgcolor=GREEN, border_radius=20, padding=14,
         content=ft.Row(spacing=10, controls=[
             ft.Icon(ft.Icons.LOCK_OUTLINE, color=GREEN_TEXT, size=22),
-            note("Seus registros ficam neste dispositivo. Você pode exportar uma cópia em Meus dados.",
-                 12, GREEN_TEXT, expand=True),
-        ]))
+            note("Seus registros e sua foto ficam neste dispositivo. Exporte seus registros em Meus dados.",
+                 12, GREEN_TEXT, expand=True)]))
     return ft.Column(expand=True, spacing=12, scroll=ft.ScrollMode.AUTO,
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
             ft.Row(controls=[ft.Column(expand=True, spacing=3, controls=[
                 title("Meu perfil", 30), note("Seu cantinho no Lunary.", 13)]),
                 ft.Icon(ft.Icons.AUTO_AWESOME, size=27, color="#C9A665")]),
-            identity,
-            lunar_card,
+            identity, lunar_card,
             ft.Row(spacing=10, controls=[
                 metric(duration_label(journey["total"]), "Tempo acumulado", ft.Icons.ACCESS_TIME, GREEN, GREEN_TEXT),
-                metric(f"{streak} {'dia' if streak == 1 else 'dias'}", "Minha sequência", ft.Icons.LOCAL_FIRE_DEPARTMENT, PINK, PINK_TEXT),
-            ]),
-            collection,
-            title("Minha organização", 22),
+                metric(f"{streak} {'dia' if streak == 1 else 'dias'}", "Minha sequência", ft.Icons.LOCAL_FIRE_DEPARTMENT, PINK, PINK_TEXT)]),
+            collection, title("Minha organização", 22),
             menu_card("Minhas matérias", "Organize suas disciplinas", ft.Icons.BOOK_OUTLINED, on_subjects),
             menu_card("Minhas metas", "Meta diária: " + duration_label(settings["daily_goal_minutes"] * 60), ft.Icons.TRACK_CHANGES, on_goals),
-            privacy,
-        ])
+            privacy])
 
 
 # ==========================
-# TELA DE METAS
+# TELA DE METAS (PRESERVADA)
 # ==========================
 def goals_view(page: ft.Page, on_back):
     register_font(page)
@@ -395,8 +521,7 @@ def goals_view(page: ft.Page, on_back):
                 slider,
                 ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
                     note(duration_label(MIN_GOAL * 60), 11, GOLD_TEXT),
-                    note(duration_label(MAX_GOAL * 60), 11, GOLD_TEXT)]),
-                presets,
+                    note(duration_label(MAX_GOAL * 60), 11, GOLD_TEXT)]), presets,
             ], GOLD_BG),
             card([ft.Row(controls=[ft.Container(expand=True, content=title("Progresso de hoje", 20, GREEN_TEXT)),
                                     percentage_text]), bar, studied_text,
