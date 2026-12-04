@@ -1,4 +1,5 @@
 
+import math
 import flet as ft
 
 from styles import colors
@@ -8,6 +9,285 @@ from services.statistics import (
     duration_label,
 )
 
+from services.subjects import list_subjects
+
+
+# ==========================
+# IDENTIDADE VISUAL
+# ==========================
+
+PURPLE = "#756587"
+DEEP_PURPLE = "#59466D"
+LAVENDER = "#E8DEEF"
+
+GREEN = "#E3EBDC"
+GREEN_TEXT = "#526E50"
+
+PINK = "#F4E0E3"
+PINK_TEXT = "#965F60"
+
+GOLD = "#F4D38E"
+GOLD_TEXT = "#826339"
+CREAM_GOLD = "#FFF5DE"
+
+MUTED = "#81728C"
+WHITE = "#FFFDF9"
+
+TITLE_FONT = "Fredoka"
+
+FALLBACK_COLORS = [
+    "#A994BB",
+    "#9DB496",
+    "#E8A7A2",
+    "#E5C17B",
+    "#A6B9DB",
+]
+
+
+# ==========================
+# TIPOGRAFIA
+# ==========================
+
+def cozy_title(text, size=20, color=PURPLE):
+
+    return ft.Text(
+        text,
+        font_family=TITLE_FONT,
+        size=size,
+        weight=ft.FontWeight.BOLD,
+        color=color,
+    )
+
+
+def small_text(text, color=MUTED, size=12):
+
+    return ft.Text(
+        text,
+        size=size,
+        color=color,
+    )
+
+
+# ==========================
+# CARTÕES REUTILIZÁVEIS
+# ==========================
+
+def cozy_card(controls, background=WHITE, padding=16):
+
+    return ft.Container(
+        bgcolor=background,
+        border_radius=28,
+        padding=padding,
+
+        content=ft.Column(
+            spacing=12,
+
+            horizontal_alignment=(
+                ft.CrossAxisAlignment.STRETCH
+            ),
+
+            controls=controls,
+        ),
+    )
+
+
+def icon_circle(icon, color, background, size=42):
+
+    return ft.Container(
+        width=size,
+        height=size,
+        bgcolor=background,
+        border_radius=size / 2,
+
+        alignment=ft.Alignment.CENTER,
+
+        content=ft.Icon(
+            icon,
+            size=size * 0.52,
+            color=color,
+        ),
+    )
+
+
+def section_header(title, icon, color=PURPLE):
+
+    return ft.Row(
+        spacing=8,
+
+        controls=[
+
+            ft.Container(
+                expand=True,
+
+                content=cozy_title(
+                    title,
+                    size=21,
+                    color=color,
+                ),
+            ),
+
+            ft.Icon(
+                icon,
+                size=22,
+                color=color,
+            ),
+        ],
+    )
+
+
+# ==========================
+# BARRA DE PROGRESSO
+# ==========================
+
+def cozy_progress(value, color, background):
+
+    return ft.ProgressBar(
+        value=max(0, min(value, 1)),
+        height=8,
+        bar_height=8,
+        border_radius=12,
+        track_gap=0,
+        color=color,
+        bgcolor=background,
+    )
+
+
+# ==========================
+# GRÁFICO CIRCULAR SVG
+# ==========================
+
+def donut_chart(items, total):
+
+    radius = 55
+
+    circumference = 2 * math.pi * radius
+
+    segments = []
+
+    offset = 0
+
+    if total > 0:
+
+        for name, duration, color in items:
+
+            if duration <= 0:
+                continue
+
+            fraction = duration / total
+
+            length = circumference * fraction
+
+            if fraction >= 1:
+
+                segments.append(
+                    f"""
+                    <circle cx="80" cy="80"
+                        r="{radius}"
+                        fill="none"
+                        stroke="{color}"
+                        stroke-width="17"/>
+                    """
+                )
+
+            else:
+
+                segments.append(
+                    f"""
+                    <circle cx="80" cy="80"
+                        r="{radius}"
+                        fill="none"
+                        stroke="{color}"
+                        stroke-width="17"
+                        stroke-dasharray="
+                            {length}
+                            {circumference - length}"
+                        stroke-dashoffset="{-offset}"
+                        transform="rotate(-90 80 80)"/>
+                    """
+                )
+
+            offset += length
+
+    svg = f"""
+        <svg xmlns="http://www.w3.org/2000/svg"
+            width="160"
+            height="160"
+            viewBox="0 0 160 160">
+
+            <circle cx="80" cy="80"
+                r="{radius}"
+                fill="none"
+                stroke="#EEE7F1"
+                stroke-width="17"/>
+
+            {''.join(segments)}
+
+        </svg>
+    """.strip()
+
+    total_text = duration_label(total)
+
+    return ft.Container(
+        alignment=ft.Alignment.CENTER,
+
+        content=ft.Stack(
+            width=175,
+            height=175,
+
+            alignment=ft.Alignment.CENTER,
+
+            controls=[
+
+                ft.Image(
+                    src=svg,
+                    width=175,
+                    height=175,
+                    fit=ft.BoxFit.CONTAIN,
+                ),
+
+                ft.Column(
+                    spacing=3,
+
+                    alignment=(
+                        ft.MainAxisAlignment.CENTER
+                    ),
+
+                    horizontal_alignment=(
+                        ft.CrossAxisAlignment.CENTER
+                    ),
+
+                    controls=[
+
+                        ft.Icon(
+                            ft.Icons.DARK_MODE_ROUNDED,
+                            color=PURPLE,
+                            size=19,
+                        ),
+
+                        cozy_title(
+                            total_text,
+                            size=(
+                                19
+                                if len(total_text) <= 9
+                                else 15
+                            ),
+                            color=DEEP_PURPLE,
+                        ),
+
+                        small_text(
+                            "Tempo total",
+                            size=10,
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    )
+
+
+# ==========================
+# TELA DE ESTATÍSTICAS
+# ==========================
 
 def statistics_view(
     page: ft.Page,
@@ -15,28 +295,49 @@ def statistics_view(
     on_period_change=None,
 ):
 
-    selected_period = period
+    # Registrar Fredoka sem remover Nunito
 
-    periods = ["Dia", "Semana", "Mês", "Ano"]
+    fonts = dict(page.fonts or {})
 
-    subject_colors = [
-        "#A994BB",
-        "#9DB496",
-        "#E8A7A2",
-        "#E5C17B",
-        "#A6B9DB",
+    if fonts.get(TITLE_FONT) != "fonts/Fredoka.ttf":
+
+        fonts[TITLE_FONT] = "fonts/Fredoka.ttf"
+
+        page.fonts = fonts
+
+    periods = [
+        "Dia",
+        "Semana",
+        "Mês",
+        "Ano",
     ]
+
+    selected_period = (
+        period if period in periods else "Semana"
+    )
 
     # ==========================
     # ELEMENTOS DINÂMICOS
     # ==========================
 
-    filters = ft.Row(spacing=8)
+    filters = ft.Row(spacing=4)
 
-    dashboard = ft.Column(
-        spacing=16,
-        horizontal_alignment=(
-            ft.CrossAxisAlignment.STRETCH
+    dashboard = ft.AnimatedSwitcher(
+        content=ft.Container(),
+
+        transition=(
+            ft.AnimatedSwitcherTransition.FADE
+        ),
+
+        duration=280,
+        reverse_duration=180,
+
+        switch_in_curve=(
+            ft.AnimationCurve.EASE_OUT
+        ),
+
+        switch_out_curve=(
+            ft.AnimationCurve.EASE_IN
         ),
     )
 
@@ -44,108 +345,119 @@ def statistics_view(
     # ALTERAR PERÍODO
     # ==========================
 
-    def change_period(new_period):
+    def period_handler(new_period):
 
-        nonlocal selected_period
+        async def handler(e):
 
-        selected_period = new_period
+            nonlocal selected_period
 
-        if on_period_change is not None:
-            on_period_change(new_period)
+            if selected_period == new_period:
+                return
 
-        render_dashboard()
+            selected_period = new_period
 
-        page.update()
+            if on_period_change is not None:
 
-    # ==========================
-    # RENDERIZAR ESTATÍSTICAS
-    # ==========================
+                on_period_change(new_period)
 
-    def render_dashboard():
+            render_dashboard()
 
-        data = get_statistics(selected_period)
+            page.update()
 
-        total = data["total"]
-        count = data["count"]
+        return handler
 
-        labels = data["labels"]
-        values = data["values"]
-
-        maximum = max(values, default=0)
-
-        date_range = (
-            f'{data["start"]:%d/%m/%Y} — '
-            f'{data["end"]:%d/%m/%Y}'
-        )
-
-        if selected_period == "Dia":
-            date_range = (
-                f'{data["start"]:%d/%m/%Y}'
-            )
-
-        # ==========================
-        # FILTROS
-        # ==========================
+    def render_filters():
 
         filters.controls = [
 
             ft.Container(
                 expand=True,
-                padding=10,
-                border_radius=12,
+                padding=11,
+                border_radius=18,
 
                 alignment=ft.Alignment.CENTER,
 
                 bgcolor=(
-                    colors.PRIMARY
+                    PURPLE
                     if p == selected_period
-                    else colors.SECONDARY
+                    else LAVENDER
                 ),
 
-                content=ft.Text(
+                animate=200,
+
+                on_click=period_handler(p),
+
+                content=cozy_title(
                     p,
                     size=14,
-                    weight=ft.FontWeight.BOLD,
 
                     color=(
-                        colors.WHITE
+                        WHITE
                         if p == selected_period
-                        else colors.PRIMARY
+                        else PURPLE
                     ),
                 ),
-
-                on_click=lambda e, p=p:
-                    change_period(p),
             )
 
             for p in periods
         ]
 
-        # ==========================
-        # RESUMO DO PERÍODO
-        # ==========================
+    # ==========================
+    # RESUMO DO PERÍODO
+    # ==========================
 
-        summary = ft.Container(
-            bgcolor=colors.SECONDARY,
-            border_radius=24,
-            padding=20,
+    def summary_card(total, date_range):
+
+        return ft.Container(
+            border_radius=30,
+            padding=18,
+
+            gradient=ft.LinearGradient(
+                begin=ft.Alignment.TOP_LEFT,
+                end=ft.Alignment.BOTTOM_RIGHT,
+
+                colors=[
+                    "#E4D8ED",
+                    "#F0E6F2",
+                ],
+            ),
 
             content=ft.Column(
-                spacing=8,
+                spacing=9,
+
+                horizontal_alignment=(
+                    ft.CrossAxisAlignment.STRETCH
+                ),
 
                 controls=[
 
-                    ft.Text(
-                        "Tempo estudado",
-                        size=14,
-                        color=colors.PRIMARY,
+                    ft.Row(
+                        alignment=(
+                            ft.MainAxisAlignment
+                            .SPACE_BETWEEN
+                        ),
+
+                        controls=[
+
+                            small_text(
+                                "Meu tempo de estudo",
+                                color=PURPLE,
+                                size=13,
+                            ),
+
+                            icon_circle(
+                                ft.Icons.DARK_MODE_ROUNDED,
+                                PURPLE,
+                                "#F8F1E9",
+                                size=40,
+                            ),
+                        ],
                     ),
 
-                    ft.Text(
+                    cozy_title(
                         duration_label(total),
-                        size=36,
-                        weight=ft.FontWeight.BOLD,
-                        color=colors.TEXT_PRIMARY,
+                        size=38,
+                        color=DEEP_PURPLE,
                     ),
 
                     ft.Row(
@@ -154,273 +466,565 @@ def statistics_view(
                         controls=[
 
                             ft.Icon(
-                                ft.Icons.CHECK_CIRCLE_OUTLINE,
-                                size=18,
-                                color=colors.PRIMARY,
+                                ft.Icons.CALENDAR_TODAY,
+                                size=14,
+                                color=PURPLE,
                             ),
 
                             ft.Text(
-                                f"{count} sessões registradas",
-                                size=14,
-                                color=colors.PRIMARY,
+                                date_range,
+                                size=11,
+                                color=PURPLE,
+                                expand=True,
                             ),
                         ],
                     ),
 
-                    ft.Text(
-                        date_range,
-                        size=12,
-                        color=colors.TEXT_SECONDARY,
+                    ft.Divider(
+                        color="#D6C8E0",
+                        height=10,
+                    ),
+
+                    ft.Row(
+                        spacing=8,
+
+                        controls=[
+
+                            ft.Icon(
+                                ft.Icons.AUTO_AWESOME,
+                                size=18,
+                                color="#B89A60",
+                            ),
+
+                            ft.Text(
+                                "Seu esforço ilumina "
+                                "sua jornada.",
+
+                                size=12,
+                                color=PURPLE,
+                                expand=True,
+                            ),
+                        ],
                     ),
                 ],
             ),
         )
 
-        # ==========================
-        # GRÁFICO DE BARRAS
-        # ==========================
+    # ==========================
+    # CARTÕES DE ESTATÍSTICAS
+    # ==========================
 
+    def metric_card(
+        icon,
+        value,
+        label,
+        background,
+        foreground,
+    ):
+
+        return ft.Container(
+            expand=True,
+            bgcolor=background,
+            border_radius=26,
+            padding=13,
+
+            content=ft.Column(
+                spacing=8,
+
+                controls=[
+
+                    ft.Row(
+                        alignment=(
+                            ft.MainAxisAlignment
+                            .SPACE_BETWEEN
+                        ),
+
+                        controls=[
+
+                            icon_circle(
+                                icon,
+                                foreground,
+                                WHITE,
+                            ),
+
+                            ft.Text(
+                                "✧",
+                                size=22,
+                                color=foreground,
+                                opacity=0.5,
+                            ),
+                        ],
+                    ),
+
+                    cozy_title(
+                        value,
+                        size=25,
+                        color=foreground,
+                    ),
+
+                    ft.Text(
+                        label,
+                        size=12,
+                        weight=ft.FontWeight.BOLD,
+                        color=foreground,
+                    ),
+                ],
+            ),
+        )
+
+    # ==========================
+    # GRÁFICO DE BARRAS
+    # ==========================
+
+    def study_chart(labels, values, period):
+
+        maximum = max(values, default=0)
+
+        chart_height = 138
+
+        # Gráficos anuais têm rolagem
+        # horizontal para não apertar os meses.
+
+        wide_chart = len(labels) > 8
+
+        selected_index = (
+            values.index(maximum)
+            if maximum > 0
+            else None
+        )
+
+        fills = []
+        label_controls = []
         bars = []
 
         chart_detail = ft.Text(
-            "Toque em uma barra para ver o tempo.",
+            "Toque em uma barra para explorar.",
             size=12,
-            color=colors.TEXT_SECONDARY,
+            color=DEEP_PURPLE,
             text_align=ft.TextAlign.CENTER,
         )
 
-        def select_bar(index):
+        def update_detail(index):
+
+            if index is None:
+
+                chart_detail.value = (
+                    "Nenhum estudo neste período."
+                )
+
+                return
 
             chart_detail.value = (
-                f"{labels[index]}: "
+                f"{labels[index]}  ·  "
                 f"{duration_label(values[index])}"
             )
 
-            page.update()
+        update_detail(selected_index)
+
+        def bar_handler(index):
+
+            async def handler(e):
+
+                nonlocal selected_index
+
+                selected_index = index
+
+                for i, fill in enumerate(fills):
+
+                    fill.bgcolor = (
+                        PURPLE
+                        if i == index
+                        else "#B9A5CF"
+                    )
+
+                    label_controls[i].color = (
+                        DEEP_PURPLE
+                        if i == index
+                        else MUTED
+                    )
+
+                    label_controls[i].weight = (
+                        ft.FontWeight.BOLD
+                        if i == index
+                        else ft.FontWeight.NORMAL
+                    )
+
+                update_detail(index)
+
+                page.update()
+
+            return handler
 
         for index, (label, value) in enumerate(
             zip(labels, values)
         ):
 
-            bar_height = (
-                value / maximum * 140
+            height = (
+                value / maximum * chart_height
                 if maximum > 0
                 else 0
             )
 
-            bar_color = (
-                colors.PRIMARY
-                if value == maximum and value > 0
-                else "#C6B8D7"
+            # Não desenhar uma barra positiva
+            # quando o valor real for zero.
+
+            fill = ft.Container(
+                left=0,
+                right=0,
+                bottom=0,
+
+                height=height,
+
+                bgcolor=(
+                    PURPLE
+                    if index == selected_index
+                    else "#B9A5CF"
+                ),
+
+                border_radius=10,
+
+                visible=value > 0,
+
+                animate=ft.Animation(
+                    350,
+                    ft.AnimationCurve.EASE_OUT,
+                ),
             )
 
-            bars.append(
+            fills.append(fill)
+
+            label_control = ft.Text(
+                label,
+                size=9 if len(label) > 3 else 10,
+
+                text_align=ft.TextAlign.CENTER,
+
+                color=(
+                    DEEP_PURPLE
+                    if index == selected_index
+                    else MUTED
+                ),
+
+                weight=(
+                    ft.FontWeight.BOLD
+                    if index == selected_index
+                    else ft.FontWeight.NORMAL
+                ),
+            )
+
+            label_controls.append(label_control)
+
+            bar = ft.Container(
+                width=36 if wide_chart else None,
+
+                expand=None if wide_chart else True,
+
+                on_click=bar_handler(index),
+
+                tooltip=(
+                    f"{label}: "
+                    f"{duration_label(value)}"
+                ),
+
+                content=ft.Column(
+                    spacing=8,
+
+                    horizontal_alignment=(
+                        ft.CrossAxisAlignment.CENTER
+                    ),
+
+                    controls=[
+
+                        ft.Stack(
+                            width=22,
+                            height=chart_height,
+
+                            controls=[
+
+                                ft.Container(
+                                    width=22,
+                                    height=chart_height,
+                                    border_radius=12,
+                                    bgcolor="#F0EAF4",
+                                ),
+
+                                fill,
+                            ],
+                        ),
+
+                        label_control,
+                    ],
+                ),
+            )
+
+            bars.append(bar)
+
+        chart_row = ft.Row(
+            spacing=4,
+
+            scroll=(
+                ft.ScrollMode.AUTO
+                if wide_chart
+                else None
+            ),
+
+            vertical_alignment=(
+                ft.CrossAxisAlignment.END
+            ),
+
+            controls=bars,
+        )
+
+        chart_subtitle = {
+
+            "Dia": "Sessões agrupadas pelo horário de término.",
+
+            "Semana": "Sua evolução ao longo da semana.",
+
+            "Mês": "Seu ritmo em intervalos de sete dias.",
+
+            "Ano": "Sua evolução ao longo dos meses.",
+
+        }[period]
+
+        return cozy_card([
+
+            section_header(
+                "Meu ritmo de estudo",
+                ft.Icons.BAR_CHART,
+            ),
+
+            small_text(chart_subtitle),
+
+            ft.Container(
+                bgcolor="#F6F1F8",
+                border_radius=15,
+                padding=10,
+
+                content=ft.Row(
+                    spacing=7,
+
+                    controls=[
+
+                        ft.Icon(
+                            ft.Icons.AUTO_AWESOME,
+                            size=17,
+                            color="#B89A60",
+                        ),
+
+                        ft.Text(
+                            "Maior intervalo: "
+                            + duration_label(maximum),
+
+                            size=12,
+                            color=PURPLE,
+                            expand=True,
+                        ),
+                    ],
+                ),
+            ),
+
+            ft.Container(
+                padding=4,
+                content=chart_row,
+            ),
+
+            ft.Container(
+                bgcolor=LAVENDER,
+                border_radius=15,
+                padding=10,
+
+                alignment=ft.Alignment.CENTER,
+
+                content=chart_detail,
+            ),
+
+            small_text(
+                "Deslize para ver todos os meses."
+                if wide_chart
+                else "Toque em uma barra para ver o tempo.",
+                size=10,
+            ),
+        ])
+
+    # ==========================
+    # ESTATÍSTICAS POR MATÉRIA
+    # ==========================
+
+    def subjects_chart(subjects, total):
+
+        # Inclui matérias arquivadas para
+        # preservar as cores do histórico.
+
+        registered_subjects = list_subjects(
+            active_only=False
+        )
+
+        color_map = {
+
+            item["name"]: item["color"]
+
+            for item in registered_subjects
+        }
+
+        items = []
+
+        for index, (name, duration) in enumerate(
+            subjects
+        ):
+
+            subject_color = color_map.get(
+                name,
+
+                FALLBACK_COLORS[
+                    index % len(FALLBACK_COLORS)
+                ],
+            )
+
+            items.append(
+                (name, duration, subject_color)
+            )
+
+        controls = [
+
+            section_header(
+                "Minhas matérias",
+                ft.Icons.BOOK_OUTLINED,
+            ),
+
+            small_text(
+                "Como você distribuiu seu tempo."
+            ),
+
+            donut_chart(items, total),
+        ]
+
+        if not items:
+
+            controls.append(
 
                 ft.Container(
-                    expand=True,
-
-                    on_click=lambda e, i=index:
-                        select_bar(i),
+                    bgcolor="#F3EDF6",
+                    border_radius=18,
+                    padding=15,
 
                     content=ft.Column(
                         spacing=8,
 
                         horizontal_alignment=(
-                            ft.CrossAxisAlignment.STRETCH
+                            ft.CrossAxisAlignment.CENTER
                         ),
 
                         controls=[
 
-                            ft.Column(
-                                height=140,
-                                spacing=0,
-
-                                alignment=(
-                                    ft.MainAxisAlignment.END
-                                ),
-
-                                horizontal_alignment=(
-                                    ft.CrossAxisAlignment.STRETCH
-                                ),
-
-                                controls=[
-
-                                    ft.Container(
-                                        height=bar_height,
-                                        bgcolor=bar_color,
-                                        border_radius=6,
-                                    ),
-                                ],
+                            ft.Icon(
+                                ft.Icons.BOOK_OUTLINED,
+                                size=28,
+                                color=PURPLE,
                             ),
 
                             ft.Text(
-                                label,
+                                "Nenhuma matéria estudada "
+                                "neste período.",
 
-                                size=(
-                                    9
-                                    if selected_period in [
-                                        "Ano", "Dia"
-                                    ]
-                                    else 11
+                                color=MUTED,
+                                size=13,
+
+                                text_align=(
+                                    ft.TextAlign.CENTER
                                 ),
-
-                                color=colors.TEXT_SECONDARY,
-
-                                text_align=ft.TextAlign.CENTER,
                             ),
                         ],
                     ),
                 )
             )
 
-        chart = ft.Container(
-            bgcolor=colors.WHITE,
-            border_radius=24,
-            padding=14,
+        else:
 
-            content=ft.Column(
-                spacing=12,
+            for name, duration, subject_color in items:
 
-                controls=[
+                percentage = (
+                    duration / total
+                    if total > 0
+                    else 0
+                )
 
-                    ft.Text(
-                        "Tempo de estudo",
-                        size=18,
-                        weight=ft.FontWeight.BOLD,
-                        color=colors.TEXT_PRIMARY,
-                    ),
+                percent_label = (
+                    f"{percentage * 100:.1f}%"
+                    .replace(".", ",")
+                )
 
-                    ft.Text(
-                        f"Maior intervalo: "
-                        f"{duration_label(maximum)}",
+                controls.append(
 
-                        size=12,
-                        color=colors.TEXT_SECONDARY,
-                    ),
+                    ft.Container(
+                        bgcolor="#F8F5F5",
+                        border_radius=19,
+                        padding=12,
 
-                    ft.Row(
-                        spacing=4,
-                        vertical_alignment=(
-                            ft.CrossAxisAlignment.END
-                        ),
-                        controls=bars,
-                    ),
+                        content=ft.Column(
+                            spacing=8,
 
-                    ft.Divider(
-                        color=colors.SECONDARY,
-                        height=1,
-                    ),
-
-                    chart_detail,
-                ],
-            ),
-        )
-
-        # ==========================
-        # TEMPO POR MATÉRIA
-        # ==========================
-
-        subject_controls = [
-
-            ft.Text(
-                "Tempo por matéria",
-                size=18,
-                weight=ft.FontWeight.BOLD,
-                color=colors.TEXT_PRIMARY,
-            ),
-        ]
-
-        for index, (name, duration) in enumerate(
-            data["subjects"]
-        ):
-
-            percentage = (
-                duration / total
-                if total > 0
-                else 0
-            )
-
-            subject_color = subject_colors[
-                index % len(subject_colors)
-            ]
-
-            subject_controls.append(
-
-                ft.Column(
-                    spacing=6,
-
-                    controls=[
-
-                        ft.Row(
-                            alignment=(
-                                ft.MainAxisAlignment.SPACE_BETWEEN
+                            horizontal_alignment=(
+                                ft.CrossAxisAlignment.STRETCH
                             ),
 
                             controls=[
 
-                                ft.Text(
-                                    name,
-                                    size=14,
-                                    weight=ft.FontWeight.BOLD,
-                                    color=colors.TEXT_PRIMARY,
-                                    expand=True,
+                                ft.Row(
+                                    spacing=8,
+
+                                    controls=[
+
+                                        ft.Container(
+                                            width=13,
+                                            height=13,
+                                            bgcolor=subject_color,
+                                            border_radius=8,
+                                        ),
+
+                                        ft.Text(
+                                            name,
+                                            size=14,
+                                            weight=ft.FontWeight.BOLD,
+                                            color=DEEP_PURPLE,
+                                            expand=True,
+                                        ),
+
+                                        cozy_title(
+                                            percent_label,
+                                            size=16,
+                                        ),
+                                    ],
                                 ),
 
-                                ft.Text(
-                                    duration_label(duration),
-                                    size=12,
-                                    color=colors.PRIMARY,
+                                cozy_progress(
+                                    percentage,
+                                    subject_color,
+                                    "#EDE8EE",
+                                ),
+
+                                small_text(
+                                    duration_label(duration)
+                                    + " de estudo",
+                                    size=11,
                                 ),
                             ],
                         ),
-
-                        ft.ProgressBar(
-                            value=percentage,
-                            color=subject_color,
-                            bgcolor=colors.BACKGROUND,
-                        ),
-
-                        ft.Text(
-                            f"{percentage:.1%} do tempo total",
-                            size=12,
-                            color=colors.TEXT_SECONDARY,
-                        ),
-                    ],
+                    )
                 )
-            )
 
-        if not data["subjects"]:
+        return cozy_card(controls)
 
-            subject_controls.append(
+    # ==========================
+    # MENSAGEM DA LUNA
+    # ==========================
 
-                ft.Text(
-                    "Nenhuma matéria estudada "
-                    "neste período.",
+    def luna_card(total):
 
-                    size=14,
-                    color=colors.TEXT_SECONDARY,
-                )
-            )
-
-        subjects_card = ft.Container(
-            bgcolor=colors.WHITE,
-            border_radius=24,
-            padding=16,
-
-            content=ft.Column(
-                spacing=16,
-                controls=subject_controls,
-            ),
-        )
-
-        # ==========================
-        # MENSAGEM DA LUNA
-        # ==========================
-
-        luna_card = ft.Container(
-            bgcolor=colors.SAGE_GREEN,
-            border_radius=20,
-            padding=12,
+        return ft.Container(
+            bgcolor=CREAM_GOLD,
+            border_radius=26,
+            padding=14,
 
             content=ft.Row(
                 spacing=12,
@@ -428,38 +1032,153 @@ def statistics_view(
                 controls=[
 
                     ft.Image(
-                        src="luna/luna_default.png",
-                        width=65,
-                        height=65,
+                        src="luna/luna_idle.webp",
+                        width=85,
+                        height=85,
+                        fit=ft.BoxFit.CONTAIN,
+
+                        error_content=ft.Image(
+                            src="luna/luna_front.png",
+                            width=85,
+                            height=85,
+                            fit=ft.BoxFit.CONTAIN,
+                        ),
                     ),
 
-                    ft.Text(
-                        "A Luna está orgulhosa "
-                        "do seu progresso! ♡"
-
-                        if total > 0
-
-                        else
-
-                        "Vamos começar nossa "
-                        "jornada de estudos? ♡",
-
-                        size=14,
-                        color=colors.TEXT_PRIMARY,
+                    ft.Column(
                         expand=True,
+                        spacing=6,
+
+                        controls=[
+
+                            cozy_title(
+                                "Pequenas vitórias",
+                                size=18,
+                                color=GOLD_TEXT,
+                            ),
+
+                            ft.Text(
+
+                                "Todo minuto de dedicação "
+                                "faz parte da sua jornada."
+
+                                if total > 0
+
+                                else
+
+                                "Uma nova oportunidade "
+                                "de aprender está esperando "
+                                "por você.",
+
+                                size=12,
+                                color=GOLD_TEXT,
+                            ),
+                        ],
                     ),
                 ],
             ),
         )
 
-        # Atualizar o painel
+    # ==========================
+    # RENDERIZAR PAINEL
+    # ==========================
 
-        dashboard.controls = [
-            summary,
-            chart,
-            subjects_card,
-            luna_card,
-        ]
+    def render_dashboard():
+
+        data = get_statistics(
+            selected_period
+        )
+
+        total = data["total"]
+        count = data["count"]
+
+        average = (
+            total // count
+            if count > 0
+            else 0
+        )
+
+        date_range = (
+            f'{data["start"]:%d/%m/%Y}'
+            f' — '
+            f'{data["end"]:%d/%m/%Y}'
+        )
+
+        if selected_period == "Dia":
+
+            date_range = (
+                f'{data["start"]:%d/%m/%Y}'
+            )
+
+        render_filters()
+
+        dashboard.content = ft.Column(
+            key=f"dashboard-{selected_period}",
+
+            spacing=12,
+
+            horizontal_alignment=(
+                ft.CrossAxisAlignment.STRETCH
+            ),
+
+            controls=[
+
+                # Total estudado
+
+                summary_card(
+                    total,
+                    date_range,
+                ),
+
+                # Sessões e média
+
+                ft.Row(
+                    spacing=10,
+
+                    controls=[
+
+                        metric_card(
+                            ft.Icons.BOOK_OUTLINED,
+                            str(count),
+                            "Sessões de estudo",
+                            GREEN,
+                            GREEN_TEXT,
+                        ),
+
+                        metric_card(
+                            ft.Icons.ACCESS_TIME,
+
+                            duration_label(average),
+
+                            "Média por sessão",
+                            PINK,
+                            PINK_TEXT,
+                        ),
+                    ],
+                ),
+
+                # Gráfico de barras
+
+                study_chart(
+                    data["labels"],
+                    data["values"],
+                    selected_period,
+                ),
+
+                # Distribuição por matéria
+
+                subjects_chart(
+                    data["subjects"],
+                    total,
+                ),
+
+                # Pequena mensagem motivacional
+
+                luna_card(total),
+
+                ft.Container(height=8),
+            ],
+        )
 
     # Primeira renderização
 
@@ -471,7 +1190,7 @@ def statistics_view(
 
     return ft.Column(
         expand=True,
-        spacing=16,
+        spacing=12,
         scroll=ft.ScrollMode.AUTO,
 
         horizontal_alignment=(
@@ -480,34 +1199,49 @@ def statistics_view(
 
         controls=[
 
-            ft.Row( 
-                alignment=(
-                    ft.MainAxisAlignment.SPACE_BETWEEN
-                ),
+            # Cabeçalho
+
+            ft.Row(
+                spacing=8,
 
                 controls=[
 
-                    ft.Text(
-                        "Seu progresso",
-                        size=28,
-                        weight=ft.FontWeight.BOLD,
-                        color=colors.TEXT_PRIMARY,
+                    ft.Column(
+                        expand=True,
+                        spacing=4,
+
+                        controls=[
+
+                            cozy_title(
+                                "Seu progresso",
+                                size=30,
+                            ),
+
+                            small_text(
+                                "Cada pequeno passo importa.",
+                                size=13,
+                            ),
+                        ],
                     ),
 
                     ft.Icon(
-                        ft.Icons.BAR_CHART,
-                        color=colors.PRIMARY,
+                        ft.Icons.AUTO_AWESOME,
+                        size=28,
+                        color="#C9A665",
                     ),
                 ],
             ),
 
-            ft.Text(
-                "Cada pequeno passo importa. ♡",
-                size=14,
-                color=colors.TEXT_SECONDARY,
+            # Filtros
+
+            ft.Container(
+                bgcolor=LAVENDER,
+                border_radius=24,
+                padding=5,
+                content=filters,
             ),
 
-            filters,
+            # Conteúdo das estatísticas
 
             dashboard,
         ],
