@@ -3,11 +3,9 @@ import sqlite3
 import flet as ft
 
 from datetime import date, datetime, timedelta
-
-from styles import colors
+from itertools import groupby
 
 from services.subjects import list_subjects
-
 from services.statistics import duration_label
 
 from services.history import (
@@ -18,87 +16,383 @@ from services.history import (
 )
 
 
+# ==========================
+# IDENTIDADE VISUAL
+# ==========================
+
+PURPLE = "#756587"
+DEEP_PURPLE = "#59466D"
+LAVENDER = "#E8DEEF"
+
+GREEN = "#E3EBDC"
+GREEN_TEXT = "#526E50"
+
+PINK = "#F4E0E3"
+PINK_TEXT = "#965F60"
+
+CREAM_GOLD = "#FFF5DE"
+GOLD_TEXT = "#826339"
+
+MUTED = "#81728C"
+WHITE = "#FFFDF9"
+BACKGROUND = "#F7F4EE"
+
+ERROR = "#AD6262"
+
+TITLE_FONT = "Fredoka"
+
+
+# ==========================
+# TIPOGRAFIA
+# ==========================
+
+def cozy_title(text, size=20, color=PURPLE):
+
+    return ft.Text(
+        text,
+        font_family=TITLE_FONT,
+        size=size,
+        weight=ft.FontWeight.BOLD,
+        color=color,
+    )
+
+
+def small_text(text, size=12, color=MUTED):
+
+    return ft.Text(
+        text,
+        size=size,
+        color=color,
+    )
+
+
+# ==========================
+# COMPONENTES REUTILIZÁVEIS
+# ==========================
+
+def cozy_card(controls, background=WHITE, padding=15):
+
+    return ft.Container(
+        bgcolor=background,
+        border_radius=26,
+        padding=padding,
+
+        content=ft.Column(
+            spacing=12,
+
+            horizontal_alignment=(
+                ft.CrossAxisAlignment.STRETCH
+            ),
+
+            controls=controls,
+        ),
+    )
+
+
+def icon_box(icon, background=LAVENDER, color=PURPLE, size=44):
+
+    return ft.Container(
+        width=size,
+        height=size,
+        bgcolor=background,
+        border_radius=16,
+
+        alignment=ft.Alignment.CENTER,
+
+        content=ft.Icon(
+            icon,
+            size=22,
+            color=color,
+        ),
+    )
+
+
+def cozy_button(
+    label,
+    icon,
+    action,
+    primary=True,
+    background=None,
+    foreground=None,
+):
+
+    background = background or (
+        PURPLE if primary else LAVENDER
+    )
+
+    foreground = foreground or (
+        WHITE if primary else PURPLE
+    )
+
+    return ft.Container(
+        bgcolor=background,
+        border_radius=22,
+        padding=13,
+
+        alignment=ft.Alignment.CENTER,
+
+        on_click=action,
+
+        content=ft.Row(
+            spacing=8,
+
+            alignment=ft.MainAxisAlignment.CENTER,
+
+            controls=[
+
+                ft.Icon(
+                    icon,
+                    size=20,
+                    color=foreground,
+                ),
+
+                cozy_title(
+                    label,
+                    size=16,
+                    color=foreground,
+                ),
+            ],
+        ),
+    )
+
+
+# ==========================
+# CAMPOS DE FORMULÁRIO
+# ==========================
+
+def input_border():
+
+    return ft.OutlineInputBorder(
+        border_radius=16,
+
+        side=ft.BorderSide(
+            width=1,
+            color="#DFD5E8",
+        ),
+    )
+
+
+def cozy_input(label, value="", **kwargs):
+
+    return ft.TextField(
+        label=label,
+        value=value,
+        color=DEEP_PURPLE,
+        filled=True,
+        fill_color="#F8F4FA",
+        border=input_border(),
+        **kwargs,
+    )
+
+
+# ==========================
+# SELETOR PERSONALIZADO
+# ==========================
+
+class CozyPicker:
+    def __init__(self, page, label, options, value=None, on_select=None):
+        self.page = page
+        self.label = label
+        self.options = options
+        self.on_select = on_select
+        self._value = value
+        self.is_subject = label == "Matéria"
+        self.icon = (
+            ft.Icons.BOOK_OUTLINED if self.is_subject
+            else ft.Icons.CALENDAR_TODAY
+        )
+        self.display = ft.Text(
+            "", font_family=TITLE_FONT, size=17,
+            weight=ft.FontWeight.BOLD, color=DEEP_PURPLE,
+        )
+        self.control = ft.Container(
+            bgcolor="#F3EDF6", border_radius=22, padding=12,
+            on_click=self.open_picker,
+            content=ft.Row(
+                spacing=10,
+                controls=[
+                    icon_box(self.icon, background="#E5D9EE", size=42),
+                    ft.Column(
+                        expand=True, spacing=3,
+                        controls=[small_text(label, size=11), self.display],
+                    ),
+                    ft.Icon(ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED,
+                            color=PURPLE, size=23),
+                ],
+            ),
+        )
+        self.refresh_display()
+
+    @property
+    def value(self):
+        return self._value
+
+    @value.setter
+    def value(self, new_value):
+        self._value = new_value
+        self.refresh_display()
+
+    def refresh_display(self):
+        selected = next(
+            (option for option in self.options if option.key == self._value),
+            None,
+        )
+        self.display.value = (
+            (selected.text or selected.key) if selected is not None
+            else "Selecionar"
+        )
+
+    async def open_picker(self, e):
+        # A página é recebida explicitamente ao criar o seletor.
+        page = self.page
+        subject_colors = {}
+        if self.is_subject:
+            subject_colors = {
+                item["id"]: item.get("color") or LAVENDER
+                for item in list_subjects(active_only=False)
+            }
+
+        def choose_option(option):
+            async def handler(e):
+                self.value = option.key
+                page.pop_dialog()
+                if self.on_select is not None:
+                    await self.on_select(e)
+                page.update()
+            return handler
+
+        rows = []
+        for option in self.options:
+            selected = option.key == self.value
+            rows.append(
+                ft.Container(
+                    bgcolor=LAVENDER if selected else WHITE,
+                    border_radius=18, padding=10,
+                    on_click=choose_option(option),
+                    content=ft.Row(
+                        spacing=10,
+                        controls=[
+                            icon_box(
+                                self.icon,
+                                background=subject_colors.get(option.key, LAVENDER),
+                                color=DEEP_PURPLE, size=37,
+                            ),
+                            ft.Text(
+                                option.text or option.key,
+                                size=14, color=DEEP_PURPLE, expand=True,
+                                weight=(ft.FontWeight.BOLD if selected
+                                        else ft.FontWeight.NORMAL),
+                            ),
+                            ft.Icon(
+                                ft.Icons.CHECK_CIRCLE_OUTLINE if selected
+                                else ft.Icons.RADIO_BUTTON_UNCHECKED,
+                                size=20, color=PURPLE,
+                            ),
+                        ],
+                    ),
+                )
+            )
+
+        if not rows:
+            rows.append(small_text("Nenhuma opção disponível."))
+
+        async def cancel(e):
+            page.pop_dialog()
+            page.update()
+
+        dialog = ft.AlertDialog(
+            modal=True, bgcolor=BACKGROUND,
+            title=cozy_title(
+                "Escolha uma matéria" if self.is_subject else "Escolha um período",
+                size=23,
+            ),
+            content=ft.Container(
+                width=280,
+                content=ft.Column(
+                    height=min(310, max(70, len(rows) * 65)),
+                    spacing=7, scroll=ft.ScrollMode.AUTO,
+                    horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                    controls=rows,
+                ),
+            ),
+            actions=[ft.TextButton("Cancelar", on_click=cancel)],
+        )
+        page.show_dialog(dialog)
+
+
+def cozy_dropdown(page, label, options, value=None, on_select=None):
+    return CozyPicker(page, label, options, value, on_select)
+
+
+# ==========================
+# TELA DE HISTÓRICO
+# ==========================
+
 def history_view(page: ft.Page):
 
-    editing_id = None
+    # Registrar fonte Fredoka
 
-    subjects = list_subjects()
+    fonts = dict(page.fonts or {})
 
-    # ==========================
-    # COMPONENTES AUXILIARES
-    # ==========================
+    fonts[TITLE_FONT] = "fonts/Fredoka.ttf"
 
-    def button(label, action, primary=True):
+    page.fonts = fonts
 
-        return ft.Container(
-            bgcolor=(
-                colors.PRIMARY
-                if primary
-                else colors.SECONDARY
-            ),
-            border_radius=14,
-            padding=12,
-            alignment=ft.Alignment.CENTER,
-            on_click=action,
+    subjects = list_subjects(
+        active_only=False
+    )
 
-            content=ft.Text(
-                label,
-                weight=ft.FontWeight.BOLD,
-                color=(
-                    colors.WHITE
-                    if primary
-                    else colors.PRIMARY
-                ),
-                text_align=ft.TextAlign.CENTER,
-            ),
-        )
+    filters_open = False
 
-    def card(controls):
+    # Filtros efetivamente aplicados
 
-        return ft.Container(
-            bgcolor=colors.WHITE,
-            border_radius=20,
-            padding=16,
-
-            content=ft.Column(
-                spacing=12,
-                controls=controls,
-            ),
-        )
-
-    def handler_for(action, item):
-
-        async def handler(e):
-            await action(item)
-
-        return handler
+    applied_subject = "all"
+    applied_period = "all"
+    applied_date = None
 
     # ==========================
     # ELEMENTOS DINÂMICOS
     # ==========================
 
-    total_text = ft.Text(
+    total_text = cozy_title(
         "0s",
-        size=36,
-        weight=ft.FontWeight.BOLD,
-        color=colors.TEXT_PRIMARY,
+        size=38,
+        color=DEEP_PURPLE,
     )
 
-    count_text = ft.Text(
+    count_text = small_text(
         "0 sessões registradas",
-        size=14,
-        color=colors.TEXT_SECONDARY,
+        size=13,
+        color=PURPLE,
+    )
+
+    records_text = small_text(
+        "0 registros",
+        size=11,
+    )
+
+    filter_summary = small_text(
+        "Todas as matérias · Todos os dias",
+        size=11,
     )
 
     message = ft.Text(
         "",
         size=13,
-        color=colors.PRIMARY,
+        color=PURPLE,
+    )
+
+    message_box = ft.Container(
         visible=False,
+        bgcolor=GREEN,
+        border_radius=17,
+        padding=12,
+        content=message,
     )
 
     cards = ft.Column(
-        spacing=12,
+        spacing=10,
+
         horizontal_alignment=(
             ft.CrossAxisAlignment.STRETCH
         ),
@@ -107,29 +401,43 @@ def history_view(page: ft.Page):
     editor = ft.Column(
         visible=False,
         spacing=12,
+
         horizontal_alignment=(
             ft.CrossAxisAlignment.STRETCH
         ),
     )
 
+    # ==========================
+    # MENSAGENS
+    # ==========================
+
     def show_message(text, error=False):
 
         message.value = text
-        message.visible = bool(text)
+
+        message_box.visible = bool(text)
+
+        message_box.bgcolor = (
+            PINK if error else GREEN
+        )
 
         message.color = (
-            "#AD6262"
-            if error
-            else colors.PRIMARY
+            ERROR if error else GREEN_TEXT
         )
 
     # ==========================
-    # FILTROS
+    # FILTROS RECOLHÍVEIS
     # ==========================
 
-    async def select_filter(e):
+    period_names = {
+        "all": "Todos os dias",
+        "today": "Hoje",
+        "week": "Últimos 7 dias",
+        "month": "Últimos 30 dias",
+        "specific": "Data específica",
+    }
 
-        e.control.value = e.control.value
+    async def select_filter(e):
 
         exact_date.visible = (
             period_filter.value == "specific"
@@ -137,19 +445,20 @@ def history_view(page: ft.Page):
 
         page.update()
 
-    subject_filter = ft.Dropdown(
+    subject_filter = cozy_dropdown(
+        page,
         label="Matéria",
         value="all",
-        border_radius=14,
-        on_select=select_filter,
 
         options=[
+
             ft.DropdownOption(
                 key="all",
                 text="Todas as matérias",
             ),
 
             *[
+
                 ft.DropdownOption(
                     key=item["id"],
                     text=item["name"],
@@ -160,73 +469,167 @@ def history_view(page: ft.Page):
         ],
     )
 
-    period_filter = ft.Dropdown(
+    period_filter = cozy_dropdown(
+        page,
         label="Período",
         value="all",
-        border_radius=14,
-        on_select=select_filter,
 
         options=[
-            ft.DropdownOption(
-                key="all",
-                text="Todos os dias",
-            ),
 
             ft.DropdownOption(
-                key="today",
-                text="Hoje",
-            ),
+                key=key,
+                text=name,
+            )
 
-            ft.DropdownOption(
-                key="week",
-                text="Últimos 7 dias",
-            ),
-
-            ft.DropdownOption(
-                key="month",
-                text="Últimos 30 dias",
-            ),
-
-            ft.DropdownOption(
-                key="specific",
-                text="Data específica",
-            ),
+            for key, name in period_names.items()
         ],
+
+        on_select=select_filter,
     )
 
-    exact_date = ft.TextField(
-        label="Data do filtro",
-        hint_text="DD/MM/AAAA",
+    exact_date = cozy_input(
+        "Data do filtro",
         value=date.today().strftime("%d/%m/%Y"),
-        border_radius=14,
+        hint_text="DD/MM/AAAA",
         visible=False,
     )
 
-    # ==========================
-    # APLICAR FILTROS
-    # ==========================
+    filter_arrow = ft.Icon(
+        ft.Icons.EXPAND_MORE,
+        color=PURPLE,
+    )
+
+    def set_filters_open(value):
+
+        nonlocal filters_open
+
+        filters_open = value
+
+        filter_body.visible = value
+
+        filter_arrow.name = (
+            ft.Icons.EXPAND_LESS
+            if value
+            else ft.Icons.EXPAND_MORE
+        )
+
+    async def toggle_filters(e):
+
+        set_filters_open(
+            not filters_open
+        )
+
+        page.update()
+
+    def update_filter_summary():
+
+        subject_name = next(
+
+            (
+                item["name"]
+                for item in subjects
+
+                if item["id"] == applied_subject
+            ),
+
+            "Todas as matérias",
+        )
+
+        period_name = period_names[
+            applied_period
+        ]
+
+        if (
+            applied_period == "specific"
+            and applied_date is not None
+        ):
+
+            period_name = applied_date.strftime(
+                "%d/%m/%Y"
+            )
+
+        filter_summary.value = (
+            f"{subject_name} · {period_name}"
+        )
+
+    def reset_filters():
+
+        nonlocal applied_subject
+        nonlocal applied_period
+        nonlocal applied_date
+
+        applied_subject = "all"
+        applied_period = "all"
+        applied_date = None
+
+        subject_filter.value = "all"
+        period_filter.value = "all"
+
+        exact_date.value = date.today().strftime(
+            "%d/%m/%Y"
+        )
+
+        exact_date.visible = False
+
+        update_filter_summary()
 
     async def apply_filters(e):
 
+        nonlocal applied_subject
+        nonlocal applied_period
+        nonlocal applied_date
+
         try:
 
+            chosen_date = None
+
+            if period_filter.value == "specific":
+
+                try:
+
+                    chosen_date = datetime.strptime(
+                        exact_date.value or "",
+                        "%d/%m/%Y",
+                    ).date()
+
+                except ValueError:
+
+                    raise ValueError(
+                        "Informe uma data válida "
+                        "no formato DD/MM/AAAA."
+                    ) from None
+
+            applied_subject = subject_filter.value
+            applied_period = period_filter.value
+            applied_date = chosen_date
+
             render_sessions()
+
+            update_filter_summary()
+
+            set_filters_open(False)
 
             show_message("")
 
         except ValueError as error:
 
-            show_message(str(error), error=True)
+            show_message(
+                str(error),
+                error=True,
+            )
+
+        except sqlite3.Error:
+
+            show_message(
+                "Não foi possível carregar as sessões.",
+                error=True,
+            )
 
         page.update()
 
     async def clear_filters(e):
 
-        subject_filter.value = "all"
-
-        period_filter.value = "all"
-
-        exact_date.visible = False
+        reset_filters()
 
         render_sessions()
 
@@ -234,40 +637,87 @@ def history_view(page: ft.Page):
 
         page.update()
 
-    filter_area = card([
+    filter_body = ft.Column(
+        visible=False,
+        spacing=12,
 
-        ft.Text(
-            "Filtrar sessões",
-            size=16,
-            weight=ft.FontWeight.BOLD,
+        horizontal_alignment=(
+            ft.CrossAxisAlignment.STRETCH
         ),
 
-        subject_filter,
+        controls=[
 
-        period_filter,
+            ft.Divider(
+                color=LAVENDER,
+                height=8,
+            ),
 
-        exact_date,
+            subject_filter.control,
 
-        button(
-            "Aplicar filtros",
-            apply_filters,
+            period_filter.control,
+
+            exact_date,
+
+            cozy_button(
+                "Aplicar filtros",
+                ft.Icons.CHECK,
+                apply_filters,
+            ),
+
+            cozy_button(
+                "Limpar filtros",
+                ft.Icons.REFRESH,
+                clear_filters,
+                primary=False,
+            ),
+        ],
+    )
+
+    filter_area = cozy_card([
+
+        ft.Container(
+            on_click=toggle_filters,
+
+            content=ft.Row(
+                spacing=10,
+
+                controls=[
+
+                    icon_box(
+                        ft.Icons.TUNE,
+                        size=42,
+                    ),
+
+                    ft.Column(
+                        expand=True,
+                        spacing=4,
+
+                        controls=[
+
+                            cozy_title(
+                                "Filtrar sessões",
+                                size=18,
+                            ),
+
+                            filter_summary,
+                        ],
+                    ),
+
+                    filter_arrow,
+                ],
+            ),
         ),
 
-        button(
-            "Limpar filtros",
-            clear_filters,
-            primary=False,
-        ),
+        filter_body,
     ])
 
     # ==========================
-    # FECHAR FORMULÁRIO
+    # FORMULÁRIO DE REGISTRO
     # ==========================
 
     def close_editor():
 
         editor.visible = False
-
         editor.controls = []
 
         body.visible = True
@@ -280,13 +730,7 @@ def history_view(page: ft.Page):
 
         page.update()
 
-    # ==========================
-    # CRIAR OU EDITAR SESSÃO
-    # ==========================
-
     async def open_form(session=None):
-
-        nonlocal editing_id
 
         editing_id = (
             session["id"]
@@ -294,11 +738,12 @@ def history_view(page: ft.Page):
             else None
         )
 
-        available_subjects = list_subjects()
-
-        # Selecionar matéria da sessão
+        available_subjects = list_subjects(
+            active_only=False
+        )
 
         initial_subject = next(
+
             (
                 item["id"]
                 for item in available_subjects
@@ -306,31 +751,29 @@ def history_view(page: ft.Page):
                 if session
                 and item["name"] == session["subject"]
             ),
+
             None,
         )
 
         if initial_subject is None and not session:
 
             initial_subject = next(
+
                 (
                     item["id"]
                     for item in available_subjects
                     if item["active"]
                 ),
+
                 None,
             )
 
-        async def select_subject(e):
+        # Matérias disponíveis
 
-            subject_field.value = e.control.value
-
-            page.update()
-
-        subject_field = ft.Dropdown(
+        subject_field = cozy_dropdown(
+            page,
             label="Matéria",
             value=initial_subject,
-            border_radius=14,
-            on_select=select_subject,
 
             options=[
 
@@ -350,7 +793,7 @@ def history_view(page: ft.Page):
             ],
         )
 
-        # Duração atual
+        # Duração
 
         duration = (
             session["duration"]
@@ -366,28 +809,25 @@ def history_view(page: ft.Page):
             remainder, 60
         )
 
-        hours_field = ft.TextField(
-            label="Horas",
+        hours_field = cozy_input(
+            "Horas",
             value=str(hours),
             expand=True,
-            border_radius=12,
-            max_length=2,
+            keyboard_type=ft.KeyboardType.NUMBER,
         )
 
-        minutes_field = ft.TextField(
-            label="Min.",
+        minutes_field = cozy_input(
+            "Min.",
             value=str(minutes),
             expand=True,
-            border_radius=12,
-            max_length=2,
+            keyboard_type=ft.KeyboardType.NUMBER,
         )
 
-        seconds_field = ft.TextField(
-            label="Seg.",
+        seconds_field = cozy_input(
+            "Seg.",
             value=str(seconds),
             expand=True,
-            border_radius=12,
-            max_length=2,
+            keyboard_type=ft.KeyboardType.NUMBER,
         )
 
         # Data e horário
@@ -398,10 +838,8 @@ def history_view(page: ft.Page):
             else datetime.now().astimezone()
         )
 
-        date_field = ft.TextField(
-            label="Data do estudo",
-            hint_text="DD/MM/AAAA",
-            border_radius=14,
+        date_field = cozy_input(
+            "Data do estudo",
 
             value=(
                 date.fromisoformat(
@@ -412,20 +850,23 @@ def history_view(page: ft.Page):
 
                 else end.strftime("%d/%m/%Y")
             ),
+
+            hint_text="DD/MM/AAAA",
         )
 
-        time_field = ft.TextField(
-            label="Horário de encerramento",
-            hint_text="HH:MM",
+        time_field = cozy_input(
+            "Horário de encerramento",
             value=end.strftime("%H:%M"),
-            border_radius=14,
+            hint_text="HH:MM",
         )
 
         # ==========================
-        # SALVAR FORMULÁRIO
+        # SALVAR REGISTRO
         # ==========================
 
         async def save_form(e):
+
+            e.control.disabled = True
 
             try:
 
@@ -449,8 +890,8 @@ def history_view(page: ft.Page):
                 ):
 
                     raise ValueError(
-                        "Confira as horas, "
-                        "os minutos e os segundos."
+                        "Confira as horas, minutos "
+                        "e segundos."
                     )
 
                 total_seconds = (
@@ -460,28 +901,11 @@ def history_view(page: ft.Page):
                 save_history_session(
                     subject_id=subject_field.value,
                     duration=total_seconds,
+
                     date_text=date_field.value or "",
                     time_text=time_field.value or "",
+
                     session_id=editing_id,
-                )
-
-                close_editor()
-
-                # Remover filtros após salvar
-
-                subject_filter.value = "all"
-                period_filter.value = "all"
-                exact_date.visible = False
-
-                render_sessions()
-
-                show_message(
-
-                    "Sessão atualizada! ♡"
-
-                    if editing_id
-
-                    else "Estudo registrado! ♡"
                 )
 
             except ValueError as error:
@@ -491,6 +915,12 @@ def history_view(page: ft.Page):
                     error=True,
                 )
 
+                e.control.disabled = False
+
+                page.update()
+
+                return
+
             except sqlite3.Error:
 
                 show_message(
@@ -498,40 +928,94 @@ def history_view(page: ft.Page):
                     error=True,
                 )
 
+                e.control.disabled = False
+
+                page.update()
+
+                return
+
+            close_editor()
+
+            reset_filters()
+
+            set_filters_open(False)
+
+            render_sessions()
+
+            show_message(
+
+                "Sessão atualizada com sucesso!"
+
+                if editing_id
+
+                else "Estudo registrado com sucesso!"
+            )
+
             page.update()
 
         # ==========================
-        # EXIBIR FORMULÁRIO
+        # INTERFACE DO FORMULÁRIO
         # ==========================
 
         editor.controls = [
 
-            card([
+            cozy_card([
 
-                ft.Text(
+                ft.Row(
+                    spacing=12,
 
-                    "Editar sessão"
+                    controls=[
 
-                    if session
+                        icon_box(
+                            ft.Icons.EDIT
 
-                    else "Registrar estudo",
+                            if session
 
-                    size=22,
-                    weight=ft.FontWeight.BOLD,
-                    color=colors.TEXT_PRIMARY,
+                            else ft.Icons.BOOK_OUTLINED,
+
+                            size=48,
+                        ),
+
+                        ft.Column(
+                            expand=True,
+                            spacing=4,
+
+                            controls=[
+
+                                cozy_title(
+
+                                    "Editar sessão"
+
+                                    if session
+
+                                    else "Registrar estudo",
+
+                                    size=23,
+                                ),
+
+                                small_text(
+                                    "Todo aprendizado importa."
+                                ),
+                            ],
+                        ),
+                    ],
                 ),
 
-                ft.Text(
-                    "Todo aprendizado importa. ♡",
-                    size=14,
-                    color=colors.TEXT_SECONDARY,
+                ft.Divider(
+                    color=LAVENDER,
+                    height=10,
                 ),
 
-                subject_field,
+                cozy_title(
+                    "O que você estudou?",
+                    size=17,
+                ),
 
-                ft.Text(
+                subject_field.control,
+
+                cozy_title(
                     "Duração do estudo",
-                    weight=ft.FontWeight.BOLD,
+                    size=17,
                 ),
 
                 ft.Row(
@@ -544,21 +1028,82 @@ def history_view(page: ft.Page):
                     ],
                 ),
 
+                small_text(
+                    "Registre entre 1 segundo e 24 horas.",
+                    size=10,
+                ),
+
+                cozy_title(
+                    "Quando você estudou?",
+                    size=17,
+                ),
+
                 date_field,
 
                 time_field,
 
-                button(
+                cozy_button(
                     "Salvar sessão",
+                    ft.Icons.CHECK,
                     save_form,
                 ),
 
-                button(
+                cozy_button(
                     "Cancelar",
+                    ft.Icons.CLOSE,
                     cancel_editor,
                     primary=False,
                 ),
             ]),
+
+            cozy_card(
+
+                [
+
+                    ft.Row(
+                        spacing=12,
+
+                        controls=[
+
+                            ft.Image(
+                                src="luna/luna_idle.webp",
+                                width=75,
+                                height=75,
+                                fit=ft.BoxFit.CONTAIN,
+
+                                error_content=ft.Image(
+                                    src="luna/luna_front.png",
+                                    width=75,
+                                    height=75,
+                                ),
+                            ),
+
+                            ft.Column(
+                                expand=True,
+                                spacing=4,
+
+                                controls=[
+
+                                    cozy_title(
+                                        "Cada minuto conta",
+                                        size=17,
+                                        color=GOLD_TEXT,
+                                    ),
+
+                                    small_text(
+                                        "Seu progresso merece "
+                                        "ser lembrado.",
+
+                                        color=GOLD_TEXT,
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                ],
+
+                background=CREAM_GOLD,
+            ),
         ]
 
         body.visible = False
@@ -573,17 +1118,23 @@ def history_view(page: ft.Page):
 
         await open_form()
 
-    async def edit_session(session):
+    def edit_handler(session):
 
-        await open_form(session)
+        async def handler(e):
+
+            await open_form(session)
+
+        return handler
 
     # ==========================
-    # CONFIRMAR EXCLUSÃO
+    # EXCLUIR SESSÃO
     # ==========================
 
     async def confirm_delete(session):
 
         async def delete(e):
+
+            e.control.disabled = True
 
             try:
 
@@ -591,85 +1142,490 @@ def history_view(page: ft.Page):
                     session["id"]
                 )
 
-                close_editor()
-
-                render_sessions()
-
-                show_message(
-                    "Sessão excluída."
-                )
-
             except (sqlite3.Error, ValueError):
+
+                e.control.disabled = False
 
                 show_message(
                     "Não foi possível excluir a sessão.",
                     error=True,
                 )
 
+                page.update()
+
+                return
+
+            close_editor()
+
+            render_sessions()
+
+            show_message(
+                "Sessão excluída."
+            )
+
             page.update()
 
         editor.controls = [
 
-            card([
+            cozy_card([
 
-                ft.Icon(
-                    ft.Icons.DELETE_OUTLINE,
-                    color="#AD6262",
-                    size=40,
-                ),
+                ft.Row(
+                    spacing=12,
 
-                ft.Text(
-                    "Excluir sessão?",
-                    size=22,
-                    weight=ft.FontWeight.BOLD,
-                ),
+                    controls=[
 
-                ft.Text(
-                    f'{session["subject"]} — '
-                    f'{duration_label(session["duration"])}',
-                    color=colors.PRIMARY,
-                ),
+                        icon_box(
+                            ft.Icons.DELETE_OUTLINE,
+                            PINK,
+                            ERROR,
+                            size=48,
+                        ),
 
-                ft.Text(
-                    "Este registro será removido "
-                    "do histórico e das estatísticas. "
-                    "Essa ação não pode ser desfeita.",
-                    size=14,
-                    color=colors.TEXT_SECONDARY,
+                        ft.Container(
+                            expand=True,
+
+                            content=cozy_title(
+                                "Excluir sessão?",
+                                size=23,
+                                color=ERROR,
+                            ),
+                        ),
+                    ],
                 ),
 
                 ft.Container(
-                    bgcolor="#AD6262",
-                    border_radius=14,
-                    padding=14,
-                    alignment=ft.Alignment.CENTER,
-                    on_click=delete,
+                    bgcolor=LAVENDER,
+                    border_radius=20,
+                    padding=15,
 
-                    content=ft.Text(
-                        "Confirmar exclusão",
-                        color=colors.WHITE,
-                        weight=ft.FontWeight.BOLD,
+                    content=ft.Column(
+                        spacing=7,
+
+                        controls=[
+
+                            cozy_title(
+                                session["subject"],
+                                size=20,
+                            ),
+
+                            small_text(
+                                duration_label(
+                                    session["duration"]
+                                ),
+
+                                size=15,
+                                color=PURPLE,
+                            ),
+
+                            small_text(
+                                date.fromisoformat(
+                                    session["study_date"]
+                                ).strftime("%d/%m/%Y")
+                            ),
+                        ],
                     ),
                 ),
 
-                button(
+                small_text(
+                    "Este registro será removido "
+                    "do histórico e das estatísticas. "
+                    "Essa ação não pode ser desfeita.",
+
+                    size=13,
+                ),
+
+                cozy_button(
+                    "Confirmar exclusão",
+                    ft.Icons.DELETE_OUTLINE,
+                    delete,
+                    background=ERROR,
+                    foreground=WHITE,
+                ),
+
+                cozy_button(
                     "Cancelar",
+                    ft.Icons.CLOSE,
                     cancel_editor,
                     primary=False,
                 ),
             ]),
         ]
 
-        show_message("")
-
         body.visible = False
 
         editor.visible = True
 
+        show_message("")
+
         page.update()
 
+    def delete_handler(session):
+
+        async def handler(e):
+
+            await confirm_delete(session)
+
+        return handler
+
     # ==========================
-    # LISTAR SESSÕES
+    # IDENTIDADE DOS MODOS
+    # ==========================
+
+    mode_styles = {
+
+        "Livre": (
+            "Cronômetro",
+            ft.Icons.ACCESS_TIME,
+            GREEN,
+            GREEN_TEXT,
+        ),
+
+        "Pomodoro": (
+            "Pomodoro",
+            ft.Icons.TIMER_OUTLINED,
+            LAVENDER,
+            PURPLE,
+        ),
+
+        "Manual": (
+            "Manual",
+            ft.Icons.EDIT_OUTLINED,
+            CREAM_GOLD,
+            GOLD_TEXT,
+        ),
+    }
+
+    # ==========================
+    # CARTÃO INDIVIDUAL
+    # ==========================
+
+    def session_card(session, subject_color):
+
+        mode_name, mode_icon, mode_bg, mode_fg = (
+
+            mode_styles.get(
+                session["mode"],
+
+                (
+                    session["mode"],
+                    ft.Icons.BOOK_OUTLINED,
+                    LAVENDER,
+                    PURPLE,
+                ),
+            )
+        )
+
+        end_time = session_end(
+            session
+        ).strftime("%H:%M")
+
+        mode_chip = ft.Container(
+            bgcolor=mode_bg,
+            border_radius=15,
+            padding=7,
+
+            content=ft.Row(
+                tight=True,
+                spacing=5,
+
+                controls=[
+
+                    ft.Icon(
+                        mode_icon,
+                        color=mode_fg,
+                        size=14,
+                    ),
+
+                    ft.Text(
+                        mode_name,
+                        size=11,
+                        color=mode_fg,
+                        weight=ft.FontWeight.BOLD,
+                    ),
+                ],
+            ),
+        )
+
+        return cozy_card(
+
+            [
+
+                ft.Row(
+                    spacing=10,
+
+                    controls=[
+
+                        icon_box(
+                            ft.Icons.BOOK_OUTLINED,
+                            subject_color,
+                            DEEP_PURPLE,
+                            size=46,
+                        ),
+
+                        ft.Column(
+                            expand=True,
+                            spacing=4,
+
+                            controls=[
+
+                                cozy_title(
+                                    session["subject"],
+                                    size=18,
+                                    color=DEEP_PURPLE,
+                                ),
+
+                                ft.Row(
+                                    spacing=4,
+
+                                    controls=[
+
+                                        ft.Icon(
+                                            ft.Icons.ACCESS_TIME,
+                                            size=12,
+                                            color=MUTED,
+                                        ),
+
+                                        small_text(
+                                            end_time,
+                                            size=11,
+                                        ),
+                                    ],
+                                ),
+                            ],
+                        ),
+
+                        cozy_title(
+                            duration_label(
+                                session["duration"]
+                            ),
+
+                            size=16,
+                            color=PURPLE,
+                        ),
+                    ],
+                ),
+
+                ft.Divider(
+                    color="#F0EAF2",
+                    height=1,
+                ),
+
+                ft.Row(
+                    spacing=6,
+
+                    alignment=(
+                        ft.MainAxisAlignment.SPACE_BETWEEN
+                    ),
+
+                    controls=[
+
+                        mode_chip,
+
+                        ft.Row(
+                            spacing=2,
+
+                            controls=[
+
+                                ft.IconButton(
+                                    icon=ft.Icons.EDIT_OUTLINED,
+                                    icon_color=PURPLE,
+                                    icon_size=19,
+
+                                    tooltip="Editar sessão",
+
+                                    on_click=edit_handler(
+                                        session
+                                    ),
+                                ),
+
+                                ft.IconButton(
+                                    icon=ft.Icons.DELETE_OUTLINE,
+                                    icon_color=ERROR,
+                                    icon_size=19,
+
+                                    tooltip="Excluir sessão",
+
+                                    on_click=delete_handler(
+                                        session
+                                    ),
+                                ),
+                            ],
+                        ),
+                    ],
+                ),
+            ],
+
+            padding=13,
+        )
+
+    # ==========================
+    # ORGANIZAR POR DATA
+    # ==========================
+
+    month_names = [
+
+        "janeiro",
+        "fevereiro",
+        "março",
+        "abril",
+        "maio",
+        "junho",
+        "julho",
+        "agosto",
+        "setembro",
+        "outubro",
+        "novembro",
+        "dezembro",
+    ]
+
+    def date_label(day):
+
+        today = date.today()
+
+        formatted = (
+            f"{day.day} de "
+            f"{month_names[day.month - 1]}"
+        )
+
+        if day == today:
+
+            return "Hoje, " + formatted
+
+        if day == today - timedelta(days=1):
+
+            return "Ontem, " + formatted
+
+        if day.year != today.year:
+
+            formatted += f" de {day.year}"
+
+        return formatted
+
+    def day_header(day, total):
+
+        return ft.Container(
+            padding=4,
+
+            content=ft.Row(
+                spacing=7,
+
+                controls=[
+
+                    ft.Icon(
+                        ft.Icons.CALENDAR_TODAY,
+                        color=PURPLE,
+                        size=16,
+                    ),
+
+                    ft.Text(
+                        date_label(day),
+                        color=PURPLE,
+                        size=12,
+                        weight=ft.FontWeight.BOLD,
+                        expand=True,
+                    ),
+
+                    cozy_title(
+                        duration_label(total),
+                        size=13,
+                        color=PURPLE,
+                    ),
+                ],
+            ),
+        )
+
+    # ==========================
+    # HISTÓRICO VAZIO
+    # ==========================
+
+    def empty_state(has_sessions):
+
+        return cozy_card(
+
+            [
+
+                ft.Column(
+                    spacing=9,
+
+                    horizontal_alignment=(
+                        ft.CrossAxisAlignment.CENTER
+                    ),
+
+                    controls=[
+
+                        ft.Image(
+                            src="luna/luna_idle.webp",
+                            width=125,
+                            height=125,
+                            fit=ft.BoxFit.CONTAIN,
+
+                            error_content=ft.Image(
+                                src="luna/luna_front.png",
+                                width=125,
+                                height=125,
+                            ),
+                        ),
+
+                        ft.Text(
+
+                            "Nenhuma sessão encontrada"
+
+                            if has_sessions
+
+                            else "Sua jornada começa aqui",
+
+                            font_family=TITLE_FONT,
+                            size=21,
+                            weight=ft.FontWeight.BOLD,
+                            color=PURPLE,
+                            text_align=ft.TextAlign.CENTER,
+                        ),
+
+                        ft.Text(
+
+                            "Experimente alterar os filtros."
+
+                            if has_sessions
+
+                            else "Registre seu primeiro estudo "
+                                 "para começar seu diário.",
+
+                            size=13,
+                            color=MUTED,
+                            text_align=ft.TextAlign.CENTER,
+                        ),
+                    ],
+                ),
+
+                cozy_button(
+
+                    "Limpar filtros"
+
+                    if has_sessions
+
+                    else "Registrar estudo",
+
+                    ft.Icons.REFRESH
+
+                    if has_sessions
+
+                    else ft.Icons.ADD,
+
+                    clear_filters
+
+                    if has_sessions
+
+                    else add_session,
+
+                    primary=False,
+                ),
+            ],
+
+            background=LAVENDER,
+        )
+
+    # ==========================
+    # CARREGAR SESSÕES REAIS
     # ==========================
 
     def render_sessions():
@@ -678,32 +1634,23 @@ def history_view(page: ft.Page):
 
         today = date.today()
 
-        selected_period = period_filter.value
+        registered_subjects = list_subjects(
+            active_only=False
+        )
 
         subject_names = {
+
             item["id"]: item["name"]
-            for item in list_subjects()
+
+            for item in registered_subjects
         }
 
         subject_colors = {
+
             item["name"]: item["color"]
-            for item in list_subjects()
+
+            for item in registered_subjects
         }
-
-        if selected_period == "specific":
-
-            try:
-
-                chosen_date = datetime.strptime(
-                    exact_date.value or "",
-                    "%d/%m/%Y",
-                ).date()
-
-            except ValueError:
-
-                raise ValueError(
-                    "Informe uma data válida no filtro."
-                ) from None
 
         filtered = []
 
@@ -713,25 +1660,25 @@ def history_view(page: ft.Page):
                 session["study_date"]
             )
 
-            # Filtro por matéria
+            # Filtrar matéria
 
-            if subject_filter.value != "all":
+            if applied_subject != "all":
 
                 selected_name = subject_names.get(
-                    subject_filter.value
+                    applied_subject
                 )
 
                 if session["subject"] != selected_name:
                     continue
 
-            # Filtro por período
+            # Filtrar período
 
-            if selected_period == "today":
+            if applied_period == "today":
 
                 if study_day != today:
                     continue
 
-            elif selected_period == "week":
+            elif applied_period == "week":
 
                 if not (
                     today - timedelta(days=6)
@@ -739,7 +1686,7 @@ def history_view(page: ft.Page):
                 ):
                     continue
 
-            elif selected_period == "month":
+            elif applied_period == "month":
 
                 if not (
                     today - timedelta(days=29)
@@ -747,9 +1694,9 @@ def history_view(page: ft.Page):
                 ):
                     continue
 
-            elif selected_period == "specific":
+            elif applied_period == "specific":
 
-                if study_day != chosen_date:
+                if study_day != applied_date:
                     continue
 
             filtered.append(session)
@@ -761,218 +1708,177 @@ def history_view(page: ft.Page):
             for item in filtered
         )
 
+        count = len(filtered)
+
         total_text.value = duration_label(total)
 
         count_text.value = (
-            f"{len(filtered)} "
-            f"{'sessão registrada' if len(filtered) == 1 else 'sessões registradas'}"
+
+            f"{count} "
+
+            + (
+                "sessão registrada"
+
+                if count == 1
+
+                else "sessões registradas"
+            )
+        )
+
+        records_text.value = (
+
+            f"{count} "
+
+            + (
+                "registro"
+                if count == 1
+                else "registros"
+            )
+        )
+
+        # Organizar sessões por data
+
+        filtered.sort(
+
+            key=lambda item: (
+
+                item["study_date"],
+
+                session_end(item),
+            ),
+
+            reverse=True,
         )
 
         result = []
 
-        # Criar cartões
+        for day, group in groupby(
 
-        for session in filtered:
+            filtered,
 
-            formatted_date = date.fromisoformat(
-                session["study_date"]
-            ).strftime("%d/%m/%Y")
+            key=lambda item: item["study_date"],
+        ):
 
-            end_time = session_end(
-                session
-            ).strftime("%H:%M")
+            daily_sessions = list(group)
 
-            mode_label = (
-                "Cronômetro"
-
-                if session["mode"] == "Livre"
-
-                else session["mode"]
-            )
-
-            subject_color = subject_colors.get(
-                session["subject"],
-                colors.SECONDARY,
+            daily_total = sum(
+                item["duration"]
+                for item in daily_sessions
             )
 
             result.append(
 
-                card([
-
-                    ft.Row(
-                        spacing=10,
-
-                        controls=[
-
-                            ft.Container(
-                                bgcolor=subject_color,
-                                border_radius=12,
-                                padding=12,
-
-                                content=ft.Icon(
-                                    ft.Icons.BOOK_OUTLINED,
-                                    color=colors.PRIMARY,
-                                ),
-                            ),
-
-                            ft.Column(
-                                expand=True,
-                                spacing=4,
-
-                                controls=[
-
-                                    ft.Text(
-                                        session["subject"],
-                                        size=16,
-                                        weight=ft.FontWeight.BOLD,
-                                        color=colors.TEXT_PRIMARY,
-                                    ),
-
-                                    ft.Text(
-                                        f"{formatted_date} · "
-                                        f"{end_time}",
-                                        size=11,
-                                        color=colors.TEXT_SECONDARY,
-                                    ),
-
-                                    ft.Text(
-                                        mode_label,
-                                        size=12,
-                                        color=colors.PRIMARY,
-                                    ),
-                                ],
-                            ),
-
-                            ft.Text(
-                                duration_label(
-                                    session["duration"]
-                                ),
-                                size=13,
-                                weight=ft.FontWeight.BOLD,
-                                color=colors.PRIMARY,
-                            ),
-                        ],
-                    ),
-
-                    ft.Divider(
-                        height=1,
-                        color=colors.SECONDARY,
-                    ),
-
-                    ft.Row(
-                        alignment=(
-                            ft.MainAxisAlignment.CENTER
-                        ),
-
-                        controls=[
-
-                            ft.IconButton(
-                                icon=ft.Icons.EDIT,
-                                icon_color=colors.PRIMARY,
-                                tooltip="Editar sessão",
-
-                                on_click=handler_for(
-                                    edit_session,
-                                    session,
-                                ),
-                            ),
-
-                            ft.Text(
-                                "Editar",
-                                size=12,
-                                color=colors.PRIMARY,
-                            ),
-
-                            ft.IconButton(
-                                icon=ft.Icons.DELETE_OUTLINE,
-                                icon_color="#AD6262",
-                                tooltip="Excluir sessão",
-
-                                on_click=handler_for(
-                                    confirm_delete,
-                                    session,
-                                ),
-                            ),
-
-                            ft.Text(
-                                "Excluir",
-                                size=12,
-                                color="#AD6262",
-                            ),
-                        ],
-                    ),
-                ])
+                day_header(
+                    date.fromisoformat(day),
+                    daily_total,
+                )
             )
 
-        # Histórico vazio
+            for session in daily_sessions:
+
+                subject_color = subject_colors.get(
+                    session["subject"],
+                    LAVENDER,
+                )
+
+                result.append(
+
+                    session_card(
+                        session,
+                        subject_color,
+                    )
+                )
+
+            result.append(
+                ft.Container(height=5)
+            )
 
         if not filtered:
 
             result.append(
-
-                ft.Container(
-                    bgcolor=colors.SECONDARY,
-                    border_radius=24,
-                    padding=20,
-
-                    content=ft.Column(
-                        horizontal_alignment=(
-                            ft.CrossAxisAlignment.CENTER
-                        ),
-
-                        controls=[
-
-                            ft.Image(
-                                src="luna/luna_default.png",
-                                width=100,
-                                height=100,
-                            ),
-
-                            ft.Text(
-                                "Nenhuma sessão encontrada",
-                                size=18,
-                                weight=ft.FontWeight.BOLD,
-                                color=colors.PRIMARY,
-                                text_align=ft.TextAlign.CENTER,
-                            ),
-
-                            ft.Text(
-                                "Registre um estudo ou "
-                                "altere os filtros. ♡",
-                                size=14,
-                                color=colors.TEXT_SECONDARY,
-                                text_align=ft.TextAlign.CENTER,
-                            ),
-                        ],
-                    ),
-                )
+                empty_state(bool(sessions))
             )
 
         cards.controls = result
 
     # ==========================
-    # RESUMO
+    # RESUMO PRINCIPAL
     # ==========================
 
     summary = ft.Container(
-        bgcolor=colors.SECONDARY,
-        border_radius=24,
-        padding=20,
+        border_radius=30,
+        padding=18,
+
+        gradient=ft.LinearGradient(
+            begin=ft.Alignment.TOP_LEFT,
+            end=ft.Alignment.BOTTOM_RIGHT,
+
+            colors=[
+                "#E4D8ED",
+                "#F0E6F2",
+            ],
+        ),
 
         content=ft.Column(
-            spacing=8,
+            spacing=9,
+
+            horizontal_alignment=(
+                ft.CrossAxisAlignment.STRETCH
+            ),
 
             controls=[
 
-                ft.Text(
-                    "Tempo estudado no período",
-                    size=14,
-                    color=colors.PRIMARY,
+                ft.Row(
+                    spacing=8,
+
+                    controls=[
+
+                        ft.Text(
+                            "Minha dedicação",
+                            size=14,
+                            color=PURPLE,
+                            expand=True,
+                        ),
+
+                        icon_box(
+                            ft.Icons.ACCESS_TIME,
+                            BACKGROUND,
+                            PURPLE,
+                            size=40,
+                        ),
+                    ],
                 ),
 
                 total_text,
 
                 count_text,
+
+                ft.Divider(
+                    color="#D6C8E0",
+                    height=10,
+                ),
+
+                ft.Row(
+                    spacing=8,
+
+                    controls=[
+
+                        ft.Icon(
+                            ft.Icons.AUTO_AWESOME,
+                            size=18,
+                            color="#B89A60",
+                        ),
+
+                        ft.Text(
+                            "Todo minuto faz parte "
+                            "da sua jornada.",
+
+                            size=12,
+                            color=PURPLE,
+                            expand=True,
+                        ),
+                    ],
+                ),
             ],
         ),
     )
@@ -982,7 +1888,8 @@ def history_view(page: ft.Page):
     # ==========================
 
     body = ft.Column(
-        spacing=16,
+        spacing=12,
+
         horizontal_alignment=(
             ft.CrossAxisAlignment.STRETCH
         ),
@@ -991,21 +1898,35 @@ def history_view(page: ft.Page):
 
             summary,
 
-            button(
-                "+ Registrar estudo",
+            cozy_button(
+                "Registrar estudo",
+                ft.Icons.ADD,
                 add_session,
             ),
 
             filter_area,
 
-            ft.Text(
-                "Sessões recentes",
-                size=18,
-                weight=ft.FontWeight.BOLD,
-                color=colors.TEXT_PRIMARY,
+            ft.Row(
+                spacing=8,
+
+                controls=[
+
+                    ft.Container(
+                        expand=True,
+
+                        content=cozy_title(
+                            "Meu diário",
+                            size=23,
+                        ),
+                    ),
+
+                    records_text,
+                ],
             ),
 
             cards,
+
+            ft.Container(height=8),
         ],
     )
 
@@ -1017,7 +1938,7 @@ def history_view(page: ft.Page):
 
     return ft.Column(
         expand=True,
-        spacing=16,
+        spacing=12,
         scroll=ft.ScrollMode.AUTO,
 
         horizontal_alignment=(
@@ -1026,20 +1947,40 @@ def history_view(page: ft.Page):
 
         controls=[
 
-            ft.Text(
-                "Meu histórico",
-                size=28,
-                weight=ft.FontWeight.BOLD,
-                color=colors.TEXT_PRIMARY,
+            ft.Row(
+                spacing=8,
+
+                controls=[
+
+                    ft.Column(
+                        expand=True,
+                        spacing=4,
+
+                        controls=[
+
+                            cozy_title(
+                                "Meu histórico",
+                                size=30,
+                            ),
+
+                            small_text(
+                                "Cada sessão, "
+                                "uma pequena conquista.",
+
+                                size=13,
+                            ),
+                        ],
+                    ),
+
+                    ft.Icon(
+                        ft.Icons.BOOK_OUTLINED,
+                        size=28,
+                        color="#C9A665",
+                    ),
+                ],
             ),
 
-            ft.Text(
-                "Cada sessão faz parte da sua jornada. ♡",
-                size=14,
-                color=colors.TEXT_SECONDARY,
-            ),
-
-            message,
+            message_box,
 
             editor,
 
