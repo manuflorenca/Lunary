@@ -1,0 +1,206 @@
+
+from contextlib import closing
+
+from services.database import get_connection
+
+
+# ==========================
+# CATÁLOGO DE ACESSÓRIOS
+# ==========================
+
+ACCESSORIES = [
+    {
+        "id": "original",
+        "name": "Coleira original",
+        "hours": 0,
+        "icon": "🌙",
+        "color": "#DDD7E7",
+        "image": "luna/luna_default.png",
+    },
+    {
+        "id": "bow",
+        "name": "Laço rosa",
+        "hours": 1,
+        "icon": "🎀",
+        "color": "#E8A7A2",
+        "image": None,
+    },
+    {
+        "id": "glasses",
+        "name": "Óculos de estudante",
+        "hours": 10,
+        "icon": "👓",
+        "color": "#B9CBE7",
+        "image": None,
+    },
+    {
+        "id": "hat",
+        "name": "Chapéu lunar",
+        "hours": 25,
+        "icon": "🪄",
+        "color": "#F4D38E",
+        "image": None,
+    },
+    {
+        "id": "scarf",
+        "name": "Lenço verde",
+        "hours": 50,
+        "icon": "🧣",
+        "color": "#D9E4D5",
+        "image": None,
+    },
+    {
+        "id": "crown",
+        "name": "Coroa lunar",
+        "hours": 100,
+        "icon": "👑",
+        "color": "#F4D38E",
+        "image": None,
+    },
+]
+
+
+# ==========================
+# INICIALIZAR GUARDA-ROUPA
+# ==========================
+
+def init_wardrobe():
+
+    with closing(get_connection()) as db, db:
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS luna_wardrobe (
+                id INTEGER PRIMARY KEY CHECK(id = 1),
+                equipped TEXT NOT NULL DEFAULT 'original'
+            )
+        """)
+
+        db.execute("""
+            INSERT OR IGNORE INTO luna_wardrobe (id)
+            VALUES (1)
+        """)
+
+
+# ==========================
+# CONSULTAR TEMPO ESTUDADO
+# ==========================
+
+def total_seconds(db):
+
+    result = db.execute("""
+        SELECT COALESCE(SUM(duration), 0)
+        FROM study_sessions
+    """).fetchone()
+
+    return result[0]
+
+
+# ==========================
+# BUSCAR GUARDA-ROUPA
+# ==========================
+
+def get_wardrobe():
+
+    with closing(get_connection()) as db, db:
+
+        db.execute("BEGIN IMMEDIATE")
+
+        total = total_seconds(db)
+
+        equipped = db.execute("""
+            SELECT equipped
+            FROM luna_wardrobe
+            WHERE id = 1
+        """).fetchone()[0]
+
+        items = []
+
+        for accessory in ACCESSORIES:
+
+            required = accessory["hours"] * 3600
+
+            items.append({
+                **accessory,
+                "unlocked": total >= required,
+                "remaining": max(required - total, 0),
+            })
+
+        # Voltar ao acessório original caso uma
+        # correção no histórico bloqueie o atual
+
+        valid = any(
+            item["id"] == equipped
+            and item["unlocked"]
+            for item in items
+        )
+
+        if not valid:
+
+            equipped = "original"
+
+            db.execute("""
+                UPDATE luna_wardrobe
+                SET equipped = ?
+                WHERE id = 1
+            """, (equipped,))
+
+        equipped_item = next(
+            item for item in items
+            if item["id"] == equipped
+        )
+
+        return {
+            "total": total,
+            "equipped": equipped,
+            "equipped_item": equipped_item,
+            "items": items,
+            "unlocked_count": sum(
+                item["unlocked"]
+                for item in items
+            ),
+        }
+
+
+# ==========================
+# EQUIPAR ACESSÓRIO
+# ==========================
+
+def equip_accessory(accessory_id):
+
+    item = next(
+        (
+            accessory
+            for accessory in ACCESSORIES
+
+            if accessory["id"] == accessory_id
+        ),
+        None,
+    )
+
+    if item is None:
+
+        raise ValueError(
+            "Acessório não encontrado."
+        )
+
+    with closing(get_connection()) as db, db:
+
+        db.execute("BEGIN IMMEDIATE")
+
+        total = total_seconds(db)
+
+        required = item["hours"] * 3600
+
+        if total < required:
+
+            raise ValueError(
+                "Este acessório ainda está bloqueado."
+            )
+
+        db.execute("""
+            UPDATE luna_wardrobe
+
+            SET equipped = ?
+
+            WHERE id = 1
+        """, (accessory_id,))

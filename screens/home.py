@@ -3,14 +3,16 @@ import flet as ft
 
 from styles import colors
 
+from components.luna import luna_avatar
+
 from services.database import (
     get_today_duration,
     get_streak,
 )
 
 from services.settings import get_settings
-
 from services.statistics import duration_label
+from services.wardrobe import get_wardrobe
 
 
 def home_view(page: ft.Page, on_start=None):
@@ -26,12 +28,8 @@ def home_view(page: ft.Page, on_start=None):
         or "estudante"
     )
 
-    daily_goal_minutes = settings[
-        "daily_goal_minutes"
-    ]
-
     daily_goal_seconds = (
-        daily_goal_minutes * 60
+        settings["daily_goal_minutes"] * 60
     )
 
     # ==========================
@@ -55,8 +53,12 @@ def home_view(page: ft.Page, on_start=None):
     )
 
     # ==========================
-    # MENSAGEM DA LUNA
+    # PERSONALIZAÇÃO DA LUNA
     # ==========================
+
+    wardrobe = get_wardrobe()
+
+    accessory = wardrobe["equipped_item"]
 
     if progress >= 1:
 
@@ -188,16 +190,21 @@ def home_view(page: ft.Page, on_start=None):
                             text_align=ft.TextAlign.CENTER,
                         ),
 
-                        ft.Image(
-                            src="luna/luna_default.png",
-                            width=165,
-                            height=165,
+                        luna_avatar(
+                            size=165,
+                            accessory=accessory,
                         ),
 
                         ft.Text(
                             "Luna ♡",
                             size=18,
                             weight=ft.FontWeight.BOLD,
+                            color=colors.PRIMARY,
+                        ),
+
+                        ft.Text(
+                            accessory["name"],
+                            size=12,
                             color=colors.PRIMARY,
                         ),
                     ],
@@ -273,7 +280,8 @@ def home_view(page: ft.Page, on_start=None):
 
                         ft.Row(
                             alignment=(
-                                ft.MainAxisAlignment.SPACE_BETWEEN
+                                ft.MainAxisAlignment
+                                .SPACE_BETWEEN
                             ),
 
                             controls=[
@@ -303,6 +311,7 @@ def home_view(page: ft.Page, on_start=None):
                         ft.Text(
                             f"{duration_label(today_seconds)} "
                             f"de {duration_label(daily_goal_seconds)}",
+
                             size=13,
                             color=colors.TEXT_SECONDARY,
                         ),

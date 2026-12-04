@@ -13,6 +13,7 @@ from screens.statistics import statistics_view
 from screens.subjects import subjects_view
 from screens.onboarding import onboarding_view
 from screens.achievements import achievements_view
+from screens.wardrobe import wardrobe_view
 
 from screens.profile import (
     profile_view,
@@ -24,6 +25,7 @@ from components.navbar import create_navbar
 
 from services.database import init_db
 from services.subjects import init_subjects
+from services.wardrobe import init_wardrobe
 
 from services.settings import (
     init_settings,
@@ -69,6 +71,8 @@ async def main(page: ft.Page):
 
     init_settings()
 
+    init_wardrobe()
+
     await asyncio.sleep(2)
 
     page.controls.clear()
@@ -88,7 +92,7 @@ async def main(page: ft.Page):
 
     statistics_period = "Semana"
 
-    achievements_open = False
+    profile_section = None
 
     # Preservar filtro das estatísticas
 
@@ -108,14 +112,25 @@ async def main(page: ft.Page):
 
             navigate(current_index)
 
-        elif achievements_open:
+        elif current_index == 4:
 
-            content.content = achievements_view(
-                page,
-                on_back=back_to_profile,
-            )
+            if profile_section == "achievements":
 
-            page.update()
+                content.content = achievements_view(
+                    page,
+                    on_back=back_to_profile,
+                )
+
+                page.update()
+
+            elif profile_section == "wardrobe":
+
+                content.content = wardrobe_view(
+                    page,
+                    on_back=back_to_profile,
+                )
+
+                page.update()
 
     # ==========================
     # TELA DE FOCO
@@ -132,9 +147,9 @@ async def main(page: ft.Page):
 
     async def open_subjects(e):
 
-        nonlocal achievements_open
+        nonlocal profile_section
 
-        achievements_open = False
+        profile_section = "subjects"
 
         content.content = subjects_view(
             page,
@@ -145,9 +160,9 @@ async def main(page: ft.Page):
 
     async def open_goals(e):
 
-        nonlocal achievements_open
+        nonlocal profile_section
 
-        achievements_open = False
+        profile_section = "goals"
 
         content.content = goals_view(
             page,
@@ -158,11 +173,24 @@ async def main(page: ft.Page):
 
     async def open_achievements(e):
 
-        nonlocal achievements_open
+        nonlocal profile_section
 
-        achievements_open = True
+        profile_section = "achievements"
 
         content.content = achievements_view(
+            page,
+            on_back=back_to_profile,
+        )
+
+        page.update()
+
+    async def open_wardrobe(e):
+
+        nonlocal profile_section
+
+        profile_section = "wardrobe"
+
+        content.content = wardrobe_view(
             page,
             on_back=back_to_profile,
         )
@@ -184,11 +212,11 @@ async def main(page: ft.Page):
     def navigate(index):
 
         nonlocal current_index
-        nonlocal achievements_open
+        nonlocal profile_section
 
         current_index = index
 
-        achievements_open = False
+        profile_section = None
 
         # HOME
 
@@ -221,9 +249,7 @@ async def main(page: ft.Page):
 
         elif index == 3:
 
-            content.content = history_view(
-                page
-            )
+            content.content = history_view(page)
 
         # PERFIL
 
@@ -235,7 +261,7 @@ async def main(page: ft.Page):
                 on_goals=open_goals,
             )
 
-            # Adicionar acesso às conquistas
+            # Acesso às conquistas
 
             profile.controls.insert(
 
@@ -246,6 +272,20 @@ async def main(page: ft.Page):
                     "Acompanhe seus níveis e conquistas",
                     ft.Icons.DARK_MODE_ROUNDED,
                     open_achievements,
+                ),
+            )
+
+            # Acesso ao guarda-roupa
+
+            profile.controls.insert(
+
+                -1,
+
+                menu_card(
+                    "Minha Luna",
+                    "Personalize sua companheira",
+                    ft.Icons.PETS,
+                    open_wardrobe,
                 ),
             )
 
@@ -274,11 +314,11 @@ async def main(page: ft.Page):
     def show_app():
 
         nonlocal current_index
-        nonlocal achievements_open
+        nonlocal profile_section
 
         current_index = 0
 
-        achievements_open = False
+        profile_section = None
 
         page.controls.clear()
 

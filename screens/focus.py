@@ -4,7 +4,6 @@ import sqlite3
 import flet as ft
 
 from styles import colors
-
 from services.timer import StudyTimer
 from services.pomodoro import PomodoroCycle
 from services.database import save_session
@@ -34,6 +33,32 @@ def focus_view(page: ft.Page, on_saved=None):
     subject_id = None
     task_id = 0
     pending = None
+
+    # ==========================
+    # EXPRESSÕES DA LUNA
+    # ==========================
+
+    expressions = {
+        "default": "luna/luna_default.png",
+        "studying": "luna/luna_studying.png",
+        "sleeping": "luna/luna_sleeping.png",
+        "celebrating": "luna/luna_celebrating.png",
+    }
+
+    luna_image = ft.Image(
+        src=expressions["default"],
+        width=120,
+        height=120,
+    )
+
+    def set_luna(expression, message):
+
+        luna_image.src = expressions.get(
+            expression,
+            expressions["default"],
+        )
+
+        luna_message.value = message
 
     # ==========================
     # COMPONENTES AUXILIARES
@@ -148,8 +173,6 @@ def focus_view(page: ft.Page, on_saved=None):
 
     def refresh_subjects():
 
-        # Não trocar matéria durante um ciclo
-
         if active:
             return
 
@@ -158,8 +181,7 @@ def focus_view(page: ft.Page, on_saved=None):
         )
 
         ids = [
-            item["id"]
-            for item in items
+            item["id"] for item in items
         ]
 
         subject.options = [
@@ -194,9 +216,10 @@ def focus_view(page: ft.Page, on_saved=None):
                 "Nenhuma matéria ativa"
             )
 
-            luna_message.value = (
+            set_luna(
+                "default",
                 "Crie ou restaure uma matéria "
-                "na aba Perfil. ♡"
+                "na aba Perfil. ♡",
             )
 
         elif status_text.value == "Nenhuma matéria ativa":
@@ -205,14 +228,15 @@ def focus_view(page: ft.Page, on_saved=None):
                 "Pronta para começar?"
             )
 
-            luna_message.value = (
-                "Vamos focar juntinhos? ♡"
+            set_luna(
+                "default",
+                "Vamos focar juntinhos? ♡",
             )
 
         render()
 
     # ==========================
-    # IDENTIFICAR ETAPA ATUAL
+    # ETAPA ATUAL
     # ==========================
 
     def phase_kind():
@@ -236,51 +260,14 @@ def focus_view(page: ft.Page, on_saved=None):
         return config["focus"] * 60
 
     # ==========================
-    # ATUALIZAR INTERFACE
+    # ATUALIZAR CRONÔMETRO
     # ==========================
 
-    def render():
-
-        kind = phase_kind()
-
-        is_break = kind in [
-            "short", "long"
-        ]
+    def refresh_clock():
 
         target = phase_limit()
 
         elapsed = timer.elapsed()
-
-        accent = (
-            "#678565"
-            if is_break
-            else colors.PRIMARY
-        )
-
-        phase_background = (
-            colors.MOON_GOLD
-            if kind == "long"
-
-            else colors.SAGE_GREEN
-            if kind == "short"
-
-            else colors.SECONDARY
-        )
-
-        # Cabeçalho
-
-        heading.value = (
-            "Hora de descansar"
-            if is_break
-            else "Hora de focar"
-        )
-
-        luna_card.bgcolor = phase_background
-
-        progress.color = accent
-        progress.bgcolor = phase_background
-
-        # Cronômetro
 
         if target is not None:
 
@@ -301,19 +288,53 @@ def focus_view(page: ft.Page, on_saved=None):
 
             progress.value = 0
 
+    # ==========================
+    # ATUALIZAR INTERFACE
+    # ==========================
+
+    def render():
+
+        kind = phase_kind()
+
+        is_break = kind in [
+            "short", "long"
+        ]
+
+        accent = (
+            "#678565"
+            if is_break
+            else colors.PRIMARY
+        )
+
+        phase_background = (
+            colors.MOON_GOLD
+            if kind == "long"
+
+            else colors.SAGE_GREEN
+            if kind == "short"
+
+            else colors.SECONDARY
+        )
+
+        heading.value = (
+            "Hora de descansar"
+            if is_break
+            else "Hora de focar"
+        )
+
+        luna_card.bgcolor = phase_background
+
+        progress.color = accent
+        progress.bgcolor = phase_background
+
+        refresh_clock()
+
         phase_text.value = {
-
             "free": "Cronômetro livre",
-
             "focus": "Tempo de foco",
-
             "short": "Descanso curto",
-
             "long": "Descanso longo",
-
         }[kind]
-
-        # Indicadores de ciclos
 
         cycle_text.visible = (
             mode == "Pomodoro"
@@ -374,7 +395,7 @@ def focus_view(page: ft.Page, on_saved=None):
             for n in range(1, count + 1)
         ]
 
-        # Bloquear configurações durante o ciclo
+        # Bloquear alterações durante o ciclo
 
         subject.disabled = active
 
@@ -386,8 +407,6 @@ def focus_view(page: ft.Page, on_saved=None):
             mode == "Pomodoro"
             and not active
         )
-
-        # Aparência dos modos
 
         for control, selected in [
             (free_button, mode == "Livre"),
@@ -445,21 +464,15 @@ def focus_view(page: ft.Page, on_saved=None):
 
         start_button.bgcolor = (
             colors.SECONDARY
-
             if start_button.disabled
-
             else accent
         )
 
         start_button.content.color = (
             colors.PRIMARY
-
             if start_button.disabled
-
             else colors.WHITE
         )
-
-        # Botões secundários
 
         finish_button.visible = active
 
@@ -498,8 +511,9 @@ def focus_view(page: ft.Page, on_saved=None):
             "Pronta para começar?"
         )
 
-        luna_message.value = (
-            "Vamos focar juntinhos? ♡"
+        set_luna(
+            "default",
+            "Vamos focar juntinhos? ♡",
         )
 
         refresh_subjects()
@@ -589,9 +603,10 @@ def focus_view(page: ft.Page, on_saved=None):
                     "Não foi possível salvar."
                 )
 
-                luna_message.value = (
+                set_luna(
+                    "default",
                     "Tente salvar novamente. "
-                    "Seu tempo foi preservado. ♡"
+                    "Seu tempo foi preservado. ♡",
                 )
 
                 render()
@@ -599,8 +614,6 @@ def focus_view(page: ft.Page, on_saved=None):
                 page.update()
 
                 return
-
-        # Preparar próxima etapa
 
         pending = None
 
@@ -618,30 +631,31 @@ def focus_view(page: ft.Page, on_saved=None):
 
             status_text.value = (
                 "Sessão salva!"
-
                 if saved
-
                 else "Sessão encerrada."
             )
 
-            luna_message.value = (
+            if saved:
 
-                f"Você estudou "
-                f"{timer.format_time(elapsed)} "
-                f"nesta etapa! ♡"
+                set_luna(
+                    "celebrating",
+                    f"Parabéns! Você estudou "
+                    f"{timer.format_time(elapsed)} "
+                    f"nesta etapa! ♡",
+                )
 
-                if saved
+            else:
 
-                else "Cada pequeno passo importa. ♡"
-            )
+                set_luna(
+                    "default",
+                    "Cada pequeno passo importa. ♡",
+                )
 
-        # Avançar ciclo Pomodoro
+        # Avançar no Pomodoro
 
         else:
 
             next_phase = cycle.advance()
-
-            # Todas as etapas foram concluídas
 
             if next_phase is None:
 
@@ -653,9 +667,10 @@ def focus_view(page: ft.Page, on_saved=None):
                     "Ciclo concluído!"
                 )
 
-                luna_message.value = (
+                set_luna(
+                    "celebrating",
                     "Parabéns por completar "
-                    "seu ciclo de estudos! ♡"
+                    "seu ciclo de estudos! ♡",
                 )
 
             elif next_phase.kind == "short":
@@ -664,8 +679,10 @@ def focus_view(page: ft.Page, on_saved=None):
                     "Foco concluído!"
                 )
 
-                luna_message.value = (
-                    "Você merece uma pequena pausa. ♡"
+                set_luna(
+                    "celebrating",
+                    "Você conseguiu! "
+                    "Agora merece uma pausa. ♡",
                 )
 
             elif next_phase.kind == "long":
@@ -674,8 +691,10 @@ def focus_view(page: ft.Page, on_saved=None):
                     "Todos os focos concluídos!"
                 )
 
-                luna_message.value = (
-                    "Hora de um descanso mais longo. ♡"
+                set_luna(
+                    "celebrating",
+                    "Você foi incrível! "
+                    "Hora de descansar. ♡",
                 )
 
             else:
@@ -684,9 +703,10 @@ def focus_view(page: ft.Page, on_saved=None):
                     "Próximo foco disponível"
                 )
 
-                luna_message.value = (
+                set_luna(
+                    "default",
                     "Vamos continuar quando "
-                    "você estiver pronta. ♡"
+                    "você estiver pronta. ♡",
                 )
 
         if not active:
@@ -694,8 +714,6 @@ def focus_view(page: ft.Page, on_saved=None):
             refresh_subjects()
 
         render()
-
-        # Atualizar Home, Histórico e Dados
 
         if saved and on_saved is not None:
 
@@ -726,14 +744,17 @@ def focus_view(page: ft.Page, on_saved=None):
 
                 return
 
-            render()
+            # Atualizar somente os valores
+            # do cronômetro durante a contagem
+
+            refresh_clock()
 
             page.update()
 
             await asyncio.sleep(0.25)
 
     # ==========================
-    # INICIAR, PAUSAR E RETOMAR
+    # INICIAR OU PAUSAR
     # ==========================
 
     async def toggle_timer(e):
@@ -744,15 +765,11 @@ def focus_view(page: ft.Page, on_saved=None):
         nonlocal phase_started
         nonlocal task_id
 
-        # Tentar novamente em caso de erro
-
         if pending is not None:
 
             finish_phase(pending)
 
             return
-
-        # Pausar etapa atual
 
         if timer.running:
 
@@ -775,8 +792,9 @@ def focus_view(page: ft.Page, on_saved=None):
                 "Etapa pausada"
             )
 
-            luna_message.value = (
-                "Continue quando estiver pronta. ♡"
+            set_luna(
+                "sleeping",
+                "A Luna vai descansar um pouquinho. ♡",
             )
 
             render()
@@ -809,13 +827,13 @@ def focus_view(page: ft.Page, on_saved=None):
 
             active = True
 
-        # Iniciar ou continuar etapa
-
         phase_started = True
 
         timer.start()
 
         task_id += 1
+
+        # Expressão correspondente à atividade
 
         if phase_kind() in [
             "short", "long"
@@ -825,8 +843,10 @@ def focus_view(page: ft.Page, on_saved=None):
                 "Descanso em andamento"
             )
 
-            luna_message.value = (
-                "Relaxe um pouquinho. ♡"
+            set_luna(
+                "sleeping",
+                "Hora de recarregar "
+                "nossas energias. ♡",
             )
 
         else:
@@ -835,8 +855,9 @@ def focus_view(page: ft.Page, on_saved=None):
                 "Sessão em andamento"
             )
 
-            luna_message.value = (
-                "A Luna está estudando com você!"
+            set_luna(
+                "studying",
+                "A Luna está estudando com você!",
             )
 
         render()
@@ -1021,7 +1042,7 @@ def focus_view(page: ft.Page, on_saved=None):
     )
 
     # ==========================
-    # CARTÃO DA LUNA
+    # CARTÃO DINÂMICO DA LUNA
     # ==========================
 
     luna_card = ft.Container(
@@ -1037,20 +1058,14 @@ def focus_view(page: ft.Page, on_saved=None):
             ),
 
             controls=[
-
-                ft.Image(
-                    src="luna/luna_default.png",
-                    width=85,
-                    height=85,
-                ),
-
+                luna_image,
                 luna_message,
             ],
         ),
     )
 
     # ==========================
-    # BOTÕES DO CRONÔMETRO
+    # BOTÕES
     # ==========================
 
     start_button = button(
