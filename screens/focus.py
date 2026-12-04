@@ -108,9 +108,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
     expressions = {
         "default": "luna/luna_idle.webp",
-        "studying": "luna/luna_studying.png",
-        "sleeping": "luna/luna_sleeping.png",
-        "celebrating": "luna/luna_celebrating.png",
+        "studying": "luna/luna_studying_animated.webp",
+        "sleeping": "luna/luna_sleeping_animated.webp",
+        "celebrating": "luna/luna_celebrating_animated.webp",
     }
 
     luna_image = ft.Image(
@@ -303,67 +303,14 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             if task is not None:
                 task.cancel()
-
+        
         async def animate_scene(self):
-
-            nonlocal motion_tick
 
             try:
 
                 while True:
 
                     changed = apply_sky()
-
-                    if expression != "default":
-
-                        motion_tick += 1
-
-                        pulse = motion_tick % 2 == 1
-
-                        # Respiração durante o estudo
-
-                        if expression == "studying":
-
-                            luna_motion.scale = ft.Scale(
-                                scale_x=1.01 if pulse else 1.0,
-                                scale_y=1.025 if pulse else 1.0,
-                                alignment=ft.Alignment.BOTTOM_CENTER,
-                            )
-
-                            luna_motion.offset = ft.Offset(0, 0)
-
-                            changed = True
-
-                        # Respiração durante o sono
-
-                        elif expression == "sleeping":
-
-                            luna_motion.scale = ft.Scale(
-                                scale_x=1.02 if pulse else 1.0,
-                                scale_y=1.035 if pulse else 1.0,
-                                alignment=ft.Alignment.BOTTOM_CENTER,
-                            )
-
-                            luna_motion.offset = ft.Offset(0, 0)
-
-                            changed = True
-
-                        # Comemoração suave
-
-                        elif expression == "celebrating":
-
-                            if motion_tick <= 4:
-
-                                luna_motion.scale = (
-                                    1.065 if pulse else 1.0
-                                )
-
-                                luna_motion.offset = ft.Offset(
-                                    0,
-                                    -0.025 if pulse else 0,
-                                )
-
-                                changed = True
 
                     if changed:
                         self.update()

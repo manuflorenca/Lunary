@@ -296,8 +296,8 @@ async def main(page: ft.Page):
         nonlocal profile_section
 
         current_index = index
-
         profile_section = None
+        content.padding = 0 if index == 0 else 24
 
         # HOME
 
@@ -428,6 +428,7 @@ async def main(page: ft.Page):
         page.bgcolor = colors.BACKGROUND
 
         navbar.selected_index = 0
+        content.padding = 0
 
         content.content = home_view(
             page,
