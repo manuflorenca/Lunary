@@ -1,9 +1,9 @@
 
 import asyncio
 import sqlite3
-import flet as ft
+from datetime import datetime
 
-from styles import colors
+import flet as ft
 
 from services.timer import StudyTimer
 from services.pomodoro import PomodoroCycle
@@ -20,11 +20,61 @@ from services.preferences import (
 )
 
 
-def focus_view(
-    page: ft.Page,
-    on_saved=None,
-    alerts=None,
-):
+# ==========================
+# IDENTIDADE VISUAL
+# ==========================
+
+PURPLE = "#756587"
+DEEP_PURPLE = "#59466D"
+LAVENDER = "#E8DEEF"
+
+GREEN = "#E3EBDC"
+GREEN_TEXT = "#526E50"
+
+GOLD = "#F4D38E"
+GOLD_TEXT = "#826339"
+CREAM_GOLD = "#FFF5DE"
+
+MUTED = "#81728C"
+WHITE = "#FFFDF9"
+
+TITLE_FONT = "Fredoka"
+
+LUNA_SIZE = 250
+SCENE_HEIGHT = 245
+
+
+def cozy_title(text, size=20, color=PURPLE):
+
+    return ft.Text(
+        text,
+        font_family=TITLE_FONT,
+        size=size,
+        weight=ft.FontWeight.BOLD,
+        color=color,
+    )
+
+
+# ==========================
+# HORÁRIO DO DISPOSITIVO
+# ==========================
+
+def is_night_time():
+
+    hour = datetime.now().hour
+
+    return hour >= 18 or hour < 6
+
+
+# ==========================
+# TELA DE FOCO
+# ==========================
+
+def focus_view(page: ft.Page, on_saved=None, alerts=None):
+
+    fonts = dict(page.fonts or {})
+    fonts[TITLE_FONT] = "fonts/Fredoka.ttf"
+    page.fonts = fonts
 
     timer = StudyTimer()
 
@@ -34,57 +84,30 @@ def focus_view(
 
     config = {
         key: preferences[key]
-        for key in [
-            "focus",
-            "short",
-            "long",
-            "cycles",
-        ]
+        for key in ["focus", "short", "long", "cycles"]
     }
 
     cycle = None
     active = False
     phase_started = False
     subject_id = None
+    selected_subject = None
+    subject_items = []
+
     task_id = 0
     pending = None
+    settings_open = False
 
-    # ==========================
-    # COMPONENTES AUXILIARES
-    # ==========================
-
-    def button(label, action, primary=True):
-
-        return ft.Container(
-            bgcolor=(
-                colors.PRIMARY
-                if primary
-                else colors.SECONDARY
-            ),
-            border_radius=16,
-            padding=14,
-            alignment=ft.Alignment.CENTER,
-            on_click=action,
-
-            content=ft.Text(
-                label,
-                size=15,
-                weight=ft.FontWeight.BOLD,
-                color=(
-                    colors.WHITE
-                    if primary
-                    else colors.PRIMARY
-                ),
-                text_align=ft.TextAlign.CENTER,
-            ),
-        )
+    expression = "default"
+    motion_tick = 0
+    last_night = None
 
     # ==========================
     # EXPRESSÕES DA LUNA
     # ==========================
 
     expressions = {
-        "default": "luna/luna_default.png",
+        "default": "luna/luna_idle.webp",
         "studying": "luna/luna_studying.png",
         "sleeping": "luna/luna_sleeping.png",
         "celebrating": "luna/luna_celebrating.png",
@@ -92,162 +115,726 @@ def focus_view(
 
     luna_image = ft.Image(
         src=expressions["default"],
-        width=120,
-        height=120,
+        width=LUNA_SIZE,
+        height=LUNA_SIZE,
+        fit=ft.BoxFit.CONTAIN,
+
+        error_content=ft.Image(
+            src="luna/luna_front.png",
+            width=LUNA_SIZE,
+            height=LUNA_SIZE,
+            fit=ft.BoxFit.CONTAIN,
+        ),
+    )
+
+    luna_motion = ft.Container(
+        width=LUNA_SIZE,
+        height=LUNA_SIZE,
+
+        scale=1.0,
+        offset=ft.Offset(0, 0),
+
+        animate_scale=ft.Animation(
+            1400,
+            ft.AnimationCurve.EASE_IN_OUT,
+        ),
+
+        animate_offset=ft.Animation(
+            1400,
+            ft.AnimationCurve.EASE_IN_OUT,
+        ),
+
+        content=luna_image,
     )
 
     luna_message = ft.Text(
-        "Vamos focar juntinhos? ♡",
-        size=14,
-        color=colors.PRIMARY,
+        "Vamos focar juntinhos?",
+        size=13,
+        color=DEEP_PURPLE,
         text_align=ft.TextAlign.CENTER,
     )
 
-    def set_luna(expression, message):
+    def set_luna(new_expression, message):
+
+        nonlocal expression
+        nonlocal motion_tick
+
+        expression = new_expression
+        motion_tick = 0
 
         luna_image.src = expressions.get(
             expression,
             expressions["default"],
         )
 
+        # tamanhos diferentes por pose
+        size_map = {
+            "default": 250,
+            "studying": 270,
+            "sleeping": 260,
+            "celebrating": 265,
+        }
+
+        current_size = size_map.get(expression, 250)
+
+        luna_image.width = current_size
+        luna_image.height = current_size
+
+        luna_motion.width = current_size
+        luna_motion.height = current_size
+
+        luna_motion.scale = 1.0
+        luna_motion.offset = ft.Offset(0, 0)
+
         luna_message.value = message
+
+    # ==========================
+    # ELEMENTOS DECORATIVOS
+    # ==========================
+
+    def star(top, left=None, right=None, size=15):
+
+        return ft.Container(
+            top=top,
+            left=left,
+            right=right,
+
+            content=ft.Text(
+                "✦",
+                size=size,
+                color=GOLD,
+            ),
+        )
+
+    stars = [
+        star(top=15, right=25, size=22),
+        star(top=55, right=45, size=12),
+        star(top=100, left=23, size=15),
+        star(top=145, right=18, size=13),
+        star(top=9, left=106, size=10),
+    ]
+
+    sun_icon = ft.Icon(
+        ft.Icons.WB_SUNNY_ROUNDED,
+        size=48,
+        color="#E8B958",
+        visible=False,
+    )
+
+    moon_icon = ft.Icon(
+        ft.Icons.DARK_MODE_ROUNDED,
+        size=50,
+        color="#FFF0C6",
+        visible=True,
+    )
+
+    sky_clouds = ft.Image(
+        src="brand/lunary_clouds.png",
+        fit=ft.BoxFit.FILL,
+        opacity=0.45,
+    )
+
+    # ==========================
+    # CENÁRIO DIA E NOITE
+    # ==========================
+
+    def apply_sky():
+
+        nonlocal last_night
+
+        night = is_night_time()
+
+        if night == last_night:
+            return False
+
+        last_night = night
+
+        if night:
+
+            top_color = "#9484B5"
+            bottom_color = "#E8DEEF"
+
+            moon_icon.visible = True
+            sun_icon.visible = False
+
+            sky_clouds.opacity = 0.45
+
+        else:
+
+            top_color = "#C5DDEB"
+            bottom_color = "#F8E9D1"
+
+            moon_icon.visible = False
+            sun_icon.visible = True
+
+            sky_clouds.opacity = 0.30
+
+        scene.gradient = ft.LinearGradient(
+            begin=ft.Alignment.TOP_CENTER,
+            end=ft.Alignment.BOTTOM_CENTER,
+
+            colors=[
+                top_color,
+                bottom_color,
+            ],
+        )
+
+        for item in stars:
+            item.visible = night
+
+        return True
+
+    # ==========================
+    # ANIMAÇÕES DA MASCOTE
+    # ==========================
+
+    @ft.control
+    class LivingScene(ft.Container):
+
+        def did_mount(self):
+
+            self._task = self.page.run_task(
+                self.animate_scene
+            )
+
+        def will_unmount(self):
+
+            task = getattr(self, "_task", None)
+
+            if task is not None:
+                task.cancel()
+
+        async def animate_scene(self):
+
+            nonlocal motion_tick
+
+            try:
+
+                while True:
+
+                    changed = apply_sky()
+
+                    if expression != "default":
+
+                        motion_tick += 1
+
+                        pulse = motion_tick % 2 == 1
+
+                        # Respiração durante o estudo
+
+                        if expression == "studying":
+
+                            luna_motion.scale = ft.Scale(
+                                scale_x=1.01 if pulse else 1.0,
+                                scale_y=1.025 if pulse else 1.0,
+                                alignment=ft.Alignment.BOTTOM_CENTER,
+                            )
+
+                            luna_motion.offset = ft.Offset(0, 0)
+
+                            changed = True
+
+                        # Respiração durante o sono
+
+                        elif expression == "sleeping":
+
+                            luna_motion.scale = ft.Scale(
+                                scale_x=1.02 if pulse else 1.0,
+                                scale_y=1.035 if pulse else 1.0,
+                                alignment=ft.Alignment.BOTTOM_CENTER,
+                            )
+
+                            luna_motion.offset = ft.Offset(0, 0)
+
+                            changed = True
+
+                        # Comemoração suave
+
+                        elif expression == "celebrating":
+
+                            if motion_tick <= 4:
+
+                                luna_motion.scale = (
+                                    1.065 if pulse else 1.0
+                                )
+
+                                luna_motion.offset = ft.Offset(
+                                    0,
+                                    -0.025 if pulse else 0,
+                                )
+
+                                changed = True
+
+                    if changed:
+                        self.update()
+
+                    await asyncio.sleep(1.5)
+
+            except asyncio.CancelledError:
+
+                return
+
+    # ==========================
+    # CENÁRIO ILUSTRADO
+    # ==========================
+
+    scene = LivingScene(
+        height=SCENE_HEIGHT,
+
+        gradient=ft.LinearGradient(
+            begin=ft.Alignment.TOP_CENTER,
+            end=ft.Alignment.BOTTOM_CENTER,
+            colors=["#BBA7D0", LAVENDER],
+        ),
+
+        content=ft.Stack(
+            height=SCENE_HEIGHT,
+
+            controls=[
+
+                ft.Container(
+                    top=15,
+                    left=20,
+                    content=ft.Stack(
+                        width=52,
+                        height=52,
+                        controls=[
+                            sun_icon,
+                            moon_icon,
+                        ],
+                    ),
+                ),
+
+                *stars,
+
+                # Nuvens
+
+                ft.Container(
+                    left=0,
+                    right=0,
+                    bottom=0,
+                    height=75,
+                    content=sky_clouds,
+                ),
+
+                # Sombra da Luna
+
+                ft.Container(
+                    left=0,
+                    right=0,
+                    bottom=13,
+                    height=12,
+
+                    alignment=ft.Alignment.CENTER,
+
+                    content=ft.Container(
+                        width=150,
+                        height=14,
+                        bgcolor="#A797B9",
+                        border_radius=20,
+                        opacity=0.20,
+                    ),
+                ),
+
+                # Mascote maior
+
+                ft.Container(
+                    top=0,
+                    left=0,
+                    right=0,
+                    height=SCENE_HEIGHT - 25,
+                    alignment=ft.Alignment.CENTER,
+                    content=luna_motion,
+                ),
+            ],
+        ),
+    )
+
+    apply_sky()
 
     # ==========================
     # ELEMENTOS DO CRONÔMETRO
     # ==========================
 
-    heading = ft.Text(
+    heading = cozy_title(
         "Hora de focar",
-        size=28,
-        weight=ft.FontWeight.BOLD,
-        color=colors.TEXT_PRIMARY,
+        size=30,
     )
 
-    timer_text = ft.Text(
+    subtitle = ft.Text(
+        "Um pequeno passo de cada vez.",
+        size=13,
+        color=MUTED,
+    )
+
+    timer_text = cozy_title(
         "25:00",
-        size=42,
-        weight=ft.FontWeight.BOLD,
-        color=colors.TEXT_PRIMARY,
-    )
-
-    status_text = ft.Text(
-        "Pronta para começar?",
-        size=14,
-        color=colors.TEXT_SECONDARY,
-        text_align=ft.TextAlign.CENTER,
+        size=38,
+        color=DEEP_PURPLE,
     )
 
     phase_text = ft.Text(
         "Tempo de foco",
         size=12,
-        color=colors.PRIMARY,
+        color=PURPLE,
+        text_align=ft.TextAlign.CENTER,
+    )
+
+    status_text = ft.Text(
+        "Tudo pronto para começar?",
+        size=12,
+        color=PURPLE,
         text_align=ft.TextAlign.CENTER,
     )
 
     cycle_text = ft.Text(
         "",
-        size=13,
-        color=colors.PRIMARY,
+        size=12,
+        color=PURPLE,
         text_align=ft.TextAlign.CENTER,
     )
 
     cycle_dots = ft.Row(
+        spacing=7,
         alignment=ft.MainAxisAlignment.CENTER,
-        spacing=8,
+    )
+
+    clock_icon = ft.Icon(
+        ft.Icons.DARK_MODE_ROUNDED,
+        size=23,
+        color=PURPLE,
     )
 
     progress = ft.ProgressRing(
-        width=180,
-        height=180,
-        stroke_width=7,
+        width=165,
+        height=165,
+        stroke_width=6,
+        stroke_cap=ft.StrokeCap.ROUND,
+        track_gap=0,
+
         value=0,
-        color=colors.PRIMARY,
-        bgcolor=colors.SECONDARY,
+        color=PURPLE,
+        bgcolor="#D1C2DF",
     )
 
     # ==========================
-    # SELEÇÃO DE MATÉRIAS
+    # BOTÕES PERSONALIZADOS
     # ==========================
 
-    async def on_subject_select(e):
+    def make_button(label, icon, action, primary=True):
 
-        subject.value = e.control.value
+        button_icon = ft.Icon(
+            icon,
+            size=20,
+            color=WHITE if primary else PURPLE,
+        )
 
-        render()
+        button_text = cozy_title(
+            label,
+            size=16,
+            color=WHITE if primary else PURPLE,
+        )
 
-        page.update()
+        button = ft.Container(
+            bgcolor=PURPLE if primary else WHITE,
+            border_radius=22,
+            padding=12,
 
-    subject = ft.Dropdown(
-        label="O que vamos estudar?",
-        options=[],
-        border_radius=16,
-        border_color=colors.SECONDARY,
-        bgcolor=colors.WHITE,
-        on_select=on_subject_select,
+            alignment=ft.Alignment.CENTER,
+            on_click=action,
+
+            content=ft.Row(
+                spacing=7,
+                alignment=ft.MainAxisAlignment.CENTER,
+
+                controls=[
+                    button_icon,
+                    button_text,
+                ],
+            ),
+        )
+
+        return button, button_text, button_icon
+
+    # ==========================
+    # NOVO SELETOR DE MATÉRIAS
+    # ==========================
+
+    subject_display = cozy_title(
+        "Selecionar matéria",
+        size=18,
+        color=DEEP_PURPLE,
     )
 
-    def refresh_subjects():
+    subject_dot = ft.Container(
+        width=11,
+        height=11,
+        border_radius=10,
+        bgcolor=PURPLE,
+    )
+
+    subject_arrow = ft.Icon(
+        ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED,
+        color=PURPLE,
+        size=25,
+    )
+
+    async def close_picker(e):
+
+        page.pop_dialog()
+
+    def subject_handler(item):
+
+        async def handler(e):
+
+            nonlocal selected_subject
+
+            if active:
+                page.pop_dialog()
+                return
+
+            selected_subject = item["id"]
+
+            update_subject_display()
+
+            page.pop_dialog()
+
+            render()
+
+            page.update()
+
+        return handler
+
+    async def open_subject_picker(e):
 
         if active:
             return
 
-        items = list_subjects(
+        refresh_subjects()
+
+        rows = []
+
+        for item in subject_items:
+
+            selected = item["id"] == selected_subject
+
+            rows.append(
+
+                ft.Container(
+                    bgcolor=LAVENDER if selected else WHITE,
+                    border_radius=16,
+                    padding=12,
+
+                    on_click=subject_handler(item),
+
+                    content=ft.Row(
+                        spacing=12,
+
+                        controls=[
+
+                            ft.Container(
+                                width=36,
+                                height=36,
+                                border_radius=13,
+                                bgcolor=item.get("color") or LAVENDER,
+
+                                alignment=ft.Alignment.CENTER,
+
+                                content=ft.Icon(
+                                    ft.Icons.BOOK_OUTLINED,
+                                    size=19,
+                                    color=DEEP_PURPLE,
+                                ),
+                            ),
+
+                            ft.Text(
+                                item["name"],
+                                size=14,
+                                color=DEEP_PURPLE,
+                                weight=ft.FontWeight.BOLD,
+                                expand=True,
+                            ),
+
+                            ft.Icon(
+                                ft.Icons.CHECK_CIRCLE_OUTLINE
+                                if selected
+                                else ft.Icons.RADIO_BUTTON_UNCHECKED,
+
+                                color=PURPLE,
+                                size=20,
+                            ),
+                        ],
+                    ),
+                )
+            )
+
+        if not rows:
+
+            rows.append(
+                ft.Text(
+                    "Crie uma matéria no Perfil.",
+                    color=MUTED,
+                )
+            )
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            bgcolor="#F7F4EE",
+
+            title=cozy_title(
+                "Vamos estudar o quê?",
+                size=23,
+            ),
+
+            content=ft.Container(
+                width=300,
+
+                content=ft.Column(
+                    tight=True,
+                    height=min(320, max(70, len(rows) * 68)),
+                    scroll=ft.ScrollMode.AUTO,
+                    spacing=8,
+                    controls=rows,
+                ),
+            ),
+
+            actions=[
+
+                ft.TextButton(
+                    "Cancelar",
+                    on_click=close_picker,
+                ),
+            ],
+        )
+
+        page.show_dialog(dialog)
+
+    subject_selector = ft.Container(
+        bgcolor=WHITE,
+        border_radius=23,
+        padding=12,
+
+        on_click=open_subject_picker,
+
+        content=ft.Row(
+            spacing=12,
+
+            controls=[
+
+                ft.Container(
+                    width=44,
+                    height=44,
+                    bgcolor=LAVENDER,
+                    border_radius=17,
+
+                    alignment=ft.Alignment.CENTER,
+
+                    content=ft.Icon(
+                        ft.Icons.BOOK_OUTLINED,
+                        color=PURPLE,
+                        size=23,
+                    ),
+                ),
+
+                ft.Column(
+                    expand=True,
+                    spacing=3,
+
+                    controls=[
+
+                        ft.Text(
+                            "O que vamos estudar?",
+                            size=11,
+                            color=MUTED,
+                        ),
+
+                        subject_display,
+                    ],
+                ),
+
+                subject_dot,
+
+                subject_arrow,
+            ],
+        ),
+    )
+
+    def update_subject_display():
+
+        item = next(
+            (
+                item
+                for item in subject_items
+                if item["id"] == selected_subject
+            ),
+            None,
+        )
+
+        if item:
+
+            subject_display.value = item["name"]
+
+            subject_dot.bgcolor = (
+                item.get("color") or PURPLE
+            )
+
+            subject_dot.visible = True
+
+        else:
+
+            subject_display.value = "Selecionar matéria"
+            subject_dot.visible = False
+
+    def refresh_subjects():
+
+        nonlocal subject_items
+        nonlocal selected_subject
+
+        if active:
+            return
+
+        subject_items = list_subjects(
             active_only=True
         )
 
         ids = [
             item["id"]
-            for item in items
+            for item in subject_items
         ]
 
-        subject.options = [
-
-            ft.DropdownOption(
-                key=item["id"],
-                text=item["name"],
-            )
-
-            for item in items
-        ]
-
-        if subject.value not in ids:
+        if selected_subject not in ids:
 
             default = next(
                 (
                     item["id"]
-                    for item in items
-
+                    for item in subject_items
                     if item["name"] == "Programação"
                 ),
                 None,
             )
 
-            subject.value = (
-                default
-                or (ids[0] if ids else None)
+            selected_subject = (
+                default or (ids[0] if ids else None)
             )
+
+        update_subject_display()
 
         if not ids:
 
-            status_text.value = (
-                "Nenhuma matéria ativa"
-            )
+            status_text.value = "Nenhuma matéria ativa"
 
             set_luna(
                 "default",
-                "Crie ou restaure uma matéria "
-                "na aba Perfil. ♡",
+                "Crie ou restaure uma matéria no Perfil.",
             )
 
         elif status_text.value == "Nenhuma matéria ativa":
 
-            status_text.value = (
-                "Pronta para começar?"
-            )
+            status_text.value = "Tudo pronto para começar?"
 
             set_luna(
                 "default",
-                "Vamos focar juntinhos? ♡",
+                "Vamos focar juntinhos?",
             )
 
         render()
@@ -277,13 +864,12 @@ def focus_view(
         return config["focus"] * 60
 
     # ==========================
-    # ATUALIZAR TEMPO
+    # ATUALIZAR CONTAGEM
     # ==========================
 
     def refresh_clock():
 
         target = phase_limit()
-
         elapsed = timer.elapsed()
 
         if target is not None:
@@ -305,6 +891,10 @@ def focus_view(
 
             progress.value = 0
 
+        timer_text.size = (
+            30 if len(timer_text.value) > 5 else 38
+        )
+
     # ==========================
     # ATUALIZAR INTERFACE
     # ==========================
@@ -313,25 +903,25 @@ def focus_view(
 
         kind = phase_kind()
 
-        is_break = kind in [
-            "short", "long"
-        ]
+        is_break = kind in ["short", "long"]
 
-        accent = (
-            "#678565"
-            if is_break
-            else colors.PRIMARY
-        )
+        if kind == "short":
 
-        phase_background = (
-            colors.MOON_GOLD
-            if kind == "long"
+            background = GREEN
+            accent = GREEN_TEXT
+            track = "#C0D1BA"
 
-            else colors.SAGE_GREEN
-            if kind == "short"
+        elif kind == "long":
 
-            else colors.SECONDARY
-        )
+            background = CREAM_GOLD
+            accent = GOLD_TEXT
+            track = "#E7D5AB"
+
+        else:
+
+            background = LAVENDER
+            accent = PURPLE
+            track = "#D1C2DF"
 
         heading.value = (
             "Hora de descansar"
@@ -339,10 +929,28 @@ def focus_view(
             else "Hora de focar"
         )
 
-        luna_card.bgcolor = phase_background
+        heading.color = accent
+
+        subtitle.value = (
+            "Descansar também faz parte da jornada."
+            if is_break
+            else "Um pequeno passo de cada vez."
+        )
+
+        focus_card.bgcolor = background
+
+        apply_sky()
+
+        luna_message.color = accent
 
         progress.color = accent
-        progress.bgcolor = phase_background
+        progress.bgcolor = track
+
+        timer_text.color = accent
+        clock_icon.color = accent
+        phase_text.color = accent
+        status_text.color = accent
+        cycle_text.color = accent
 
         refresh_clock()
 
@@ -353,24 +961,18 @@ def focus_view(
             "long": "Descanso longo",
         }[kind]
 
-        cycle_text.visible = (
-            mode == "Pomodoro"
-        )
+        # Indicadores dos ciclos
 
-        cycle_dots.visible = (
-            mode == "Pomodoro"
-        )
+        cycle_text.visible = mode == "Pomodoro"
+        cycle_dots.visible = mode == "Pomodoro"
 
         if cycle is not None:
 
             number = cycle.current.number
-
             count = cycle.cycles
 
             completed_focus = (
-                number
-                if is_break
-                else number - 1
+                number if is_break else number - 1
             )
 
             cycle_text.value = (
@@ -392,71 +994,98 @@ def focus_view(
         cycle_dots.controls = [
 
             ft.Container(
-                width=13,
-                height=13,
-                border_radius=7,
+                width=11,
+                height=11,
+                border_radius=10,
 
                 bgcolor=(
                     "#91AD8A"
                     if n <= completed_focus
-
-                    else colors.PRIMARY
+                    else accent
                     if n == number
-
-                    else colors.SECONDARY
+                    else track
                 ),
             )
 
             for n in range(1, count + 1)
         ]
 
-        subject.disabled = active
+        # Bloquear matéria durante o estudo
 
-        free_button.disabled = active
+        subject_selector.disabled = active
+        subject_selector.opacity = 0.8 if active else 1
 
-        pomodoro_button.disabled = active
-
-        settings_card.visible = (
-            mode == "Pomodoro"
-            and not active
+        subject_arrow.name = (
+            ft.Icons.LOCK_OUTLINE
+            if active
+            else ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED
         )
 
-        for control, selected in [
-            (free_button, mode == "Livre"),
-            (pomodoro_button, mode == "Pomodoro"),
+        free_button.disabled = active
+        pomodoro_button.disabled = active
+
+        for control, label, selected in [
+
+            (free_button, free_label, mode == "Livre"),
+
+            (pomodoro_button, pomodoro_label, mode == "Pomodoro"),
+
         ]:
 
             control.bgcolor = (
-                colors.PRIMARY
-                if selected
-                else colors.SECONDARY
+                PURPLE if selected else LAVENDER
             )
 
-            control.content.color = (
-                colors.WHITE
-                if selected
-                else colors.PRIMARY
+            label.color = (
+                WHITE if selected else PURPLE
             )
+
+        # Configurações recolhíveis
+
+        settings_card.visible = (
+            mode == "Pomodoro" and not active
+        )
+
+        settings_body.visible = settings_open
+
+        settings_arrow.name = (
+            ft.Icons.EXPAND_LESS
+            if settings_open
+            else ft.Icons.EXPAND_MORE
+        )
+
+        settings_summary.value = (
+            f'{config["focus"]} min de foco'
+            f' · {config["short"]} min de pausa'
+            f' · {config["cycles"]} ciclos'
+        )
+
+        # Botão principal
 
         if pending is not None:
 
             label = "Tentar salvar novamente"
+            icon = ft.Icons.REFRESH
 
         elif timer.running:
 
             label = "Pausar"
+            icon = ft.Icons.PAUSE_ROUNDED
 
         elif active and phase_started:
 
             label = "Continuar"
+            icon = ft.Icons.PLAY_ARROW_ROUNDED
 
         elif active and is_break:
 
             label = "Iniciar descanso"
+            icon = ft.Icons.PLAY_ARROW_ROUNDED
 
         elif active:
 
             label = "Iniciar próximo foco"
+            icon = ft.Icons.PLAY_ARROW_ROUNDED
 
         else:
 
@@ -466,45 +1095,37 @@ def focus_view(
                 else "Iniciar sessão"
             )
 
-        start_button.content.value = label
+            icon = ft.Icons.PLAY_ARROW_ROUNDED
+
+        start_label.value = label
+        start_icon.name = icon
 
         start_button.disabled = (
-            not active
-            and not subject.value
+            not active and not selected_subject
         )
 
         start_button.bgcolor = (
-            colors.SECONDARY
+            "#D5C9DF"
             if start_button.disabled
             else accent
         )
 
-        start_button.content.color = (
-            colors.PRIMARY
-            if start_button.disabled
-            else colors.WHITE
-        )
-
         finish_button.visible = active
 
-        finish_button.disabled = (
-            pending is not None
-        )
+        finish_button.disabled = pending is not None
 
-        finish_button.content.value = (
+        finish_label.value = (
             "Encerrar ciclo"
             if mode == "Pomodoro"
             else "Encerrar sessão"
         )
 
         skip_button.visible = (
-            active
-            and is_break
-            and pending is None
+            active and is_break and pending is None
         )
 
     # ==========================
-    # CONTROLAR AVISOS E TELA
+    # AVISOS E TELA LIGADA
     # ==========================
 
     def update_running(running):
@@ -529,21 +1150,21 @@ def focus_view(
     async def change_mode(new_mode):
 
         nonlocal mode
+        nonlocal settings_open
 
         if active:
             return
 
         mode = new_mode
+        settings_open = False
 
         timer.reset()
 
-        status_text.value = (
-            "Pronta para começar?"
-        )
+        status_text.value = "Tudo pronto para começar?"
 
         set_luna(
             "default",
-            "Vamos focar juntinhos? ♡",
+            "Vamos focar juntinhos?",
         )
 
         refresh_subjects()
@@ -581,17 +1202,12 @@ def focus_view(
         task_id += 1
 
         kind = phase_kind()
-
         target = phase_limit()
-
         elapsed = timer.elapsed()
 
         if target is not None:
 
-            elapsed = min(
-                elapsed,
-                target,
-            )
+            elapsed = min(elapsed, target)
 
         natural_finish = (
             action == "advance"
@@ -601,18 +1217,13 @@ def focus_view(
 
         saved = False
 
-        # Salvar apenas tempo de estudo
+        # Salvar somente tempo de estudo
 
-        if (
-            kind in ["focus", "free"]
-            and elapsed > 0
-        ):
+        if kind in ["focus", "free"] and elapsed > 0:
 
             try:
 
-                name = get_subject_name(
-                    subject_id
-                )
+                name = get_subject_name(subject_id)
 
                 completed = (
                     kind == "focus"
@@ -631,25 +1242,18 @@ def focus_view(
 
             except (sqlite3.Error, ValueError) as error:
 
-                print(
-                    "Erro ao salvar:",
-                    error
-                )
+                print("Erro ao salvar:", error)
 
                 pending = action
 
-                status_text.value = (
-                    "Não foi possível salvar."
-                )
+                status_text.value = "Não foi possível salvar."
 
                 set_luna(
                     "default",
-                    "Tente salvar novamente. "
-                    "Seu tempo foi preservado. ♡",
+                    "Tente novamente. Seu tempo foi preservado.",
                 )
 
                 render()
-
                 page.update()
 
                 return
@@ -678,19 +1282,18 @@ def focus_view(
 
                 set_luna(
                     "celebrating",
-                    f"Parabéns! Você estudou "
-                    f"{timer.format_time(elapsed)} "
-                    f"nesta etapa! ♡",
+                    "Parabéns! Você estudou "
+                    f"{timer.format_time(elapsed)}!",
                 )
 
             else:
 
                 set_luna(
                     "default",
-                    "Cada pequeno passo importa. ♡",
+                    "Cada pequeno passo importa.",
                 )
 
-        # Avançar no Pomodoro
+        # Próxima etapa do Pomodoro
 
         else:
 
@@ -702,50 +1305,38 @@ def focus_view(
                 cycle = None
                 subject_id = None
 
-                status_text.value = (
-                    "Ciclo concluído!"
-                )
+                status_text.value = "Ciclo concluído!"
 
                 set_luna(
                     "celebrating",
-                    "Parabéns por completar "
-                    "seu ciclo de estudos! ♡",
+                    "Parabéns por completar seu ciclo!",
                 )
 
             elif next_phase.kind == "short":
 
-                status_text.value = (
-                    "Foco concluído!"
-                )
+                status_text.value = "Foco concluído!"
 
                 set_luna(
                     "celebrating",
-                    "Você conseguiu! "
-                    "Agora merece uma pausa. ♡",
+                    "Você conseguiu! Agora merece uma pausa.",
                 )
 
             elif next_phase.kind == "long":
 
-                status_text.value = (
-                    "Todos os focos concluídos!"
-                )
+                status_text.value = "Todos os focos concluídos!"
 
                 set_luna(
                     "celebrating",
-                    "Você foi incrível! "
-                    "Hora de descansar. ♡",
+                    "Você foi incrível! Hora de descansar.",
                 )
 
             else:
 
-                status_text.value = (
-                    "Próximo foco disponível"
-                )
+                status_text.value = "Próximo foco disponível"
 
                 set_luna(
                     "default",
-                    "Vamos continuar quando "
-                    "você estiver pronta. ♡",
+                    "Vamos continuar quando quiser.",
                 )
 
         if not active:
@@ -760,29 +1351,22 @@ def focus_view(
 
         page.update()
 
-        # Avisar somente quando o tempo
-        # programado terminar naturalmente
-
         if natural_finish:
 
             if not active:
 
-                notify(
-                    "Ciclo Pomodoro concluído! ♡"
-                )
+                notify("Ciclo Pomodoro concluído!")
 
             elif kind == "focus":
 
                 notify(
-                    "Foco concluído! "
-                    "Hora de descansar. ♡"
+                    "Foco concluído! Hora de descansar."
                 )
 
             else:
 
                 notify(
-                    "Descanso concluído! "
-                    "Vamos continuar? ♡"
+                    "Descanso concluído! Vamos continuar?"
                 )
 
     # ==========================
@@ -791,6 +1375,8 @@ def focus_view(
 
     async def update_timer(current_task):
 
+        last_elapsed = -1
+
         while (
             active
             and timer.running
@@ -798,19 +1384,21 @@ def focus_view(
         ):
 
             target = phase_limit()
+            elapsed = timer.elapsed()
 
-            if (
-                target is not None
-                and timer.elapsed() >= target
-            ):
+            if target is not None and elapsed >= target:
 
                 finish_phase("advance")
 
                 return
 
-            refresh_clock()
+            if elapsed != last_elapsed:
 
-            page.update()
+                refresh_clock()
+
+                page.update()
+
+                last_elapsed = elapsed
 
             await asyncio.sleep(0.25)
 
@@ -825,6 +1413,7 @@ def focus_view(
         nonlocal subject_id
         nonlocal phase_started
         nonlocal task_id
+        nonlocal settings_open
 
         if pending is not None:
 
@@ -836,10 +1425,7 @@ def focus_view(
 
             target = phase_limit()
 
-            if (
-                target is not None
-                and timer.elapsed() >= target
-            ):
+            if target is not None and timer.elapsed() >= target:
 
                 finish_phase("advance")
 
@@ -851,29 +1437,26 @@ def focus_view(
 
             task_id += 1
 
-            status_text.value = (
-                "Etapa pausada"
-            )
+            status_text.value = "Etapa pausada"
 
             set_luna(
                 "sleeping",
-                "A Luna vai descansar um pouquinho. ♡",
+                "A Luna vai descansar um pouquinho.",
             )
 
             render()
-
             page.update()
 
             return
 
-        # Criar sessão
+        # Nova sessão
 
         if not active:
 
-            if not subject.value:
+            if not selected_subject:
                 return
 
-            subject_id = subject.value
+            subject_id = selected_subject
 
             if mode == "Pomodoro":
 
@@ -889,6 +1472,7 @@ def focus_view(
                 cycle = None
 
             active = True
+            settings_open = False
 
         phase_started = True
 
@@ -900,21 +1484,16 @@ def focus_view(
 
         if phase_kind() in ["short", "long"]:
 
-            status_text.value = (
-                "Descanso em andamento"
-            )
+            status_text.value = "Descanso em andamento"
 
             set_luna(
                 "sleeping",
-                "Hora de recarregar "
-                "nossas energias. ♡",
+                "Hora de recarregar nossas energias.",
             )
 
         else:
 
-            status_text.value = (
-                "Sessão em andamento"
-            )
+            status_text.value = "Sessão em andamento"
 
             set_luna(
                 "studying",
@@ -922,7 +1501,6 @@ def focus_view(
             )
 
         render()
-
         page.update()
 
         page.run_task(
@@ -931,7 +1509,7 @@ def focus_view(
         )
 
     # ==========================
-    # ENCERRAR OU PULAR
+    # ENCERRAR E PULAR
     # ==========================
 
     async def stop_timer(e):
@@ -954,43 +1532,91 @@ def focus_view(
     # MODOS DE ESTUDO
     # ==========================
 
-    free_button = button(
+    free_label = cozy_title(
         "Cronômetro",
-        select_free,
-        primary=False,
+        size=16,
     )
 
-    free_button.expand = True
-
-    pomodoro_button = button(
+    pomodoro_label = cozy_title(
         "Pomodoro",
-        select_pomodoro,
+        size=16,
+        color=WHITE,
     )
 
-    pomodoro_button.expand = True
+    free_button = ft.Container(
+        expand=True,
+        padding=11,
+        border_radius=18,
+        bgcolor=LAVENDER,
+        alignment=ft.Alignment.CENTER,
+        content=free_label,
+        on_click=select_free,
+    )
+
+    pomodoro_button = ft.Container(
+        expand=True,
+        padding=11,
+        border_radius=18,
+        bgcolor=PURPLE,
+        alignment=ft.Alignment.CENTER,
+        content=pomodoro_label,
+        on_click=select_pomodoro,
+    )
+
+    mode_selector = ft.Container(
+        bgcolor=LAVENDER,
+        border_radius=24,
+        padding=5,
+
+        content=ft.Row(
+            spacing=5,
+
+            controls=[
+                free_button,
+                pomodoro_button,
+            ],
+        ),
+    )
 
     # ==========================
-    # CONFIGURAÇÕES PERSISTENTES
+    # CONFIGURAÇÕES DO POMODORO
     # ==========================
 
     settings_message = ft.Text(
         "",
         size=12,
-        color=colors.PRIMARY,
+        color=GOLD_TEXT,
     )
 
-    def setting_slider(
-        key,
-        label,
-        minimum,
-        maximum,
-        unit,
-    ):
+    settings_summary = ft.Text(
+        "",
+        size=11,
+        color=GOLD_TEXT,
+    )
 
-        value_text = ft.Text(
+    settings_arrow = ft.Icon(
+        ft.Icons.EXPAND_MORE,
+        color=GOLD_TEXT,
+    )
+
+    async def toggle_settings(e):
+
+        nonlocal settings_open
+
+        if active:
+            return
+
+        settings_open = not settings_open
+
+        render()
+        page.update()
+
+    def setting_slider(key, label, minimum, maximum, unit):
+
+        value_text = cozy_title(
             f"{config[key]} {unit}",
-            color=colors.PRIMARY,
-            weight=ft.FontWeight.BOLD,
+            size=16,
+            color=GOLD_TEXT,
         )
 
         async def on_change(e):
@@ -998,18 +1624,9 @@ def focus_view(
             if active:
                 return
 
-            value = int(
-                round(e.control.value)
-            )
+            value = int(round(e.control.value))
 
-            value = max(
-                minimum,
-                min(maximum, value),
-            )
-
-            value_text.value = (
-                f"{value} {unit}"
-            )
+            value_text.value = f"{value} {unit}"
 
             page.update()
 
@@ -1020,67 +1637,46 @@ def focus_view(
 
             previous = config[key]
 
-            value = int(
-                round(e.control.value)
-            )
-
             value = max(
                 minimum,
-                min(maximum, value),
+                min(maximum, int(round(e.control.value))),
             )
 
             try:
 
-                save_preference(
-                    key,
-                    value,
-                )
+                save_preference(key, value)
 
                 config[key] = value
 
-                settings_message.value = (
-                    "Configurações salvas! ♡"
-                )
-
-                settings_message.color = (
-                    colors.PRIMARY
-                )
+                settings_message.value = "Preferências salvas!"
+                settings_message.color = GOLD_TEXT
 
             except (ValueError, sqlite3.Error):
 
                 e.control.value = previous
 
-                settings_message.value = (
-                    "Não foi possível salvar "
-                    "esta configuração."
-                )
-
+                settings_message.value = "Não foi possível salvar."
                 settings_message.color = "#AD6262"
 
-            value_text.value = (
-                f"{config[key]} {unit}"
-            )
+            value_text.value = f"{config[key]} {unit}"
 
             render()
-
             page.update()
 
         return ft.Column(
-            spacing=4,
+            spacing=2,
 
             controls=[
 
                 ft.Row(
-                    alignment=(
-                        ft.MainAxisAlignment.SPACE_BETWEEN
-                    ),
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
 
                     controls=[
 
                         ft.Text(
                             label,
-                            size=14,
-                            color=colors.TEXT_PRIMARY,
+                            size=13,
+                            color=GOLD_TEXT,
                         ),
 
                         value_text,
@@ -1092,121 +1688,227 @@ def focus_view(
                     max=maximum,
                     divisions=maximum - minimum,
                     value=config[key],
-                    active_color=colors.PRIMARY,
-                    inactive_color=colors.SECONDARY,
+
+                    active_color="#B99A60",
+                    inactive_color="#EADCB9",
 
                     on_change=on_change,
-
                     on_change_end=on_change_end,
                 ),
             ],
         )
 
-    settings_card = ft.Container(
-        bgcolor=colors.WHITE,
-        border_radius=24,
-        padding=16,
+    settings_body = ft.Column(
+        visible=False,
+        spacing=8,
 
-        content=ft.Column(
-            spacing=12,
+        controls=[
 
-            controls=[
-
-                ft.Text(
-                    "Personalizar Pomodoro",
-                    size=18,
-                    weight=ft.FontWeight.BOLD,
-                    color=colors.TEXT_PRIMARY,
-                ),
-
-                setting_slider(
-                    "focus",
-                    "Tempo de foco",
-                    1,
-                    90,
-                    "min",
-                ),
-
-                setting_slider(
-                    "short",
-                    "Descanso curto",
-                    1,
-                    30,
-                    "min",
-                ),
-
-                setting_slider(
-                    "long",
-                    "Descanso longo",
-                    1,
-                    60,
-                    "min",
-                ),
-
-                setting_slider(
-                    "cycles",
-                    "Ciclos de foco",
-                    1,
-                    8,
-                    "x",
-                ),
-
-                settings_message,
-
-                ft.Text(
-                    "Suas preferências são salvas "
-                    "automaticamente. Os descansos "
-                    "não contam como estudo.",
-
-                    size=12,
-                    color=colors.TEXT_SECONDARY,
-                ),
-            ],
-        ),
-    )
-
-    # ==========================
-    # CARTÃO DA LUNA
-    # ==========================
-
-    luna_card = ft.Container(
-        bgcolor=colors.SECONDARY,
-        border_radius=24,
-        padding=10,
-
-        content=ft.Column(
-            spacing=6,
-
-            horizontal_alignment=(
-                ft.CrossAxisAlignment.CENTER
+            ft.Divider(
+                color="#EADCB9",
+                height=8,
             ),
 
+            setting_slider(
+                "focus", "Tempo de foco", 1, 90, "min"
+            ),
+
+            setting_slider(
+                "short", "Descanso curto", 1, 30, "min"
+            ),
+
+            setting_slider(
+                "long", "Descanso longo", 1, 60, "min"
+            ),
+
+            setting_slider(
+                "cycles", "Ciclos de foco", 1, 8, "x"
+            ),
+
+            settings_message,
+
+            ft.Text(
+                "As preferências são salvas automaticamente. "
+                "Os descansos não contam como estudo.",
+
+                size=11,
+                color=GOLD_TEXT,
+            ),
+        ],
+    )
+
+    settings_card = ft.Container(
+        bgcolor=CREAM_GOLD,
+        border_radius=24,
+        padding=14,
+
+        content=ft.Column(
+            spacing=8,
+
             controls=[
-                luna_image,
-                luna_message,
+
+                ft.Container(
+                    on_click=toggle_settings,
+
+                    content=ft.Row(
+                        spacing=10,
+
+                        controls=[
+
+                            ft.Container(
+                                width=38,
+                                height=38,
+                                bgcolor="#F1E1BC",
+                                border_radius=18,
+                                alignment=ft.Alignment.CENTER,
+
+                                content=ft.Icon(
+                                    ft.Icons.TUNE,
+                                    size=21,
+                                    color=GOLD_TEXT,
+                                ),
+                            ),
+
+                            ft.Column(
+                                expand=True,
+                                spacing=3,
+
+                                controls=[
+
+                                    cozy_title(
+                                        "Personalizar Pomodoro",
+                                        size=17,
+                                        color=GOLD_TEXT,
+                                    ),
+
+                                    settings_summary,
+                                ],
+                            ),
+
+                            settings_arrow,
+                        ],
+                    ),
+                ),
+
+                settings_body,
             ],
         ),
     )
 
     # ==========================
-    # BOTÕES
+    # CRONÔMETRO CIRCULAR
     # ==========================
 
-    start_button = button(
+    clock = ft.Container(
+        alignment=ft.Alignment.CENTER,
+
+        content=ft.Stack(
+            width=180,
+            height=180,
+
+            alignment=ft.Alignment.CENTER,
+
+            controls=[
+
+                ft.Container(
+                    width=180,
+                    height=180,
+                    bgcolor=WHITE,
+                    border_radius=100,
+                    opacity=0.78,
+                ),
+
+                progress,
+
+                ft.Column(
+                    spacing=4,
+
+                    alignment=ft.MainAxisAlignment.CENTER,
+
+                    horizontal_alignment=(
+                        ft.CrossAxisAlignment.CENTER
+                    ),
+
+                    controls=[
+                        clock_icon,
+                        timer_text,
+                        phase_text,
+                    ],
+                ),
+            ],
+        ),
+    )
+
+    # ==========================
+    # BOTÕES DO CRONÔMETRO
+    # ==========================
+
+    start_button, start_label, start_icon = make_button(
         "Iniciar ciclo",
+        ft.Icons.PLAY_ARROW_ROUNDED,
         toggle_timer,
     )
 
-    finish_button = button(
+    finish_button, finish_label, finish_icon = make_button(
         "Encerrar ciclo",
+        ft.Icons.STOP_ROUNDED,
         stop_timer,
         primary=False,
     )
 
-    skip_button = button(
+    skip_button, skip_label, skip_icon = make_button(
         "Pular descanso",
+        ft.Icons.SKIP_NEXT_ROUNDED,
         skip_break,
         primary=False,
+    )
+
+    # ==========================
+    # CARTÃO PRINCIPAL
+    # ==========================
+
+    focus_card = ft.Container(
+        bgcolor=LAVENDER,
+        border_radius=30,
+
+        clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+
+        content=ft.Column(
+            spacing=0,
+
+            horizontal_alignment=(
+                ft.CrossAxisAlignment.STRETCH
+            ),
+
+            controls=[
+
+                scene,
+
+                ft.Container(
+                    padding=12,
+
+                    content=ft.Column(
+                        spacing=8,
+
+                        horizontal_alignment=(
+                            ft.CrossAxisAlignment.STRETCH
+                        ),
+
+                        controls=[
+
+                            luna_message,
+                            clock,
+                            cycle_dots,
+                            cycle_text,
+                            status_text,
+                            start_button,
+                            skip_button,
+                            finish_button,
+                        ],
+                    ),
+                ),
+            ],
+        ),
     )
 
     refresh_subjects()
@@ -1217,7 +1919,7 @@ def focus_view(
 
     view = ft.Column(
         expand=True,
-        spacing=14,
+        spacing=12,
         scroll=ft.ScrollMode.AUTO,
 
         horizontal_alignment=(
@@ -1226,78 +1928,38 @@ def focus_view(
 
         controls=[
 
-            heading,
-
-            ft.Text(
-                "Um pequeno passo de cada vez. ♡",
-                size=14,
-                color=colors.TEXT_SECONDARY,
-            ),
-
             ft.Row(
+                spacing=8,
+
                 controls=[
-                    free_button,
-                    pomodoro_button,
+
+                    ft.Column(
+                        expand=True,
+                        spacing=3,
+
+                        controls=[
+                            heading,
+                            subtitle,
+                        ],
+                    ),
+
+                    ft.Icon(
+                        ft.Icons.AUTO_AWESOME,
+                        size=28,
+                        color="#C9A665",
+                    ),
                 ],
             ),
 
-            cycle_dots,
+            mode_selector,
 
-            cycle_text,
+            subject_selector,
 
-            luna_card,
-
-            subject,
-
-            ft.Container(
-                alignment=ft.Alignment.CENTER,
-
-                content=ft.Stack(
-                    width=200,
-                    height=200,
-                    alignment=ft.Alignment.CENTER,
-
-                    controls=[
-
-                        progress,
-
-                        ft.Column(
-                            alignment=(
-                                ft.MainAxisAlignment.CENTER
-                            ),
-
-                            horizontal_alignment=(
-                                ft.CrossAxisAlignment.CENTER
-                            ),
-
-                            spacing=4,
-
-                            controls=[
-
-                                ft.Icon(
-                                    ft.Icons.DARK_MODE_ROUNDED,
-                                    color=colors.PRIMARY,
-                                    size=24,
-                                ),
-
-                                timer_text,
-
-                                phase_text,
-                            ],
-                        ),
-                    ],
-                ),
-            ),
-
-            status_text,
-
-            start_button,
-
-            skip_button,
-
-            finish_button,
+            focus_card,
 
             settings_card,
+
+            ft.Container(height=8),
         ],
     )
 
