@@ -18,6 +18,8 @@ def init_settings():
 
     with closing(get_connection()) as db, db:
 
+        db.execute("BEGIN IMMEDIATE")
+
         db.execute("""
             CREATE TABLE IF NOT EXISTS app_settings (
                 id INTEGER PRIMARY KEY CHECK(id = 1),
@@ -30,9 +32,38 @@ def init_settings():
                     CHECK (
                         daily_goal_minutes BETWEEN 15 AND 480
                         AND daily_goal_minutes % 15 = 0
+                    ),
+
+                onboarding_completed INTEGER NOT NULL
+                    DEFAULT 0
+
+                    CHECK (
+                        onboarding_completed IN (0, 1)
                     )
             )
         """)
+
+        # Atualizar bancos criados anteriormente
+
+        columns = {
+            row[1]
+            for row in db.execute(
+                "PRAGMA table_info(app_settings)"
+            )
+        }
+
+        if "onboarding_completed" not in columns:
+
+            db.execute("""
+                ALTER TABLE app_settings
+
+                ADD COLUMN onboarding_completed
+                    INTEGER NOT NULL DEFAULT 0
+
+                    CHECK (
+                        onboarding_completed IN (0, 1)
+                    )
+            """)
 
         db.execute("""
             INSERT OR IGNORE INTO app_settings (id)
@@ -51,7 +82,8 @@ def get_settings():
         result = db.execute("""
             SELECT
                 display_name,
-                daily_goal_minutes
+                daily_goal_minutes,
+                onboarding_completed
 
             FROM app_settings
 
@@ -62,10 +94,10 @@ def get_settings():
 
 
 # ==========================
-# SALVAR NOME
+# VALIDAR NOME
 # ==========================
 
-def save_name(name):
+def validate_name(name):
 
     name = " ".join(name.split())
 
@@ -74,6 +106,38 @@ def save_name(name):
         raise ValueError(
             "O nome deve ter até 40 caracteres."
         )
+
+    return name
+
+
+# ==========================
+# VALIDAR META
+# ==========================
+
+def validate_goal(minutes):
+
+    if (
+        type(minutes) is not int
+        or not MIN_GOAL <= minutes <= MAX_GOAL
+        or minutes % 15 != 0
+    ):
+
+        raise ValueError(
+            "Escolha uma meta entre "
+            "15 minutos e 8 horas, "
+            "em intervalos de 15 minutos."
+        )
+
+    return minutes
+
+
+# ==========================
+# SALVAR NOME
+# ==========================
+
+def save_name(name):
+
+    name = validate_name(name)
 
     with closing(get_connection()) as db, db:
 
@@ -92,17 +156,7 @@ def save_name(name):
 
 def save_daily_goal(minutes):
 
-    if (
-        not isinstance(minutes, int)
-        or not MIN_GOAL <= minutes <= MAX_GOAL
-        or minutes % 15 != 0
-    ):
-
-        raise ValueError(
-            "Escolha uma meta entre "
-            "15 minutos e 8 horas, "
-            "em intervalos de 15 minutos."
-        )
+    minutes = validate_goal(minutes)
 
     with closing(get_connection()) as db, db:
 
@@ -113,3 +167,60 @@ def save_daily_goal(minutes):
 
             WHERE id = 1
         """, (minutes,))
+
+
+# ==========================
+# VERIFICAR ONBOARDING
+# ==========================
+
+def is_onboarding_completed():
+
+    settings = get_settings()
+
+    return bool(
+        settings["onboarding_completed"]
+    )
+
+
+# ==========================
+# FINALIZAR ONBOARDING
+# ==========================
+
+def complete_onboarding(name, minutes):
+
+    name = validate_name(name)
+
+    minutes = validate_goal(minutes)
+
+    with closing(get_connection()) as db, db:
+
+        db.execute("""
+            UPDATE app_settings
+
+            SET display_name = ?,
+                daily_goal_minutes = ?,
+                onboarding_completed = 1
+
+            WHERE id = 1
+
+        """, (
+            name,
+            minutes,
+        ))
+
+
+# ==========================
+# PULAR ONBOARDING
+# ==========================
+
+def skip_onboarding():
+
+    with closing(get_connection()) as db, db:
+
+        db.execute("""
+            UPDATE app_settings
+
+            SET onboarding_completed = 1
+
+            WHERE id = 1
+        """)

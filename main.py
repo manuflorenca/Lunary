@@ -11,6 +11,7 @@ from screens.focus import focus_view
 from screens.history import history_view
 from screens.statistics import statistics_view
 from screens.subjects import subjects_view
+from screens.onboarding import onboarding_view
 
 from screens.profile import (
     profile_view,
@@ -21,7 +22,11 @@ from components.navbar import create_navbar
 
 from services.database import init_db
 from services.subjects import init_subjects
-from services.settings import init_settings
+
+from services.settings import (
+    init_settings,
+    is_onboarding_completed,
+)
 
 
 async def main(page: ft.Page):
@@ -210,36 +215,68 @@ async def main(page: ft.Page):
     )
 
     # ==========================
-    # TELA INICIAL
+    # ABRIR APLICATIVO PRINCIPAL
     # ==========================
 
-    content.content = home_view(
-        page,
-        on_start=start_from_home,
-    )
+    def show_app():
 
-    # ==========================
-    # ESTRUTURA DO APLICATIVO
-    # ==========================
+        nonlocal current_index
 
-    page.add(
+        current_index = 0
 
-        ft.Column(
-            expand=True,
-            spacing=0,
+        page.controls.clear()
 
-            horizontal_alignment=(
-                ft.CrossAxisAlignment.STRETCH
-            ),
+        page.bgcolor = colors.BACKGROUND
 
-            controls=[
-                content,
-                navbar,
-            ],
+        navbar.selected_index = 0
+
+        content.content = home_view(
+            page,
+            on_start=start_from_home,
         )
-    )
 
-    page.update()
+        page.add(
+
+            ft.Column(
+                expand=True,
+                spacing=0,
+
+                horizontal_alignment=(
+                    ft.CrossAxisAlignment.STRETCH
+                ),
+
+                controls=[
+                    content,
+                    navbar,
+                ],
+            )
+        )
+
+        page.update()
+
+    # ==========================
+    # VERIFICAR PRIMEIRO ACESSO
+    # ==========================
+
+    if is_onboarding_completed():
+
+        # Usuário já conhece o Lunary
+
+        show_app()
+
+    else:
+
+        # Primeira apresentação
+
+        page.add(
+
+            onboarding_view(
+                page,
+                on_finished=show_app,
+            )
+        )
+
+        page.update()
 
 
 if __name__ == "__main__":
