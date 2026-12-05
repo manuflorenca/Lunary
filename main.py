@@ -226,11 +226,21 @@ async def main(page: ft.Page):
         navbar.selected_index = 0
         content.padding = 0
         content.content = build_home()
-        page.add(ft.Column(
-            expand=True, spacing=0,
-            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-            controls=[content, navbar],
-        ))
+        page.add(
+            ft.SafeArea(
+                expand=True,
+                content=ft.Column(
+                    expand=True,
+                    spacing=0,
+                    controls=[
+                        content,
+                        navbar,
+                    ],
+                ),
+            )
+        )
+
+        page.update()
         page.update()
 
     if is_onboarding_completed():

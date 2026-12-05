@@ -1,0 +1,19 @@
+[project]
+name = "lunary"
+version = "0.1.0"
+description = "Transforme tempo em progresso."
+dependencies = [
+    "flet==1.1.4",
+    "flet-audio==1.1.4",
+    "Pillow==13.0.0"
+]
+
+[tool.flet]
+org = "com.manuflorenca"
+product = "Lunary"
+company = "Lunary"
+copyright = "Copyright 2026 Lunary"
+
+[tool.flet.android]
+min_sdk_version = 24
+target_sdk_version = 36
