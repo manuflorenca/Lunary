@@ -4,6 +4,7 @@ import sqlite3
 from datetime import datetime
 
 import flet as ft
+from services.ambient import AmbientSounds
 from styles.appearance import get_palette
 
 from services.timer import StudyTimer
@@ -80,6 +81,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
     dark_enabled = False
     palette = get_palette(False)
 
+    # LUNARY_SOUNDS_V1
+    ambient = AmbientSounds(page)
     timer = StudyTimer()
 
     mode = "Pomodoro"
@@ -1091,6 +1094,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
     def update_running(running):
 
+        # Pausas, descansos e encerramentos silenciam o mixer.
+        ambient.set_studying(running and phase_kind() in ("free", "focus"))
+
         if alerts is not None:
 
             alerts.set_running(running)
@@ -1915,6 +1921,21 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             mode_selector,
 
             subject_selector,
+
+            ft.Container(
+                bgcolor=LAVENDER,
+                border_radius=18,
+                padding=10,
+                on_click=ambient.open_mixer,
+                content=ft.Row(spacing=10, controls=[
+                    ft.Icon(ft.Icons.HEADPHONES, color=PURPLE, size=22),
+                    ft.Column(expand=True, spacing=2, controls=[
+                        cozy_title("Sons ambientes", size=16),
+                        ft.Text("Lunary Sounds", size=11, color=MUTED),
+                    ]),
+                    ft.Icon(ft.Icons.CHEVRON_RIGHT, color=PURPLE, size=21),
+                ]),
+            ),
 
             focus_card,
 
