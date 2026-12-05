@@ -46,8 +46,48 @@ TITLE_FONT = "Fredoka"
 # TIPOGRAFIA
 # ==========================
 
-def cozy_title(text, size=20, color=PURPLE):
+# LUNARY_DARKMODE_TELAS_V1
+from styles.appearance import get_palette as _get_lunary_palette
 
+_theme_dark = False
+_theme_palette = _get_lunary_palette(False)
+_light_colors = {'PURPLE': '#756587', 'DEEP_PURPLE': '#59466D', 'LAVENDER': '#E8DEEF', 'GREEN': '#E3EBDC', 'GREEN_TEXT': '#526E50', 'PINK': '#F4E0E3', 'PINK_TEXT': '#965F60', 'CREAM_GOLD': '#FFF5DE', 'GOLD_TEXT': '#826339', 'MUTED': '#81728C', 'WHITE': '#FFFDF9', 'BACKGROUND': '#F7F4EE', 'ERROR': '#AD6262'}
+_palette_fields = {'PURPLE': 'accent', 'DEEP_PURPLE': 'text', 'LAVENDER': 'lavender', 'GREEN': 'green', 'GREEN_TEXT': 'green_text', 'PINK': 'pink', 'PINK_TEXT': 'pink_text', 'CREAM_GOLD': 'gold_surface', 'GOLD_TEXT': 'gold_text', 'MUTED': 'muted', 'WHITE': 'surface', 'BACKGROUND': 'background', 'ERROR': 'pink_text'}
+
+
+def _set_screen_palette(page):
+    global _theme_dark, _theme_palette
+    _theme_dark = page.theme_mode == ft.ThemeMode.DARK
+    _theme_palette = _get_lunary_palette(_theme_dark)
+    for name, field in _palette_fields.items():
+        globals()[name] = (getattr(_theme_palette, field) if _theme_dark else _light_colors[name])
+
+
+def _shade(light, dark):
+    return dark if _theme_dark else light
+
+
+def _button_ink():
+    return _theme_palette.button_text if _theme_dark else _light_colors['WHITE']
+
+
+def _subject_ink(background):
+    # Ícone legível sobre a cor escolhida pelo usuário, sem recolorir a matéria.
+    if not _theme_dark:
+        return DEEP_PURPLE
+    try:
+        rgb = [int(background[i:i+2], 16)/255 for i in (1, 3, 5)]
+        linear = [x/12.92 if x <= .04045 else ((x+.055)/1.055)**2.4 for x in rgb]
+        luminance = sum(x*w for x,w in zip(linear, (.2126,.7152,.0722)))
+        return '#211E2C' if luminance > .22 else '#F0E5F6'
+    except (ValueError, TypeError, IndexError):
+        return _theme_palette.text
+
+
+def cozy_title(text, size=20, color=None):
+
+    if color is None:
+        color = PURPLE
     return ft.Text(
         text,
         font_family=TITLE_FONT,
@@ -57,8 +97,10 @@ def cozy_title(text, size=20, color=PURPLE):
     )
 
 
-def small_text(text, size=12, color=MUTED):
+def small_text(text, size=12, color=None):
 
+    if color is None:
+        color = MUTED
     return ft.Text(
         text,
         size=size,
@@ -70,8 +112,10 @@ def small_text(text, size=12, color=MUTED):
 # COMPONENTES REUTILIZÁVEIS
 # ==========================
 
-def cozy_card(controls, background=WHITE, padding=15):
+def cozy_card(controls, background=None, padding=15):
 
+    if background is None:
+        background = WHITE
     return ft.Container(
         bgcolor=background,
         border_radius=26,
@@ -89,8 +133,12 @@ def cozy_card(controls, background=WHITE, padding=15):
     )
 
 
-def icon_box(icon, background=LAVENDER, color=PURPLE, size=44):
+def icon_box(icon, background=None, color=None, size=44):
 
+    if background is None:
+        background = LAVENDER
+    if color is None:
+        color = PURPLE
     return ft.Container(
         width=size,
         height=size,
@@ -121,7 +169,7 @@ def cozy_button(
     )
 
     foreground = foreground or (
-        WHITE if primary else PURPLE
+        _button_ink() if primary else PURPLE
     )
 
     return ft.Container(
@@ -167,7 +215,7 @@ def input_border():
 
         side=ft.BorderSide(
             width=1,
-            color="#DFD5E8",
+            color=_shade('#DFD5E8', '#60536E'),
         ),
     )
 
@@ -179,7 +227,7 @@ def cozy_input(label, value="", **kwargs):
         value=value,
         color=DEEP_PURPLE,
         filled=True,
-        fill_color="#F8F4FA",
+        fill_color=_shade('#F8F4FA', '#352D44'),
         border=input_border(),
         **kwargs,
     )
@@ -206,12 +254,12 @@ class CozyPicker:
             weight=ft.FontWeight.BOLD, color=DEEP_PURPLE,
         )
         self.control = ft.Container(
-            bgcolor="#F3EDF6", border_radius=22, padding=12,
+            bgcolor=_shade('#F3EDF6', '#352D44'), border_radius=22, padding=12,
             on_click=self.open_picker,
             content=ft.Row(
                 spacing=10,
                 controls=[
-                    icon_box(self.icon, background="#E5D9EE", size=42),
+                    icon_box(self.icon, background=_shade('#E5D9EE', '#403452'), size=42),
                     ft.Column(
                         expand=True, spacing=3,
                         controls=[small_text(label, size=11), self.display],
@@ -275,7 +323,7 @@ class CozyPicker:
                             icon_box(
                                 self.icon,
                                 background=subject_colors.get(option.key, LAVENDER),
-                                color=DEEP_PURPLE, size=37,
+                                color=_subject_ink(subject_colors.get(option.key, LAVENDER)), size=37,
                             ),
                             ft.Text(
                                 option.text or option.key,
@@ -332,6 +380,7 @@ def history_view(page: ft.Page):
 
     # Registrar fonte Fredoka
 
+    _set_screen_palette(page)
     fonts = dict(page.fonts or {})
 
     fonts[TITLE_FONT] = "fonts/Fredoka.ttf"
@@ -1239,7 +1288,7 @@ def history_view(page: ft.Page):
                     ft.Icons.DELETE_OUTLINE,
                     delete,
                     background=ERROR,
-                    foreground=WHITE,
+                    foreground=_button_ink(),
                 ),
 
                 cozy_button(
@@ -1358,7 +1407,7 @@ def history_view(page: ft.Page):
                         icon_box(
                             ft.Icons.BOOK_OUTLINED,
                             subject_color,
-                            DEEP_PURPLE,
+                            _subject_ink(subject_color),
                             size=46,
                         ),
 
@@ -1406,7 +1455,7 @@ def history_view(page: ft.Page):
                 ),
 
                 ft.Divider(
-                    color="#F0EAF2",
+                    color=_shade('#F0EAF2', '#494056'),
                     height=1,
                 ),
 
@@ -1814,8 +1863,8 @@ def history_view(page: ft.Page):
             end=ft.Alignment.BOTTOM_RIGHT,
 
             colors=[
-                "#E4D8ED",
-                "#F0E6F2",
+                _shade('#E4D8ED', '#403452'),
+                _shade('#F0E6F2', '#352D44'),
             ],
         ),
 
@@ -1854,7 +1903,7 @@ def history_view(page: ft.Page):
                 count_text,
 
                 ft.Divider(
-                    color="#D6C8E0",
+                    color=_shade('#D6C8E0', '#494056'),
                     height=10,
                 ),
 
@@ -1866,7 +1915,7 @@ def history_view(page: ft.Page):
                         ft.Icon(
                             ft.Icons.AUTO_AWESOME,
                             size=18,
-                            color="#B89A60",
+                            color=_shade('#B89A60', '#F4D38E'),
                         ),
 
                         ft.Text(
@@ -1975,7 +2024,7 @@ def history_view(page: ft.Page):
                     ft.Icon(
                         ft.Icons.BOOK_OUTLINED,
                         size=28,
-                        color="#C9A665",
+                        color=_shade('#C9A665', '#F4D38E'),
                     ),
                 ],
             ),

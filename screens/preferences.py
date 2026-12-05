@@ -1,3 +1,5 @@
+# LUNARY_DARKMODE_SECUNDARIAS_V1
+from styles.appearance import secondary_colors
 
 import sqlite3
 import flet as ft
@@ -15,6 +17,8 @@ def preferences_view(
     on_back,
     alerts,
 ):
+
+    colors = secondary_colors(page)
 
     preferences = get_preferences()
 
@@ -97,7 +101,7 @@ def preferences_view(
                     "Não foi possível salvar."
                 )
 
-                message.color = "#AD6262"
+                message.color = colors.ERROR
 
             page.update()
 
@@ -199,7 +203,7 @@ def preferences_view(
                 "Não foi possível testar os avisos."
             )
 
-            message.color = "#AD6262"
+            message.color = colors.ERROR
 
         finally:
 

@@ -1,3 +1,5 @@
+# LUNARY_DARKMODE_SECUNDARIAS_V1
+from styles.appearance import secondary_colors
 
 import sqlite3
 import flet as ft
@@ -18,6 +20,8 @@ def wardrobe_view(page: ft.Page, on_back):
     # ==========================
     # ELEMENTOS DINÂMICOS
     # ==========================
+
+    colors = secondary_colors(page)
 
     preview = ft.Column(
         spacing=8,
@@ -41,7 +45,7 @@ def wardrobe_view(page: ft.Page, on_back):
 
     progress_bar = ft.ProgressBar(
         value=0,
-        color="#91AD8A",
+        color=colors.GREEN_PROGRESS,
         bgcolor=colors.SECONDARY,
     )
 
@@ -74,7 +78,7 @@ def wardrobe_view(page: ft.Page, on_back):
         except ValueError as error:
 
             message.value = str(error)
-            message.color = "#AD6262"
+            message.color = colors.ERROR
 
         except sqlite3.Error:
 
@@ -83,7 +87,7 @@ def wardrobe_view(page: ft.Page, on_back):
                 "o acessório."
             )
 
-            message.color = "#AD6262"
+            message.color = colors.ERROR
 
         message.visible = True
 
@@ -223,7 +227,7 @@ def wardrobe_view(page: ft.Page, on_back):
                         value=progress,
 
                         color=(
-                            "#91AD8A"
+                            colors.GREEN_PROGRESS
 
                             if unlocked
 
@@ -293,7 +297,7 @@ def wardrobe_view(page: ft.Page, on_back):
                                     size=14,
 
                                     color=(
-                                        colors.WHITE
+                                        colors.BUTTON_TEXT
 
                                         if unlocked
                                         and not equipped
@@ -308,7 +312,7 @@ def wardrobe_view(page: ft.Page, on_back):
                                     weight=ft.FontWeight.BOLD,
 
                                     color=(
-                                        colors.WHITE
+                                        colors.BUTTON_TEXT
 
                                         if unlocked
                                         and not equipped

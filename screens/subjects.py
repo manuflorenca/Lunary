@@ -1,3 +1,5 @@
+# LUNARY_DARKMODE_SECUNDARIAS_V1
+from styles.appearance import secondary_colors
 
 import sqlite3
 import flet as ft
@@ -110,6 +112,8 @@ def profile_view(page, on_subjects):
 
 def subjects_view(page, on_back):
 
+    colors = secondary_colors(page)
+
     editing_id = None
 
     selected_color = PALETTE[0]
@@ -147,7 +151,7 @@ def subjects_view(page, on_back):
 
     save_label = ft.Text(
         "Criar matéria",
-        color=colors.WHITE,
+        color=colors.BUTTON_TEXT,
         weight=ft.FontWeight.BOLD,
     )
 
@@ -179,7 +183,7 @@ def subjects_view(page, on_back):
                 content=(
                     ft.Icon(
                         ft.Icons.CHECK,
-                        color=colors.TEXT_PRIMARY,
+                        color=colors.SUBJECT_INK,
                         size=20,
                     )
 
@@ -405,7 +409,7 @@ def subjects_view(page, on_back):
 
                                             content=ft.Icon(
                                                 ft.Icons.BOOK_OUTLINED,
-                                                color=colors.TEXT_PRIMARY,
+                                                color=colors.SUBJECT_INK,
                                             ),
                                         ),
 

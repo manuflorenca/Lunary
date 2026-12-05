@@ -9,28 +9,7 @@ from services.settings import get_settings
 from services.statistics import duration_label
 from services.wardrobe import get_wardrobe
 from services.achievements import get_achievements
-
-CREAM = '#F7F4EE'
-WHITE = '#FFFDF9'
-PURPLE = '#756587'
-DEEP = '#59466D'
-LAVENDER = '#E8DEEF'
-MUTED = '#81728C'
-GREEN = '#E3EBDC'
-GREEN_TEXT = '#526E50'
-PINK = '#F4E0E3'
-PINK_TEXT = '#965F60'
-GOLD = '#F4D38E'
-GOLD_TEXT = '#826339'
-
-
-def title(value, size=20, color=DEEP):
-    return ft.Text(value, size=size, color=color, font_family='Fredoka',
-                   weight=ft.FontWeight.BOLD)
-
-
-def small(value, color=MUTED, size=12):
-    return ft.Text(value, color=color, size=size)
+from styles.appearance import get_palette
 
 
 def column(controls, spacing=8):
@@ -38,23 +17,12 @@ def column(controls, spacing=8):
                      horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
 
-def card(controls, background=WHITE, padding=15):
-    return ft.Container(bgcolor=background, padding=padding, border_radius=26,
-                        content=column(controls))
-
-
 def progress(value, color, track):
     return ft.ProgressBar(value=max(0, min(1, value)), height=9, bar_height=9,
                           border_radius=12, track_gap=0, color=color, bgcolor=track)
 
 
-def icon_box(icon, color=PURPLE, background=WHITE, size=40):
-    return ft.Container(width=size, height=size, border_radius=size / 2,
-                        bgcolor=background, alignment=ft.Alignment.CENTER,
-                        content=ft.Icon(icon, color=color, size=size * .53))
-
-
-def moon_phase(index):
+def moon_phase(index, background):
     shapes = [
         '',
         '<path d="M32 6 A26 26 0 0 1 32 58 A20 26 0 0 0 32 6Z"/>',
@@ -70,7 +38,7 @@ def moon_phase(index):
         <circle cx="40" cy="35" r="7"/><circle cx="24" cy="45" r="3"/></g>
         <path d="M53 0Q53 9 62 9Q53 9 53 18Q53 9 44 9Z" fill="#F4D38E"/>
         </svg>'''
-    return ft.Container(width=60, height=60, border_radius=30, bgcolor='#F9F0DB',
+    return ft.Container(width=60, height=60, border_radius=30, bgcolor=background,
                         alignment=ft.Alignment.CENTER,
                         content=ft.Image(src=svg, width=49, height=49))
 
@@ -95,10 +63,28 @@ class AnimatedGreeting(ft.Container):
             return
 
 
-def home_view(page: ft.Page, on_start=None):
+def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
+    p = get_palette(dark)
     fonts = dict(page.fonts or {})
     fonts['Fredoka'] = 'fonts/Fredoka.ttf'
     page.fonts = fonts
+
+    def title(value, size=20, color=None):
+        return ft.Text(value, size=size, color=color or p.text,
+                       font_family='Fredoka', weight=ft.FontWeight.BOLD)
+
+    def small(value, color=None, size=12):
+        return ft.Text(value, color=color or p.muted, size=size)
+
+    def card(controls, background=None, padding=15):
+        return ft.Container(bgcolor=background or p.surface, padding=padding,
+                            border_radius=26, content=column(controls))
+
+    def icon_box(icon, color=None, background=None, size=40):
+        return ft.Container(width=size, height=size, border_radius=size / 2,
+                            bgcolor=background or p.surface,
+                            alignment=ft.Alignment.CENTER,
+                            content=ft.Icon(icon, color=color or p.accent, size=size * .53))
 
     settings = get_settings()
     name = settings['display_name'] or 'estudante'
@@ -109,8 +95,7 @@ def home_view(page: ft.Page, on_start=None):
     journey = get_achievements()
     accessory = get_wardrobe()['equipped_item']
 
-    # Cenário de largura total, com céu e chão em camadas.
-    # O SVG abaixo é somente decoração: não contém a mascote.
+    # Hora do dispositivo e tema visual são independentes.
     def sky_art(night):
         if night:
             sky = '''<path d="M54 9 A26 26 0 1 0 74 48 A24 24 0 0 1 54 9Z" fill="#FFF0C6"/>
@@ -118,18 +103,18 @@ def home_view(page: ft.Page, on_start=None):
             <path d="M33 94q0 5 5 5q-5 0-5 5q0-5-5-5q5 0 5-5Z"/>
             <path d="M255 57q0 5 5 5q-5 0-5 5q0-5-5-5q5 0 5-5Z"/>
             <circle cx="113" cy="18" r="2"/><circle cx="327" cy="105" r="2.5"/></g>'''
-            hill, cloud = '#C7B5DC', '#E9DDEC'
+            hill, cloud = p.night_hills
         else:
             sky = '''<g fill="#F4CC78" stroke="#F4CC78" stroke-width="2.5" stroke-linecap="round">
             <circle cx="52" cy="35" r="20" stroke="none"/>
             <path d="M52 6V0 M52 64v6 M23 35h-6 M81 35h6 M31 14l-5-5 M73 56l5 5 M73 14l5-5 M31 56l-5 5" fill="none"/></g>
             <path d="M255 48Q255 36 269 36Q279 18 292 35Q308 31 315 48Z" fill="#FFFDF9" opacity=".8"/>'''
-            hill, cloud = '#E6DDEB', '#F5E9D8'
+            hill, cloud = p.day_hills
         return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 260" width="360" height="260">
         {sky}
         <path d="M0 186Q45 145 90 184Q151 144 202 187Q285 144 360 184V260H0Z" fill="{hill}" opacity=".8"/>
         <path d="M0 220Q49 188 104 220Q171 187 235 219Q300 190 360 220V260H0Z" fill="{cloud}"/>
-        <path d="M0 247Q80 227 160 247Q250 226 360 247V260H0Z" fill="{CREAM}"/>
+        <path d="M0 247Q80 227 160 247Q250 226 360 247V260H0Z" fill="{p.background}"/>
         </svg>'''
 
     def is_night():
@@ -137,29 +122,26 @@ def home_view(page: ft.Page, on_start=None):
         return h >= 18 or h < 6
 
     def sky_gradient(night):
+        colors = p.night_sky if night else p.day_sky
         return ft.LinearGradient(begin=ft.Alignment.TOP_CENTER,
                                  end=ft.Alignment.BOTTOM_CENTER,
-                                 colors=['#C7B3DC', '#E9DDEC', CREAM] if night else
-                                        ['#C5DDEB', '#F8E9D1', CREAM])
+                                 colors=[*colors, p.background])
 
     night_now = is_night()
     sky_image = ft.Image(src=sky_art(night_now), fit=ft.BoxFit.FILL)
-    sky_label = ft.Icon(ft.Icons.DARK_MODE_ROUNDED if night_now else ft.Icons.WB_SUNNY_ROUNDED,
-                        size=22, color=PURPLE)
-    # SVG explícito para o sol/lua principal evita depender da troca do ícone nativo.
     idle_src = 'luna/luna_idle.webp'
     happy_src = 'luna/luna_celebrating_animated.webp'
     mascot = ft.Image(src=idle_src, width=250, height=250, fit=ft.BoxFit.CONTAIN,
                       error_content=ft.Image(src='luna/luna_front.png', width=250,
                                              height=250, fit=ft.BoxFit.CONTAIN))
     badge = ft.Container(right=9, bottom=15, width=41, height=41, border_radius=23,
-                         bgcolor=accessory.get('color') or LAVENDER,
+                         bgcolor=accessory.get('color') or p.lavender,
                          alignment=ft.Alignment.CENTER,
                          visible=accessory['id'] != 'original',
                          content=ft.Text(accessory.get('icon', ''), size=22))
     message = ft.Text('Você alcançou sua meta!' if ratio >= 1 else
                       'Vamos conquistar mais uma estrelinha?' if today else
-                      'Vamos estudar juntinhos?', color=DEEP, size=13,
+                      'Vamos estudar juntinhos?', color=p.text, size=13,
                       text_align=ft.TextAlign.CENTER)
     messages = ['Au au! Vamos estudar?', 'Você está indo muito bem!',
                 'Cada pequeno passo importa.', 'Já bebeu água hoje?',
@@ -195,8 +177,6 @@ def home_view(page: ft.Page, on_start=None):
                         night_now = night
                         self.gradient = sky_gradient(night)
                         sky_image.src = sky_art(night)
-                        sky_label.icon = (ft.Icons.DARK_MODE_ROUNDED if night else
-                                          ft.Icons.WB_SUNNY_ROUNDED)
                         changed = True
                     if mascot.src == happy_src and time.monotonic() >= happy_until:
                         mascot.src = idle_src
@@ -207,17 +187,26 @@ def home_view(page: ft.Page, on_start=None):
             except asyncio.CancelledError:
                 return
 
+    logo_image = ft.Image(src='brand/lunary_horizontal.png', width=180, height=53,
+                          fit=ft.BoxFit.CONTAIN)
     logo = ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
-        ft.Image(src='brand/lunary_horizontal.png', width=180, height=53,
-                 fit=ft.BoxFit.CONTAIN),
-        ft.Container(width=42, height=42, border_radius=24, bgcolor='#F1E9F3',
-                     alignment=ft.Alignment.CENTER, content=sky_label),
+        ft.Container(bgcolor=p.logo_surface if dark else None,
+                     border_radius=18, padding=5 if dark else 0,
+                     content=logo_image),
+        ft.Container(width=44, height=44, border_radius=24,
+                     bgcolor=p.surface if dark else '#F1E9F3',
+                     alignment=ft.Alignment.CENTER,
+                     tooltip='Ativar modo claro' if dark else 'Ativar modo escuro',
+                     on_click=on_toggle_theme,
+                     content=ft.Icon(ft.Icons.WB_SUNNY_ROUNDED if dark else
+                                     ft.Icons.DARK_MODE_ROUNDED,
+                                     size=23, color=p.accent)),
     ])
     greeting = AnimatedGreeting(opacity=0, offset=ft.Offset(0, .18),
         animate_opacity=650,
         animate_offset=ft.Animation(750, ft.AnimationCurve.EASE_OUT_CUBIC),
-        content=column([title(f'Olá, {name}!', 30, PURPLE),
-                        small('Mais um dia para brilhar.', DEEP, 13)], 3))
+        content=column([title(f'Olá, {name}!', 30, p.accent),
+                        small('Mais um dia para brilhar.', p.text, 13)], 3))
 
     scene = ft.Stack(height=260, controls=[
         ft.Container(left=0, right=0, top=0, bottom=0, content=sky_image),
@@ -232,19 +221,19 @@ def home_view(page: ft.Page, on_start=None):
                                       controls=[mascot, badge])),
     ])
     hero = LivingHome(gradient=sky_gradient(night_now), content=column([
-        ft.Container(padding=ft.Padding(left=24, top=18, right=24, bottom=0), content=column([logo, greeting], 9)),
+        ft.Container(padding=ft.Padding(left=24, top=18, right=24, bottom=0),
+                     content=column([logo, greeting], 9)),
         scene,
-        ft.Container(bgcolor=CREAM, padding=ft.Padding(left=24, top=0, right=24, bottom=8),
+        ft.Container(bgcolor=p.background, padding=ft.Padding(left=24, top=0, right=24, bottom=8),
             content=ft.Column(spacing=5, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[title('Luna', 23, PURPLE), message,
-                          ft.Container(bgcolor=LAVENDER, border_radius=20, padding=6,
+                controls=[title('Luna', 23, p.accent), message,
+                          ft.Container(bgcolor=p.lavender, border_radius=20, padding=6,
                               content=ft.Row(tight=True, spacing=5, controls=[
-                                  ft.Icon(ft.Icons.PETS, size=13, color=PURPLE),
-                                  small(accessory['name'], PURPLE, 11)])),
-                          small('Toque na Luna para interagir', MUTED, 10)])),
+                                  ft.Icon(ft.Icons.PETS, size=13, color=p.accent),
+                                  small(accessory['name'], p.accent, 11)])),
+                          small('Toque na Luna para interagir', p.muted, 10)])),
     ], 0))
 
-    # Dados existentes, sem alterar o SQLite.
     def metric(icon, value, label, subtitle, bg, fg):
         return ft.Container(expand=True, bgcolor=bg, padding=13, border_radius=26,
             content=column([ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -253,42 +242,42 @@ def home_view(page: ft.Page, on_start=None):
 
     summary = ft.Row(spacing=10, controls=[
         metric(ft.Icons.ACCESS_TIME, duration_label(today), 'Estudado hoje',
-               'Seu tempo floresce', GREEN, GREEN_TEXT),
+               'Seu tempo floresce', p.green, p.green_text),
         metric(ft.Icons.LOCAL_FIRE_DEPARTMENT,
                f'{streak} ' + ('dia' if streak == 1 else 'dias'),
-               'Minha sequência', 'Cultivando hábitos', PINK, PINK_TEXT)])
+               'Minha sequência', 'Cultivando hábitos', p.pink, p.pink_text)])
 
     start = ft.Container(border_radius=26, padding=15, on_click=on_start,
         gradient=ft.LinearGradient(begin=ft.Alignment.CENTER_LEFT, end=ft.Alignment.CENTER_RIGHT,
-                                   colors=[PURPLE, '#9780AD']),
+                                   colors=[p.button_start, p.button_end]),
         content=ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=8,
-                       controls=[ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color=WHITE, size=24),
-                                 title('Começar a estudar', 18, WHITE)]))
+                       controls=[ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color=p.button_text, size=24),
+                                 title('Começar a estudar', 18, p.button_text)]))
 
     goal_card = card([
-        ft.Row(controls=[ft.Icon(ft.Icons.STAR_ROUNDED, color=GOLD_TEXT, size=26),
-                         ft.Container(expand=True, content=title('Minha meta diária', 19, GOLD_TEXT)),
-                         title(f'{int(ratio * 100)}%', 21, GOLD_TEXT)]),
-        progress(ratio, '#C8A361', '#EEDDBB'),
-        small(f'{duration_label(today)} de {duration_label(goal)}', GOLD_TEXT, 13),
+        ft.Row(controls=[ft.Icon(ft.Icons.STAR_ROUNDED, color=p.gold_text, size=26),
+                         ft.Container(expand=True, content=title('Minha meta diária', 19, p.gold_text)),
+                         title(f'{int(ratio * 100)}%', 21, p.gold_text)]),
+        progress(ratio, p.gold_fill, p.gold_track),
+        small(f'{duration_label(today)} de {duration_label(goal)}', p.gold_text, 13),
         small('Meta concluída! Parabéns!' if ratio >= 1 else
-              f'Faltam {duration_label(max(0, goal - today))} para sua meta.', GOLD_TEXT),
-    ], '#FFF5DE')
+              f'Faltam {duration_label(max(0, goal - today))} para sua meta.', p.gold_text),
+    ], p.gold_surface)
 
     level = journey['level']
     next_level = journey['next_level']
     level_card = card([
-        ft.Row(spacing=12, controls=[moon_phase(journey['level_index']),
-            ft.Column(expand=True, spacing=4, controls=[small('MINHA JORNADA LUNAR', PURPLE, 10),
+        ft.Row(spacing=12, controls=[moon_phase(journey['level_index'], p.gold_surface),
+            ft.Column(expand=True, spacing=4, controls=[small('MINHA JORNADA LUNAR', p.accent, 10),
                 title(level['name'], 23),
                 small(f"Nível {journey['level_index'] + 1} · {duration_label(journey['total'])}")])]),
-        progress(journey['progress'], '#9B89B3', CREAM),
+        progress(journey['progress'], p.progress, p.background),
         ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
-            small('Próxima fase' if next_level else 'Nível máximo', PURPLE),
-            title(f"{int(journey['progress'] * 100)}%", 15, PURPLE)]),
+            small('Próxima fase' if next_level else 'Nível máximo', p.accent),
+            title(f"{int(journey['progress'] * 100)}%", 15, p.accent)]),
         small(f"Faltam {duration_label(journey['remaining'])} para {next_level['name']}." if next_level
-              else 'Você alcançou a Lua cheia!', DEEP),
-    ], LAVENDER)
+              else 'Você alcançou a Lua cheia!', p.text),
+    ], p.lavender)
 
     badge_icons = {'Primeiros passos': ft.Icons.PETS, 'Ao luar': ft.Icons.DARK_MODE_ROUNDED,
                    'Constelação': ft.Icons.AUTO_AWESOME, 'Mente curiosa': ft.Icons.BOOK_OUTLINED,
@@ -301,24 +290,24 @@ def home_view(page: ft.Page, on_start=None):
         medals.append(ft.Container(tooltip=b['name'] + ' — ' + b.get('description', ''),
             content=ft.Column(spacing=4, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[ft.Container(width=40, height=40, padding=2, border_radius=22,
-                            bgcolor='#D5B980' if ok else '#E7E0DB',
+                            bgcolor=p.gold_fill if ok else p.track,
                             content=icon_box(badge_icons.get(b['name'], ft.Icons.STAR_ROUNDED),
-                                             PURPLE if ok else '#BDB3BC',
-                                             LAVENDER if ok else '#F2EEE9', 36)),
+                                             p.accent if ok else p.locked_text,
+                                             p.lavender if ok else p.locked_surface, 36)),
                           ft.Icon(ft.Icons.CHECK if ok else ft.Icons.LOCK_OUTLINE,
-                                  size=12, color='#B29A64' if ok else '#BDB3BC')])))
+                                  size=12, color=p.gold_text if ok else p.locked_text)])))
     achievements = card([
-        ft.Row(controls=[ft.Icon(ft.Icons.PETS, color=PURPLE, size=24),
+        ft.Row(controls=[ft.Icon(ft.Icons.PETS, color=p.accent, size=24),
                          ft.Container(expand=True, content=title('Minhas estrelinhas', 19)),
-                         small(f'{unlocked}/{len(badges)}', PURPLE)]),
+                         small(f'{unlocked}/{len(badges)}', p.accent)]),
         ft.Row(spacing=7, wrap=True, alignment=ft.MainAxisAlignment.CENTER, controls=medals),
-        progress(unlocked / max(1, len(badges)), '#A894BB', '#EEE7F1'),
-        small('Pequenas vitórias, grandes jornadas.', PURPLE),
-        small('Veja sua coleção em Perfil → Minha jornada lunar.', MUTED, 10),
+        progress(unlocked / max(1, len(badges)), p.progress, p.track),
+        small('Pequenas vitórias, grandes jornadas.', p.accent),
+        small('Veja sua coleção em Perfil → Minha jornada lunar.', p.muted, 10),
     ])
 
     return ft.Column(expand=True, spacing=0, scroll=ft.ScrollMode.AUTO,
                      horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-                     controls=[hero, ft.Container(bgcolor=CREAM,
+                     controls=[hero, ft.Container(bgcolor=p.background,
                          padding=ft.Padding(left=24, top=4, right=24, bottom=24),
                          content=column([start, goal_card, summary, level_card, achievements], 12))])

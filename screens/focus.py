@@ -4,6 +4,7 @@ import sqlite3
 from datetime import datetime
 
 import flet as ft
+from styles.appearance import get_palette
 
 from services.timer import StudyTimer
 from services.pomodoro import PomodoroCycle
@@ -75,6 +76,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
     fonts = dict(page.fonts or {})
     fonts[TITLE_FONT] = "fonts/Fredoka.ttf"
     page.fonts = fonts
+
+    dark_enabled = False
+    palette = get_palette(False)
 
     timer = StudyTimer()
 
@@ -244,10 +248,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         night = is_night_time()
 
-        if night == last_night:
+        if (night, dark_enabled) == last_night:
             return False
 
-        last_night = night
+        last_night = (night, dark_enabled)
 
         if night:
 
@@ -268,6 +272,12 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             sun_icon.visible = True
 
             sky_clouds.opacity = 0.30
+
+        if dark_enabled:
+            top_color, bottom_color = (
+                palette.night_sky if night else palette.day_sky
+            )
+            sky_clouds.opacity = 0.18 if night else 0.14
 
         scene.gradient = ft.LinearGradient(
             begin=ft.Alignment.TOP_CENTER,
@@ -568,7 +578,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             rows.append(
 
                 ft.Container(
-                    bgcolor=LAVENDER if selected else WHITE,
+                    bgcolor=palette.lavender if selected else palette.surface,
                     border_radius=16,
                     padding=12,
 
@@ -583,7 +593,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                                 width=36,
                                 height=36,
                                 border_radius=13,
-                                bgcolor=item.get("color") or LAVENDER,
+                                bgcolor=item.get("color") or get_palette(False).lavender,
 
                                 alignment=ft.Alignment.CENTER,
 
@@ -597,7 +607,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                             ft.Text(
                                 item["name"],
                                 size=14,
-                                color=DEEP_PURPLE,
+                                color=palette.text,
                                 weight=ft.FontWeight.BOLD,
                                 expand=True,
                             ),
@@ -607,7 +617,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                                 if selected
                                 else ft.Icons.RADIO_BUTTON_UNCHECKED,
 
-                                color=PURPLE,
+                                color=palette.accent,
                                 size=20,
                             ),
                         ],
@@ -620,17 +630,18 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             rows.append(
                 ft.Text(
                     "Crie uma matéria no Perfil.",
-                    color=MUTED,
+                    color=palette.muted,
                 )
             )
 
         dialog = ft.AlertDialog(
             modal=True,
-            bgcolor="#F7F4EE",
+            bgcolor=palette.background,
 
             title=cozy_title(
                 "Vamos estudar o quê?",
                 size=23,
+                color=palette.accent,
             ),
 
             content=ft.Container(
@@ -854,21 +865,21 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         if kind == "short":
 
-            background = GREEN
-            accent = GREEN_TEXT
-            track = "#C0D1BA"
+            background = palette.green
+            accent = palette.green_text
+            track = "#40584B" if dark_enabled else "#C0D1BA"
 
         elif kind == "long":
 
-            background = CREAM_GOLD
-            accent = GOLD_TEXT
-            track = "#E7D5AB"
+            background = palette.gold_surface
+            accent = palette.gold_text
+            track = palette.gold_track if dark_enabled else "#E7D5AB"
 
         else:
 
-            background = LAVENDER
-            accent = PURPLE
-            track = "#D1C2DF"
+            background = palette.lavender
+            accent = palette.accent
+            track = palette.track if dark_enabled else "#D1C2DF"
 
         heading.value = (
             "Hora de descansar"
@@ -946,7 +957,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                 border_radius=10,
 
                 bgcolor=(
-                    "#91AD8A"
+                    (palette.green_text if dark_enabled else "#91AD8A")
                     if n <= completed_focus
                     else accent
                     if n == number
@@ -980,11 +991,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         ]:
 
             control.bgcolor = (
-                PURPLE if selected else LAVENDER
+                palette.accent if selected else palette.lavender
             )
 
             label.color = (
-                WHITE if selected else PURPLE
+                palette.button_text if selected else palette.accent
             )
 
         # Configurações recolhíveis
@@ -1052,10 +1063,13 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         )
 
         start_button.bgcolor = (
-            "#D5C9DF"
+            (palette.track if dark_enabled else "#D5C9DF")
             if start_button.disabled
             else accent
         )
+
+        start_label.color = palette.button_text
+        start_icon.color = palette.button_text
 
         finish_button.visible = active
 
@@ -1596,14 +1610,14 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                 config[key] = value
 
                 settings_message.value = "Preferências salvas!"
-                settings_message.color = GOLD_TEXT
+                settings_message.color = palette.gold_text
 
             except (ValueError, sqlite3.Error):
 
                 e.control.value = previous
 
                 settings_message.value = "Não foi possível salvar."
-                settings_message.color = "#AD6262"
+                settings_message.color = palette.pink_text if dark_enabled else "#AD6262"
 
             value_text.value = f"{config[key]} {unit}"
 
@@ -1910,4 +1924,74 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         ],
     )
 
-    return view, refresh_subjects
+    # Cores fixas da interface, preservadas para restaurar o modo claro.
+    # O ponto de cor da matéria não é modificado pelo tema.
+    dark_palette = get_palette(True)
+    fixed_colors = {
+        "#756587": dark_palette.accent,
+        "#59466D": dark_palette.text,
+        "#81728C": dark_palette.muted,
+        "#E8DEEF": dark_palette.lavender,
+        "#E3EBDC": dark_palette.green,
+        "#526E50": dark_palette.green_text,
+        "#FFF5DE": dark_palette.gold_surface,
+        "#826339": dark_palette.gold_text,
+        "#F7F4EE": dark_palette.background,
+        "#D1C2DF": dark_palette.track,
+        "#C0D1BA": "#40584B",
+        "#E7D5AB": dark_palette.gold_track,
+        "#B99A60": dark_palette.gold_fill,
+        "#EADCB9": dark_palette.gold_track,
+        "#F1E1BC": dark_palette.gold_track,
+        "#AD6262": dark_palette.pink_text,
+        "#A797B9": "#8A769F",
+        "#C9A665": dark_palette.gold_text,
+        "#D5C9DF": dark_palette.track,
+    }
+    original_colors = []
+    seen = set()
+
+    def remember_colors(control):
+        if control is None or id(control) in seen:
+            return
+        seen.add(id(control))
+        if control is subject_dot or control is cycle_dots:
+            return
+        for attr in ("color", "bgcolor", "active_color", "inactive_color"):
+            if control is settings_message and attr == "color":
+                continue
+            value = getattr(control, attr, None)
+            if not isinstance(value, str):
+                continue
+            key = value.upper()
+            if key in ("#FFFDF9", "#FFFFFF"):
+                target = (dark_palette.surface if attr == "bgcolor"
+                          else dark_palette.button_text)
+            else:
+                target = fixed_colors.get(key)
+            if target is not None:
+                original_colors.append((control, attr, value, target))
+        for child in getattr(control, "controls", None) or []:
+            remember_colors(child)
+        remember_colors(getattr(control, "content", None))
+
+    remember_colors(view)
+
+    def set_focus_appearance(dark):
+        nonlocal dark_enabled, palette
+        dark = bool(dark)
+        if dark == dark_enabled:
+            return
+        dark_enabled = dark
+        palette = get_palette(dark)
+        for control, attr, original, target in original_colors:
+            setattr(control, attr, target if dark else original)
+        settings_message.color = (
+            (palette.pink_text if dark else "#AD6262")
+            if settings_message.value == "Não foi possível salvar."
+            else palette.gold_text
+        )
+        # Não altera o timer, a etapa, a matéria ou o estado da sessão.
+        render()
+
+    return view, refresh_subjects, set_focus_appearance

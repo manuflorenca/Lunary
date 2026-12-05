@@ -1,3 +1,5 @@
+# LUNARY_DARKMODE_SECUNDARIAS_V1
+from styles.appearance import secondary_colors
 
 import sqlite3
 import flet as ft
@@ -21,6 +23,8 @@ from services.backup import (
 
 
 def backup_view(page: ft.Page, on_back, picker):
+
+    colors = secondary_colors(page)
 
     selected_raw = None
 
@@ -60,7 +64,7 @@ def backup_view(page: ft.Page, on_back, picker):
         message.visible = bool(text)
 
         message.color = (
-            "#AD6262"
+            colors.ERROR
 
             if error
 
@@ -89,7 +93,7 @@ def backup_view(page: ft.Page, on_back, picker):
                 label,
                 size=14,
                 weight=ft.FontWeight.BOLD,
-                color=foreground or colors.WHITE,
+                color=foreground or colors.BUTTON_TEXT,
                 text_align=ft.TextAlign.CENTER,
             ),
         )
@@ -495,7 +499,7 @@ def backup_view(page: ft.Page, on_back, picker):
                             ft.Icon(
                                 ft.Icons.CHECK_CIRCLE_OUTLINE,
                                 size=36,
-                                color="#678565",
+                                color=colors.SUCCESS,
                             ),
 
                             ft.Text(
@@ -534,14 +538,14 @@ def backup_view(page: ft.Page, on_back, picker):
                             ),
 
                             ft.Divider(
-                                color=colors.WHITE,
+                                color=colors.DIVIDER,
                             ),
 
                             ft.Text(
                                 "Atenção",
                                 size=16,
                                 weight=ft.FontWeight.BOLD,
-                                color="#AD6262",
+                                color=colors.ERROR,
                             ),
 
                             ft.Text(
@@ -564,7 +568,8 @@ def backup_view(page: ft.Page, on_back, picker):
                             button(
                                 "Confirmar restauração",
                                 confirm_import,
-                                background="#AD6262",
+                                background=colors.DANGER_BG,
+                                foreground="#FFFFFF",
                             ),
 
                             button(
@@ -705,7 +710,7 @@ def backup_view(page: ft.Page, on_back, picker):
 
                 ft.Icon(
                     ft.Icons.CHECK_CIRCLE_OUTLINE,
-                    color="#678565",
+                    color=colors.SUCCESS,
                     size=18,
                 ),
 

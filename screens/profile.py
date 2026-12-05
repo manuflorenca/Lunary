@@ -40,6 +40,44 @@ PHOTO_SIZE = 512
 # FOTO DE PERFIL LOCAL
 # ==========================
 
+# LUNARY_DARKMODE_TELAS_V1
+from styles.appearance import get_palette as _get_lunary_palette
+
+_theme_dark = False
+_theme_palette = _get_lunary_palette(False)
+_light_colors = {'PURPLE': '#756587', 'DEEP_PURPLE': '#59466D', 'LAVENDER': '#E8DEEF', 'CREAM': '#F7F4EE', 'WHITE': '#FFFDF9', 'MUTED': '#81728C', 'GREEN': '#E3EBDC', 'GREEN_TEXT': '#526E50', 'PINK': '#F4E0E3', 'PINK_TEXT': '#965F60', 'GOLD': '#F4D38E', 'GOLD_BG': '#FFF5DE', 'GOLD_TEXT': '#826339', 'ERROR': '#AD6262'}
+_palette_fields = {'PURPLE': 'accent', 'DEEP_PURPLE': 'text', 'LAVENDER': 'lavender', 'CREAM': 'background', 'WHITE': 'surface', 'MUTED': 'muted', 'GREEN': 'green', 'GREEN_TEXT': 'green_text', 'PINK': 'pink', 'PINK_TEXT': 'pink_text', 'GOLD': 'gold_text', 'GOLD_BG': 'gold_surface', 'GOLD_TEXT': 'gold_text', 'ERROR': 'pink_text'}
+
+
+def _set_screen_palette(page):
+    global _theme_dark, _theme_palette
+    _theme_dark = page.theme_mode == ft.ThemeMode.DARK
+    _theme_palette = _get_lunary_palette(_theme_dark)
+    for name, field in _palette_fields.items():
+        globals()[name] = (getattr(_theme_palette, field) if _theme_dark else _light_colors[name])
+
+
+def _shade(light, dark):
+    return dark if _theme_dark else light
+
+
+def _button_ink():
+    return _theme_palette.button_text if _theme_dark else _light_colors['WHITE']
+
+
+def _subject_ink(background):
+    # Ícone legível sobre a cor escolhida pelo usuário, sem recolorir a matéria.
+    if not _theme_dark:
+        return DEEP_PURPLE
+    try:
+        rgb = [int(background[i:i+2], 16)/255 for i in (1, 3, 5)]
+        linear = [x/12.92 if x <= .04045 else ((x+.055)/1.055)**2.4 for x in rgb]
+        luminance = sum(x*w for x,w in zip(linear, (.2126,.7152,.0722)))
+        return '#211E2C' if luminance > .22 else '#F0E5F6'
+    except (ValueError, TypeError, IndexError):
+        return _theme_palette.text
+
+
 def ensure_photo_table(db):
     db.execute("""
         CREATE TABLE IF NOT EXISTS profile_photo (
@@ -114,12 +152,16 @@ def register_font(page):
         page.fonts = fonts
 
 
-def title(value, size=20, color=PURPLE, **kwargs):
+def title(value, size=20, color=None, **kwargs):
+    if color is None:
+        color = PURPLE
     return ft.Text(value, size=size, color=color,
                    font_family="Fredoka", weight=ft.FontWeight.BOLD, **kwargs)
 
 
-def note(value, size=12, color=MUTED, **kwargs):
+def note(value, size=12, color=None, **kwargs):
+    if color is None:
+        color = MUTED
     return ft.Text(value, size=size, color=color, **kwargs)
 
 
@@ -128,18 +170,28 @@ def column(controls, spacing=10):
                      horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
 
-def card(controls, background=WHITE, padding=15):
+def card(controls, background=None, padding=15):
+    if background is None:
+        background = WHITE
     return ft.Container(bgcolor=background, border_radius=26,
                         padding=padding, content=column(controls))
 
 
-def icon_box(icon, bg=LAVENDER, fg=PURPLE, size=44):
+def icon_box(icon, bg=None, fg=None, size=44):
+    if bg is None:
+        bg = LAVENDER
+    if fg is None:
+        fg = PURPLE
     return ft.Container(width=size, height=size, border_radius=16,
                         bgcolor=bg, alignment=ft.Alignment.CENTER,
                         content=ft.Icon(icon, size=22, color=fg))
 
 
-def progress_bar(value, color=PURPLE, background=LAVENDER):
+def progress_bar(value, color=None, background=None):
+    if color is None:
+        color = PURPLE
+    if background is None:
+        background = LAVENDER
     return ft.ProgressBar(value=max(0, min(1, value)), height=9,
                           bar_height=9, border_radius=12, track_gap=0,
                           color=color, bgcolor=background)
@@ -148,7 +200,7 @@ def progress_bar(value, color=PURPLE, background=LAVENDER):
 def primary_button(label, action):
     return ft.Container(bgcolor=PURPLE, border_radius=22, padding=14,
         alignment=ft.Alignment.CENTER, on_click=action,
-        content=title(label, 16, WHITE, text_align=ft.TextAlign.CENTER))
+        content=title(label, 16, _button_ink(), text_align=ft.TextAlign.CENTER))
 
 
 # O main.py usa esta função para inserir atalhos extras.
@@ -196,7 +248,7 @@ def moon_image(level_index, size=51):
 
 def avatar(name, photo, size=134):
     initial = (name.strip() or "Estudante")[0].upper()
-    fallback = ft.Container(bgcolor="#E5D7ED", alignment=ft.Alignment.CENTER,
+    fallback = ft.Container(bgcolor=_shade('#E5D7ED', '#403452'), alignment=ft.Alignment.CENTER,
                             content=title(initial, int(size * .48), DEEP_PURPLE))
     inside = (ft.Image(src=photo, width=size-8, height=size-8,
                        fit=ft.BoxFit.COVER, error_content=fallback)
@@ -204,13 +256,14 @@ def avatar(name, photo, size=134):
     return ft.Container(width=size, height=size, border_radius=size/2,
         bgcolor=WHITE, padding=4, content=ft.Container(
             border_radius=size/2, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
-            bgcolor="#E5D7ED", alignment=ft.Alignment.CENTER, content=inside))
+            bgcolor=_shade('#E5D7ED', '#403452'), alignment=ft.Alignment.CENTER, content=inside))
 
 
 # ==========================
 # TELA DE PERFIL
 # ==========================
 def profile_view(page: ft.Page, on_subjects, on_goals):
+    _set_screen_palette(page)
     register_font(page)
     settings = get_settings()
     journey = get_achievements()
@@ -233,9 +286,9 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
         busy = False
         field = ft.TextField(label="Como podemos chamar você?",
             value=get_settings()["display_name"], max_length=40,
-            color=DEEP_PURPLE, filled=True, fill_color="#F8F4FA",
+            color=DEEP_PURPLE, filled=True, fill_color=_shade('#F8F4FA', '#352D44'),
             border=ft.OutlineInputBorder(border_radius=16,
-                side=ft.BorderSide(width=1, color="#DFD5E8")))
+                side=ft.BorderSide(width=1, color=_shade('#DFD5E8', '#60536E'))))
         preview = ft.Container(alignment=ft.Alignment.CENTER,
                                content=avatar(field.value or "", draft_photo, 112))
         error = note("", color=ERROR, visible=False)
@@ -341,26 +394,26 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
     scene = ft.Container(height=172, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
         gradient=ft.LinearGradient(begin=ft.Alignment.TOP_CENTER,
                                    end=ft.Alignment.BOTTOM_CENTER,
-                                   colors=["#BBA7D0", "#F1E5F0"]),
+                                   colors=[_shade('#BBA7D0', '#403452'), _shade('#F1E5F0', '#352D44')]),
         content=ft.Stack(height=172, controls=[
             ft.Container(top=15, left=19, content=ft.Icon(
                 ft.Icons.DARK_MODE_ROUNDED, size=39, color="#FFF0C6")),
             ft.Container(top=13, right=57, content=note("✦", 19, GOLD)),
-            ft.Container(top=62, right=25, content=note("✦", 13, WHITE)),
-            ft.Container(top=94, left=23, content=note("✦", 14, WHITE)),
+            ft.Container(top=62, right=25, content=note("✦", 13, "#FFFDF9")),
+            ft.Container(top=94, left=23, content=note("✦", 14, "#FFFDF9")),
             ft.Container(left=0, right=0, bottom=0, height=65,
-                         content=ft.Image(src="brand/lunary_clouds.png", fit=ft.BoxFit.FILL, opacity=.65)),
+                         content=ft.Image(src="brand/lunary_clouds.png", fit=ft.BoxFit.FILL, opacity=.18 if _theme_dark else .65)),
             ft.Container(left=0, right=0, top=0, height=172, alignment=ft.Alignment.CENTER,
                 on_click=edit_profile, content=ft.Stack(width=144, height=144,
                     alignment=ft.Alignment.CENTER, controls=[portrait,
                         ft.Container(right=2, bottom=2, width=35, height=35,
                             bgcolor=PURPLE, border_radius=20, alignment=ft.Alignment.CENTER,
-                            content=ft.Icon(ft.Icons.CAMERA_ALT_OUTLINED, size=18, color=WHITE))])),
+                            content=ft.Icon(ft.Icons.CAMERA_ALT_OUTLINED, size=18, color=_button_ink()))])),
             ft.Container(top=5, right=5, content=ft.IconButton(
                 icon=ft.Icons.EDIT_OUTLINED, icon_color=DEEP_PURPLE,
                 tooltip="Editar perfil", on_click=edit_profile)),
         ]))
-    identity = ft.Container(bgcolor="#F1E5F0", border_radius=30,
+    identity = ft.Container(bgcolor=_shade('#F1E5F0', '#352D44'), border_radius=30,
         clip_behavior=ft.ClipBehavior.ANTI_ALIAS, content=column([
             scene,
             ft.Container(padding=14, content=ft.Column(spacing=5,
@@ -380,7 +433,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
                 note(f"MINHA JORNADA · NÍVEL {level_index + 1}", 10, PURPLE),
                 title(journey["level"]["name"], 23, DEEP_PURPLE), note(remaining_text, 11, PURPLE)]),
         ]),
-        progress_bar(journey["progress"], "#9B89B3", CREAM),
+        progress_bar(journey["progress"], _shade('#9B89B3', '#B9A1D2'), CREAM),
         ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
             note("Próxima fase" if next_level else "Nível máximo", 11, PURPLE),
             title(f'{int(journey["progress"] * 100)}%', 15)]),
@@ -390,7 +443,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
         "Constelação": ft.Icons.AUTO_AWESOME, "Mente curiosa": ft.Icons.BOOK_OUTLINED,
         "Ritual de foco": ft.Icons.TIMER_OUTLINED, "Brilho lunar": ft.Icons.EMOJI_EVENTS}
     badge_colors = [(LAVENDER, PURPLE), (GOLD_BG, GOLD_TEXT), (PINK, PINK_TEXT),
-                    (GREEN, GREEN_TEXT), ("#E1E8F2", "#7188A3"), (GOLD_BG, GOLD_TEXT)]
+                    (GREEN, GREEN_TEXT), (_shade('#E1E8F2', '#344251'), _shade('#7188A3', '#B5C6E3')), (GOLD_BG, GOLD_TEXT)]
     medals = []
     for i, badge in enumerate(badges):
         earned = badge["unlocked"]
@@ -398,18 +451,18 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
         medals.append(ft.Container(tooltip=f'{badge["name"]} — {badge["description"]}',
             content=ft.Column(spacing=4, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[ft.Container(width=39, height=39, padding=2, border_radius=22,
-                    bgcolor="#D5B980" if earned else "#E7E0DB",
-                    content=ft.Container(border_radius=22, bgcolor=bg if earned else "#F2EEE9",
+                    bgcolor=_shade('#D5B980', '#E2BD75') if earned else _shade('#E7E0DB', '#494056'),
+                    content=ft.Container(border_radius=22, bgcolor=bg if earned else _shade('#F2EEE9', '#3C3548'),
                         alignment=ft.Alignment.CENTER, content=ft.Icon(
                             badge_icons.get(badge["name"], ft.Icons.STAR_ROUNDED),
-                            size=20, color=fg if earned else "#AFA4B1"))),
+                            size=20, color=fg if earned else _shade('#AFA4B1', '#B7A9C6')))),
                     ft.Icon(ft.Icons.CHECK if earned else ft.Icons.LOCK_OUTLINE,
-                            size=12, color=GOLD_TEXT if earned else "#AFA4B1")])))
+                            size=12, color=GOLD_TEXT if earned else _shade('#AFA4B1', '#B7A9C6'))])))
     collection = card([
         ft.Row(controls=[ft.Container(expand=True, content=title("Minhas estrelinhas", 19)),
                          title(f"{unlocked}/{len(badges)}", 16)]),
         ft.Row(spacing=6, wrap=True, alignment=ft.MainAxisAlignment.CENTER, controls=medals),
-        progress_bar(unlocked / max(len(badges), 1), "#A894BB", "#EEE7F1"),
+        progress_bar(unlocked / max(len(badges), 1), _shade('#A894BB', '#B9A1D2'), _shade('#EEE7F1', '#494056')),
         note(f'{wardrobe["unlocked_count"]} de {len(wardrobe["items"])} acessórios desbloqueados.'),
         note("Explore sua coleção nos atalhos abaixo.", 11)])
 
@@ -423,7 +476,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
             ft.Row(controls=[ft.Column(expand=True, spacing=3, controls=[
                 title("Meu perfil", 30), note("Seu cantinho no Lunary.", 13)]),
-                ft.Icon(ft.Icons.AUTO_AWESOME, size=27, color="#C9A665")]),
+                ft.Icon(ft.Icons.AUTO_AWESOME, size=27, color=_shade('#C9A665', '#F4D38E'))]),
             identity, lunar_card,
             ft.Row(spacing=10, controls=[
                 metric(duration_label(journey["total"]), "Tempo acumulado", ft.Icons.ACCESS_TIME, GREEN, GREEN_TEXT),
@@ -438,6 +491,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
 # TELA DE METAS (PRESERVADA)
 # ==========================
 def goals_view(page: ft.Page, on_back):
+    _set_screen_palette(page)
     register_font(page)
     selected_minutes = get_settings()["daily_goal_minutes"]
     saved_minutes = selected_minutes
@@ -446,7 +500,7 @@ def goals_view(page: ft.Page, on_back):
     studied_text = note("", 13, GREEN_TEXT)
     motivation = note("", 13, PURPLE, expand=True)
     message = note("", 12, PURPLE, visible=False, text_align=ft.TextAlign.CENTER)
-    bar = progress_bar(0, "#91AD8A", "#D5E0D0")
+    bar = progress_bar(0, _shade('#91AD8A', '#B3D0AE'), _shade('#D5E0D0', '#40554A'))
     presets = ft.Row(spacing=5)
 
     def show_message(value, error=False):
@@ -479,7 +533,7 @@ def goals_view(page: ft.Page, on_back):
 
     slider = ft.Slider(min=MIN_GOAL, max=MAX_GOAL,
         divisions=(MAX_GOAL - MIN_GOAL) // 15, value=selected_minutes,
-        active_color="#C8A361", inactive_color="#EEDDBB", on_change=slider_changed)
+        active_color=_shade('#C8A361', '#E2BD75'), inactive_color=_shade('#EEDDBB', '#5C4D38'), on_change=slider_changed)
 
     def preset_handler(minutes):
         async def handler(e):
@@ -490,7 +544,7 @@ def goals_view(page: ft.Page, on_back):
         presets.controls = [ft.Container(expand=True, padding=9, border_radius=14,
             bgcolor=GOLD_TEXT if value == selected_minutes else WHITE,
             alignment=ft.Alignment.CENTER, on_click=preset_handler(value),
-            content=title(label, 13, WHITE if value == selected_minutes else GOLD_TEXT))
+            content=title(label, 13, _button_ink() if value == selected_minutes else GOLD_TEXT))
             for value, label in [(30, "30 min"), (60, "1h"), (120, "2h"), (240, "4h")]]
 
     async def save_goal(e):

@@ -48,8 +48,48 @@ FALLBACK_COLORS = [
 # TIPOGRAFIA
 # ==========================
 
-def cozy_title(text, size=20, color=PURPLE):
+# LUNARY_DARKMODE_TELAS_V1
+from styles.appearance import get_palette as _get_lunary_palette
 
+_theme_dark = False
+_theme_palette = _get_lunary_palette(False)
+_light_colors = {'PURPLE': '#756587', 'DEEP_PURPLE': '#59466D', 'LAVENDER': '#E8DEEF', 'GREEN': '#E3EBDC', 'GREEN_TEXT': '#526E50', 'PINK': '#F4E0E3', 'PINK_TEXT': '#965F60', 'GOLD': '#F4D38E', 'GOLD_TEXT': '#826339', 'CREAM_GOLD': '#FFF5DE', 'MUTED': '#81728C', 'WHITE': '#FFFDF9'}
+_palette_fields = {'PURPLE': 'accent', 'DEEP_PURPLE': 'text', 'LAVENDER': 'lavender', 'GREEN': 'green', 'GREEN_TEXT': 'green_text', 'PINK': 'pink', 'PINK_TEXT': 'pink_text', 'GOLD': 'gold_text', 'GOLD_TEXT': 'gold_text', 'CREAM_GOLD': 'gold_surface', 'MUTED': 'muted', 'WHITE': 'surface'}
+
+
+def _set_screen_palette(page):
+    global _theme_dark, _theme_palette
+    _theme_dark = page.theme_mode == ft.ThemeMode.DARK
+    _theme_palette = _get_lunary_palette(_theme_dark)
+    for name, field in _palette_fields.items():
+        globals()[name] = (getattr(_theme_palette, field) if _theme_dark else _light_colors[name])
+
+
+def _shade(light, dark):
+    return dark if _theme_dark else light
+
+
+def _button_ink():
+    return _theme_palette.button_text if _theme_dark else _light_colors['WHITE']
+
+
+def _subject_ink(background):
+    # Ícone legível sobre a cor escolhida pelo usuário, sem recolorir a matéria.
+    if not _theme_dark:
+        return DEEP_PURPLE
+    try:
+        rgb = [int(background[i:i+2], 16)/255 for i in (1, 3, 5)]
+        linear = [x/12.92 if x <= .04045 else ((x+.055)/1.055)**2.4 for x in rgb]
+        luminance = sum(x*w for x,w in zip(linear, (.2126,.7152,.0722)))
+        return '#211E2C' if luminance > .22 else '#F0E5F6'
+    except (ValueError, TypeError, IndexError):
+        return _theme_palette.text
+
+
+def cozy_title(text, size=20, color=None):
+
+    if color is None:
+        color = PURPLE
     return ft.Text(
         text,
         font_family=TITLE_FONT,
@@ -59,8 +99,10 @@ def cozy_title(text, size=20, color=PURPLE):
     )
 
 
-def small_text(text, color=MUTED, size=12):
+def small_text(text, color=None, size=12):
 
+    if color is None:
+        color = MUTED
     return ft.Text(
         text,
         size=size,
@@ -72,8 +114,10 @@ def small_text(text, color=MUTED, size=12):
 # CARTÕES REUTILIZÁVEIS
 # ==========================
 
-def cozy_card(controls, background=WHITE, padding=16):
+def cozy_card(controls, background=None, padding=16):
 
+    if background is None:
+        background = WHITE
     return ft.Container(
         bgcolor=background,
         border_radius=28,
@@ -109,8 +153,10 @@ def icon_circle(icon, color, background, size=42):
     )
 
 
-def section_header(title, icon, color=PURPLE):
+def section_header(title, icon, color=None):
 
+    if color is None:
+        color = PURPLE
     return ft.Row(
         spacing=8,
 
@@ -217,7 +263,7 @@ def donut_chart(items, total):
             <circle cx="80" cy="80"
                 r="{radius}"
                 fill="none"
-                stroke="#EEE7F1"
+                stroke="{_theme_palette.track}"
                 stroke-width="17"/>
 
             {''.join(segments)}
@@ -297,6 +343,7 @@ def statistics_view(
 
     # Registrar Fredoka sem remover Nunito
 
+    _set_screen_palette(page)
     fonts = dict(page.fonts or {})
 
     if fonts.get(TITLE_FONT) != "fonts/Fredoka.ttf":
@@ -392,7 +439,7 @@ def statistics_view(
                     size=14,
 
                     color=(
-                        WHITE
+                        _button_ink()
                         if p == selected_period
                         else PURPLE
                     ),
@@ -417,8 +464,8 @@ def statistics_view(
                 end=ft.Alignment.BOTTOM_RIGHT,
 
                 colors=[
-                    "#E4D8ED",
-                    "#F0E6F2",
+                    _shade('#E4D8ED', '#403452'),
+                    _shade('#F0E6F2', '#352D44'),
                 ],
             ),
 
@@ -448,7 +495,7 @@ def statistics_view(
                             icon_circle(
                                 ft.Icons.DARK_MODE_ROUNDED,
                                 PURPLE,
-                                "#F8F1E9",
+                                _shade('#F8F1E9', '#2C2838'),
                                 size=40,
                             ),
                         ],
@@ -481,7 +528,7 @@ def statistics_view(
                     ),
 
                     ft.Divider(
-                        color="#D6C8E0",
+                        color=_shade('#D6C8E0', '#494056'),
                         height=10,
                     ),
 
@@ -493,7 +540,7 @@ def statistics_view(
                             ft.Icon(
                                 ft.Icons.AUTO_AWESOME,
                                 size=18,
-                                color="#B89A60",
+                                color=_shade('#B89A60', '#F4D38E'),
                             ),
 
                             ft.Text(
@@ -634,7 +681,7 @@ def statistics_view(
                     fill.bgcolor = (
                         PURPLE
                         if i == index
-                        else "#B9A5CF"
+                        else _shade('#B9A5CF', '#A994BB')
                     )
 
                     label_controls[i].color = (
@@ -678,7 +725,7 @@ def statistics_view(
                 bgcolor=(
                     PURPLE
                     if index == selected_index
-                    else "#B9A5CF"
+                    else _shade('#B9A5CF', '#A994BB')
                 ),
 
                 border_radius=10,
@@ -745,7 +792,7 @@ def statistics_view(
                                     width=22,
                                     height=chart_height,
                                     border_radius=12,
-                                    bgcolor="#F0EAF4",
+                                    bgcolor=_shade('#F0EAF4', '#494056'),
                                 ),
 
                                 fill,
@@ -797,7 +844,7 @@ def statistics_view(
             small_text(chart_subtitle),
 
             ft.Container(
-                bgcolor="#F6F1F8",
+                bgcolor=_shade('#F6F1F8', '#352D44'),
                 border_radius=15,
                 padding=10,
 
@@ -809,7 +856,7 @@ def statistics_view(
                         ft.Icon(
                             ft.Icons.AUTO_AWESOME,
                             size=17,
-                            color="#B89A60",
+                            color=_shade('#B89A60', '#F4D38E'),
                         ),
 
                         ft.Text(
@@ -904,7 +951,7 @@ def statistics_view(
             controls.append(
 
                 ft.Container(
-                    bgcolor="#F3EDF6",
+                    bgcolor=_shade('#F3EDF6', '#352D44'),
                     border_radius=18,
                     padding=15,
 
@@ -957,7 +1004,7 @@ def statistics_view(
                 controls.append(
 
                     ft.Container(
-                        bgcolor="#F8F5F5",
+                        bgcolor=_shade('#F8F5F5', '#352D44'),
                         border_radius=19,
                         padding=12,
 
@@ -1000,7 +1047,7 @@ def statistics_view(
                                 cozy_progress(
                                     percentage,
                                     subject_color,
-                                    "#EDE8EE",
+                                    _shade('#EDE8EE', '#494056'),
                                 ),
 
                                 small_text(
@@ -1227,7 +1274,7 @@ def statistics_view(
                     ft.Icon(
                         ft.Icons.AUTO_AWESOME,
                         size=28,
-                        color="#C9A665",
+                        color=_shade('#C9A665', '#F4D38E'),
                     ),
                 ],
             ),

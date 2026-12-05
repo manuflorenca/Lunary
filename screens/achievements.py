@@ -1,3 +1,5 @@
+# LUNARY_DARKMODE_SECUNDARIAS_V1
+from styles.appearance import secondary_colors
 
 import flet as ft
 
@@ -12,6 +14,8 @@ from services.statistics import duration_label
 
 
 def achievements_view(page: ft.Page, on_back):
+
+    colors = secondary_colors(page)
 
     data = get_achievements()
 
@@ -220,7 +224,7 @@ def achievements_view(page: ft.Page, on_back):
                             else ft.Icons.LOCK_OUTLINE,
 
                             color=(
-                                "#678565"
+                                colors.SUCCESS
 
                                 if unlocked
 
@@ -309,7 +313,7 @@ def achievements_view(page: ft.Page, on_back):
                         value=badge_progress,
 
                         color=(
-                            "#91AD8A"
+                            colors.GREEN_PROGRESS
 
                             if unlocked
 
@@ -328,7 +332,7 @@ def achievements_view(page: ft.Page, on_back):
                         else ft.Icons.LOCK_OUTLINE,
 
                         color=(
-                            "#678565"
+                            colors.SUCCESS
 
                             if unlocked
 
@@ -495,7 +499,7 @@ def achievements_view(page: ft.Page, on_back):
 
             ft.ProgressBar(
                 value=unlocked_count / len(badges),
-                color="#91AD8A",
+                color=colors.GREEN_PROGRESS,
                 bgcolor=colors.SECONDARY,
             ),
 
