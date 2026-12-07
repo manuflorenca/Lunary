@@ -92,6 +92,9 @@ def preferences_view(
 
                 preferences[key] = value
 
+                if key == "sound" and not value and alerts is not None:
+                    alerts.request_stop_sound()
+
                 message.value = (
                     tr("Preferência salva! ♡")
                 )
@@ -293,9 +296,6 @@ def preferences_view(
                     playing = await alerts.test_sound()
                     status.value = (tr("Reprodução avançou. Confira se ouve o alarme de 60 segundos."
                                     if playing else "O player não confirmou avanço. Confira o volume de mídia e os logs."))
-                elif action == "silence":
-                    await alerts.stop_sound()
-                    status.value = tr("Alarme silenciado.")
                 elif action == "save":
                     selected = await native.schedule_daily(hour.value or "")
                     status.value = tr(f"Lembrete diário agendado para aproximadamente {selected}.")
@@ -315,8 +315,6 @@ def preferences_view(
             await perform(e, "test")
         async def alarm(e):
             await perform(e, "alarm")
-        async def silence(e):
-            await perform(e, "silence")
         async def save(e):
             await perform(e, "save")
         async def cancel(e):
@@ -332,7 +330,6 @@ def preferences_view(
             ft.TextButton(tr("Cancelar lembrete"), on_click=cancel),
             ft.TextButton(tr("Testar notificação do Android"), on_click=test),
             ft.TextButton(tr("Testar alarme de 60 segundos"), on_click=alarm),
-            ft.TextButton(tr("Silenciar alarme"), on_click=silence),
             status,
         ])
 
@@ -462,9 +459,6 @@ def preferences_view(
 
             temperament_card(),
             *([reminder_card()] if alerts is not None and alerts.native.supported else []),
-
-            *([ft.TextButton(tr("Silenciar alarme"), on_click=alerts.stop_sound)]
-              if alerts is not None and not alerts.native.supported else []),
 
             section_title("Pomodoro"),
 

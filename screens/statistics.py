@@ -626,275 +626,129 @@ def statistics_view(
     # ==========================
 
     def study_chart(labels, values, period):
+        # LUNARY_CHART_V2 — uma escala comum; zero não tem barra preenchida.
+        from services.study_chart import chart_step, axis_label
 
         maximum = max(values, default=0)
-
-        chart_height = 138
-
-        # Gráficos anuais têm rolagem
-        # horizontal para não apertar os meses.
-
-        wide_chart = len(labels) > 8
-
-        selected_index = (
-            values.index(maximum)
-            if maximum > 0
-            else None
-        )
-
-        fills = []
-        label_controls = []
-        bars = []
-
-        chart_detail = ft.Text(
-            tr("Toque em uma barra para explorar."),
-            size=12,
-            color=DEEP_PURPLE,
-            text_align=ft.TextAlign.CENTER,
-        )
+        total = sum(values)
+        step = chart_step(values)
+        ceiling = step * 4
+        plot_height = 144
+        top_space = 9
+        plot_bottom = top_space + plot_height
+        label_height = 28
+        graph_height = plot_bottom + label_height
+        selected_index = values.index(maximum) if maximum > 0 else None
+        # Na tela padrão, todos os dias cabem; no ano, permita rolar sem
+        # apertar as legendas. Em janelas grandes, mostre todos os meses.
+        available = max(1, float(page.width or 390) - 48 - 32 - 49)
+        wide_chart = len(labels) > 8 and available < len(labels) * 31
+        bar_color = _shade('#B9A5CF', '#A994BB')
+        selected_color = PURPLE
+        grid_color = _shade('#E4DBEA', '#494056')
+        fills, label_controls, markers, bars = [], [], [], []
+        detail_name = ft.Text('', size=12, color=MUTED, text_align=ft.TextAlign.CENTER)
+        detail_value = cozy_title('', size=20, color=DEEP_PURPLE)
 
         def update_detail(index):
-
             if index is None:
-
-                chart_detail.value = (
-                    tr("Nenhum estudo neste período.")
-                )
-
-                return
-
-            chart_detail.value = (
-                tr(f"{labels[index]}  ·  "
-                f"{duration_label(values[index])}")
-            )
+                detail_name.value = tr('Nenhum estudo neste período.')
+                detail_value.value = duration_label(0)
+            else:
+                detail_name.value = tr(labels[index])
+                detail_value.value = duration_label(values[index])
 
         update_detail(selected_index)
 
         def bar_handler(index):
-
             async def handler(e):
-
                 nonlocal selected_index
-
                 selected_index = index
-
                 for i, fill in enumerate(fills):
-
-                    fill.bgcolor = (
-                        PURPLE
-                        if i == index
-                        else _shade('#B9A5CF', '#A994BB')
-                    )
-
-                    label_controls[i].color = (
-                        DEEP_PURPLE
-                        if i == index
-                        else MUTED
-                    )
-
-                    label_controls[i].weight = (
-                        ft.FontWeight.BOLD
-                        if i == index
-                        else ft.FontWeight.NORMAL
-                    )
-
+                    fill.bgcolor = selected_color if i == index else bar_color
+                    label_controls[i].color = DEEP_PURPLE if i == index else MUTED
+                    label_controls[i].weight = (ft.FontWeight.BOLD if i == index
+                                                else ft.FontWeight.NORMAL)
+                    markers[i].bgcolor = selected_color if i == index else 'transparent'
                 update_detail(index)
-
                 page.update()
-
             return handler
 
-        for index, (label, value) in enumerate(
-            zip(labels, values)
-        ):
-
-            height = (
-                value / maximum * chart_height
-                if maximum > 0
-                else 0
-            )
-
-            # Não desenhar uma barra positiva
-            # quando o valor real for zero.
-
-            fill = ft.Container(
-                left=0,
-                right=0,
-                bottom=0,
-
-                height=height,
-
-                bgcolor=(
-                    PURPLE
-                    if index == selected_index
-                    else _shade('#B9A5CF', '#A994BB')
-                ),
-
-                border_radius=10,
-
-                visible=value > 0,
-
-                animate=ft.Animation(
-                    350,
-                    ft.AnimationCurve.EASE_OUT,
-                ),
-            )
-
+        for index, (label, value) in enumerate(zip(labels, values)):
+            height = plot_height * value / ceiling
+            # Sem altura mínima artificial: o comprimento expressa o valor real.
+            fill = ft.Container(left=0, right=0, bottom=0, height=height,
+                bgcolor=selected_color if index == selected_index else bar_color,
+                border_radius=5, visible=value > 0)
             fills.append(fill)
-
-            label_control = ft.Text(
-                tr(label),
-                size=9 if len(label) > 3 else 10,
-
-                text_align=ft.TextAlign.CENTER,
-
-                color=(
-                    DEEP_PURPLE
-                    if index == selected_index
-                    else MUTED
-                ),
-
-                weight=(
-                    ft.FontWeight.BOLD
-                    if index == selected_index
-                    else ft.FontWeight.NORMAL
-                ),
-            )
-
+            label_control = ft.Text(tr(label), size=9 if len(label) > 3 else 10,
+                text_align=ft.TextAlign.CENTER, no_wrap=True,
+                color=DEEP_PURPLE if index == selected_index else MUTED,
+                weight=ft.FontWeight.BOLD if index == selected_index else ft.FontWeight.NORMAL)
             label_controls.append(label_control)
-
-            bar = ft.Container(
-                width=36 if wide_chart else None,
-
+            # A marca de seleção também permite explorar intervalos vazios.
+            marker = ft.Container(width=12, height=3, border_radius=2,
+                bgcolor=selected_color if index == selected_index else 'transparent')
+            markers.append(marker)
+            bars.append(ft.Container(width=33 if wide_chart else None,
                 expand=None if wide_chart else True,
-
                 on_click=bar_handler(index),
-
-                tooltip=(
-                    tr(f"{label}: "
-                    f"{duration_label(value)}")
-                ),
-
-                content=ft.Column(
-                    spacing=8,
-
-                    horizontal_alignment=(
-                        ft.CrossAxisAlignment.CENTER
-                    ),
-
+                tooltip=f'{tr(label)} · {duration_label(value)}',
+                content=ft.Column(spacing=0, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                     controls=[
+                        ft.Container(height=top_space),
+                        ft.Stack(width=18 if len(labels)>8 else 23, height=plot_height,
+                                 controls=[fill]),
+                        ft.Container(height=18, alignment=ft.Alignment.CENTER, content=label_control),
+                        marker,
+                    ])))
 
-                        ft.Stack(
-                            width=22,
-                            height=chart_height,
-
-                            controls=[
-
-                                ft.Container(
-                                    width=22,
-                                    height=chart_height,
-                                    border_radius=12,
-                                    bgcolor=_shade('#F0EAF4', '#494056'),
-                                ),
-
-                                fill,
-                            ],
-                        ),
-
-                        label_control,
-                    ],
-                ),
-            )
-
-            bars.append(bar)
-
-        chart_row = ft.Row(
-            spacing=4,
-
-            scroll=(
-                ft.ScrollMode.AUTO
-                if wide_chart
-                else None
-            ),
-
-            vertical_alignment=(
-                ft.CrossAxisAlignment.END
-            ),
-
-            controls=bars,
-        )
+        # O eixo fica fixo e as linhas atravessam o gráfico, inclusive no ano.
+        axis = ft.Stack(width=42, height=graph_height, controls=[
+            ft.Container(top=top_space + plot_height - i*plot_height/4 - 7,
+                left=0, right=3, height=14, alignment=ft.Alignment.CENTER_RIGHT,
+                content=ft.Text(axis_label(step*i), size=10, color=MUTED, no_wrap=True))
+            for i in range(5)])
+        lines = [ft.Container(top=top_space+i*plot_height/4, left=0, right=0,
+                    height=1, bgcolor=grid_color) for i in range(5)]
+        chart_row = ft.Row(spacing=4, scroll=ft.ScrollMode.AUTO if wide_chart else None,
+                           vertical_alignment=ft.CrossAxisAlignment.START, controls=bars)
+        plot = ft.Container(expand=True, height=graph_height,
+            content=ft.Stack(height=graph_height, controls=[*lines,
+                ft.Container(top=0, left=0, right=0, bottom=0, content=chart_row)]))
 
         chart_subtitle = {
-
-            "Dia": "Sessões agrupadas pelo horário de término.",
-
-            "Semana": "Sua evolução ao longo da semana.",
-
-            "Mês": "Seu ritmo em intervalos de sete dias.",
-
-            "Ano": "Sua evolução ao longo dos meses.",
-
+            'Dia': 'Sessões agrupadas pelo horário de término.',
+            'Semana': 'Sua evolução ao longo da semana.',
+            'Mês': 'Seu ritmo em intervalos de sete dias.',
+            'Ano': 'Sua evolução ao longo dos meses.',
         }[period]
 
+        def mini_summary(label, value, background, foreground, extra=None):
+            children = [small_text(label, color=foreground, size=11),
+                        cozy_title(duration_label(value), size=18, color=foreground)]
+            if extra is not None:
+                children.append(small_text(extra, color=foreground, size=10))
+            return ft.Container(expand=True, bgcolor=background, border_radius=16,
+                padding=10, content=ft.Column(spacing=4, controls=children))
+
+        best_label = tr(labels[values.index(maximum)]) if maximum > 0 else '—'
         return cozy_card([
-
-            section_header(
-                "Meu ritmo de estudo",
-                ft.Icons.BAR_CHART,
-            ),
-
+            section_header('Meu ritmo de estudo', ft.Icons.BAR_CHART),
             small_text(chart_subtitle),
-
-            ft.Container(
-                bgcolor=_shade('#F6F1F8', '#352D44'),
-                border_radius=15,
-                padding=10,
-
-                content=ft.Row(
-                    spacing=7,
-
-                    controls=[
-
-                        ft.Icon(
-                            ft.Icons.AUTO_AWESOME,
-                            size=17,
-                            color=_shade('#B89A60', '#F4D38E'),
-                        ),
-
-                        ft.Text(
-                            tr("Maior intervalo: "
-                            + duration_label(maximum)),
-
-                            size=12,
-                            color=PURPLE,
-                            expand=True,
-                        ),
-                    ],
-                ),
-            ),
-
-            ft.Container(
-                padding=4,
-                content=chart_row,
-            ),
-
-            ft.Container(
-                bgcolor=LAVENDER,
-                border_radius=15,
-                padding=10,
-
-                alignment=ft.Alignment.CENTER,
-
-                content=chart_detail,
-            ),
-
-            small_text(
-                "Deslize para ver todos os meses."
-                if wide_chart
-                else "Toque em uma barra para ver o tempo.",
-                size=10,
-            ),
+            ft.Row(spacing=8, vertical_alignment=ft.CrossAxisAlignment.START, controls=[
+                mini_summary('Total no período', total, LAVENDER, DEEP_PURPLE),
+                mini_summary('Melhor intervalo', maximum, CREAM_GOLD, GOLD_TEXT, best_label),
+            ]),
+            ft.Row(spacing=4, vertical_alignment=ft.CrossAxisAlignment.START,
+                   controls=[axis, plot]),
+            ft.Container(bgcolor=LAVENDER, border_radius=15, padding=10,
+                content=ft.Column(spacing=3, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                                  controls=[detail_name, detail_value])),
+            small_text('Deslize para ver todos os meses.' if wide_chart
+                       else 'Toque em uma barra para ver o tempo.', size=10),
         ])
+
 
     # ==========================
     # ESTATÍSTICAS POR MATÉRIA

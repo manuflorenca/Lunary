@@ -84,6 +84,8 @@ def create_chime(rest=False):
 
 class AlertService:
 
+    ALARM_SECONDS = 60
+
     def __init__(self, page):
 
         self.page = page
@@ -94,6 +96,9 @@ class AlertService:
 
         self.wake_lock = asyncio.Lock()
         self.sound_lock = asyncio.Lock()
+        self._sound_epoch = 0
+        self._playing_epoch = None
+        self._auto_stop_task = None
 
         self.audio = fta.Audio(
             src="sounds/lunary_alarm.wav",
@@ -135,19 +140,69 @@ class AlertService:
                 except Exception as fallback:
                     print("Alarme (pause):", fallback)
 
-    async def stop_sound(self, e=None):
+    @property
+    def sound_epoch(self):
+        return self._sound_epoch
+
+    def _cancel_auto_stop(self):
+        task = self._auto_stop_task
+        self._auto_stop_task = None
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+
+    async def _stop_before(self, epoch):
         async with self.sound_lock:
+            # Não interromper um alarme novo iniciado depois do pedido de parada.
+            if self._playing_epoch is not None and self._playing_epoch >= epoch:
+                return
+            self._cancel_auto_stop()
+            self._playing_epoch = None
             await self._silence_players()
 
-    async def play_sound(self, rest=False):
+    def request_stop_sound(self):
+        # Invalida imediatamente avisos antigos, inclusive os ainda na fila.
+        self._sound_epoch += 1
+        self.page.run_task(self._stop_before, self._sound_epoch)
+
+    async def stop_sound(self, e=None):
+        self._sound_epoch += 1
+        await self._stop_before(self._sound_epoch)
+
+    async def _auto_stop(self):
+        try:
+            await asyncio.sleep(self.ALARM_SECONDS)
+            async with self.sound_lock:
+                if self._auto_stop_task is not asyncio.current_task():
+                    return
+                self._auto_stop_task = None
+                self._playing_epoch = None
+                await self._silence_players()
+        except asyncio.CancelledError:
+            return
+
+    async def play_sound(self, rest=False, sound_epoch=None):
+        if sound_epoch is None:
+            sound_epoch = self._sound_epoch
         async with self.sound_lock:
+            if sound_epoch != self._sound_epoch:
+                return False
+            self._cancel_auto_stop()
+            self._playing_epoch = None
             await self._silence_players()
+            if sound_epoch != self._sound_epoch:
+                return False
             player = self.rest_audio if rest else self.audio
             player.volume = 0.85
-            player.update()
-            # play(position=0) reinicia o arquivo; não usar stop(), ausente na API.
             try:
+                player.update()
+                # Os WAVs existentes não são colocados em loop.
                 await player.play(position=0)
+                if sound_epoch != self._sound_epoch:
+                    await self._silence_players()
+                    return False
+                self._playing_epoch = sound_epoch
+                self._auto_stop_task = asyncio.create_task(self._auto_stop())
+                return True
             except Exception:
                 await self._silence_players()
                 raise
@@ -188,7 +243,9 @@ class AlertService:
     # AVISOS CONFIGURADOS
     # ==========================
 
-    async def notify(self, message, rest=False):
+    async def notify(self, message, rest=False, sound_epoch=None):
+        if sound_epoch is None:
+            sound_epoch = self._sound_epoch
         message = tr(message)
         preferences = get_preferences()
         errors = []
@@ -197,8 +254,7 @@ class AlertService:
         # Uma notificação entregue não substitui o alarme de 60 segundos.
         if preferences["sound"]:
             try:
-                await self.play_sound(rest)
-                audio_started = True
+                audio_started = await self.play_sound(rest, sound_epoch)
             except Exception as error:
                 print("Erro no áudio:", error)
                 errors.append("som")
@@ -211,7 +267,8 @@ class AlertService:
             if self.native.supported:
                 try:
                     native_sent = await self.native.show(
-                        message, sound=bool(preferences["sound"] and not audio_started),
+                        message, sound=bool(preferences["sound"] and not audio_started
+                                            and sound_epoch == self._sound_epoch),
                         vibration=bool(preferences["vibration"]))
                     if not native_sent:
                         errors.append("permissão de notificações do Android")

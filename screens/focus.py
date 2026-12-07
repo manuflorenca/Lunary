@@ -125,6 +125,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
     task_id = 0
     pending = None
     settings_open = False
+    continuous_finished = False
 
     expression = "default"
     motion_tick = 0
@@ -856,6 +857,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         target = phase_limit()
         elapsed = timer.elapsed()
+        if mode == "Contínuo" and continuous_finished:
+            timer_text.value = timer.format_time(0)
+            progress.value = 1
+            timer_text.size = 38
+            return
 
         if target is not None:
 
@@ -1027,7 +1033,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             mode == "Pomodoro" and not active
         )
 
-        continuous_card.visible = mode == "Contínuo" and not active
+        continuous_card.visible = (mode == "Contínuo" and not active
+                                   and not continuous_finished)
         settings_body.visible = settings_open
 
         settings_arrow.name = (
@@ -1046,6 +1053,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             label = "Tentar salvar novamente"
             icon = ft.Icons.REFRESH
+
+        elif mode == "Contínuo" and continuous_finished:
+
+            label = "Concluir sessão"
+            icon = ft.Icons.CHECK
 
         elif timer.running:
 
@@ -1081,7 +1093,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         start_icon.name = icon
 
         start_button.disabled = (
-            not active and not selected_subject
+            not active and not selected_subject and not continuous_finished
         )
 
         start_button.bgcolor = (
@@ -1128,6 +1140,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                 alerts.notify,
                 message,
                 rest,
+                alerts.sound_epoch,
             )
 
     # ==========================
@@ -1138,10 +1151,15 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         nonlocal mode
         nonlocal settings_open
+        nonlocal continuous_finished
 
         if active:
             return
 
+        if alerts is not None:
+            alerts.request_stop_sound()
+
+        continuous_finished = False
         mode = new_mode
         settings_open = False
 
@@ -1181,6 +1199,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         nonlocal subject_id
         nonlocal task_id
         nonlocal pending
+        nonlocal continuous_finished
 
         if not active:
             return
@@ -1269,6 +1288,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                 else "Sessão encerrada.")
 
             if natural_finish and mode == "Contínuo" and saved:
+                continuous_finished = True
                 live.set(status_text, 'value', "Foco contínuo concluído!")
 
             if saved:
@@ -1415,6 +1435,19 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         nonlocal phase_started
         nonlocal task_id
         nonlocal settings_open
+        nonlocal continuous_finished
+
+        # A sessão já foi registrada na conclusão natural. Este toque só
+        # reconhece o aviso, sem iniciar outro estudo ou gravar novamente.
+        if mode == "Contínuo" and continuous_finished:
+            continuous_finished = False
+            if alerts is not None:
+                alerts.request_stop_sound()
+            live.set(status_text, 'value', "Tudo pronto para começar?")
+            set_luna("default", "Vamos focar juntinhos?")
+            render()
+            page.update()
+            return
 
         if pending is not None:
 
@@ -1432,6 +1465,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
                 return
 
+            if alerts is not None:
+                alerts.request_stop_sound()
             timer.pause()
 
             update_running(False)
@@ -1475,6 +1510,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             active = True
             settings_open = False
 
+        if alerts is not None:
+            alerts.request_stop_sound()
+
         phase_started = True
 
         timer.start()
@@ -1517,6 +1555,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         if pending is None:
 
+            if alerts is not None:
+                alerts.request_stop_sound()
             finish_phase("end")
 
     async def skip_break(e):
@@ -1527,6 +1567,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             and phase_kind() in ["short", "long"]
         ):
 
+            if alerts is not None:
+                alerts.request_stop_sound()
             finish_phase("advance")
 
     # ==========================
@@ -2042,9 +2084,6 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             continuous_card,
 
             focus_card,
-
-            *([live.make(ft.TextButton, 'content', live.source("Silenciar alarme"), icon=ft.Icons.VOLUME_OFF,
-                             on_click=alerts.stop_sound)] if alerts is not None else []),
 
             settings_card,
 

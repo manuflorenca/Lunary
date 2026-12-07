@@ -128,6 +128,7 @@ def tr(value):
 
 # LUNARY_I18N_LIVE_V1
 CATALOG['Idioma atualizado! ♡'] = 'Language updated! ♡'
+CATALOG['Concluir sessão'] = 'Finish session'
 
 class _SourceText:
     def __init__(self, raw):
@@ -241,3 +242,9 @@ def language_card(page, on_changed=None):
             ft.Row(wrap=True, spacing=5, controls=[button for _, button in choices]),
             current, status,
         ]))
+
+# LUNARY_CHART_V2
+CATALOG.update({
+    'Total no período': 'Total in period',
+    'Melhor intervalo': 'Best interval',
+})

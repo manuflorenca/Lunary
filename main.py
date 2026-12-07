@@ -240,7 +240,12 @@ async def main(page: ft.Page):
             page.run_task(refresh_language_reminders)
 
     async def on_navigation_change(e):
-        navigate(e.control.selected_index)
+        index = e.control.selected_index
+        # A navegação só interrompe o alarme pendente; nunca pausa o estudo
+        # nem interfere no mixer de sons ambientes.
+        if current_index == 1 and index != 1:
+            alerts.request_stop_sound()
+        navigate(index)
 
     navbar = create_navbar(on_navigation_change)
 
