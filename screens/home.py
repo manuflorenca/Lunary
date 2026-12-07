@@ -1,3 +1,4 @@
+# LUNARY_BOW_V1
 # LUNARY_CORACOES_V1
 # LUNARY_HOME_AJUSTES_V1
 # LUNARY_TEMPERAMENTO_V1
@@ -7,6 +8,7 @@ import time
 from datetime import datetime
 
 import flet as ft
+from services.luna_accessories import dressed_src
 from services.achievement_art import badge_image
 from services.luna_mood import current_mood
 
@@ -136,13 +138,13 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
     night_now = is_night()
     sky_image = ft.Image(src=sky_art(night_now), fit=ft.BoxFit.FILL)
     state = current_mood()
-    mascot = ft.Image(src=state.mood.asset, width=250, height=250, fit=ft.BoxFit.CONTAIN,
+    mascot = ft.Image(src=dressed_src(state.mood.asset, accessory), width=250, height=250, fit=ft.BoxFit.CONTAIN,
                       error_content=ft.Image(src='luna/luna_front.png', width=250,
                                              height=250, fit=ft.BoxFit.CONTAIN))
     badge = ft.Container(right=9, bottom=15, width=41, height=41, border_radius=23,
                          bgcolor=accessory.get('color') or p.lavender,
                          alignment=ft.Alignment.CENTER,
-                         visible=accessory['id'] != 'original',
+                         visible=False,
                          content=ft.Text(accessory.get('icon', ''), size=22))
     message = ft.Text(state.mood.home, color=p.text, size=13,
                       text_align=ft.TextAlign.CENTER)
@@ -169,7 +171,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
             heart.color = p.pink_text if index < filled else p.muted
             heart.opacity = 1.0 if index < filled else 0.65
         mood_hearts.tooltip = f'{state.mood.label} · {filled} de 5 corações'
-        mascot.src = state.mood.asset
+        mascot.src = dressed_src(state.mood.asset, accessory)
         message.value = state.mood.home
 
     apply_mood()

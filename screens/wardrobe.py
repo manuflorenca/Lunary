@@ -1,517 +1,211 @@
-# LUNARY_DARKMODE_SECUNDARIAS_V1
-from styles.appearance import secondary_colors
-
+# LUNARY_CAMARIM_V3
+"""Camarim: experimentar é visual; equipar continua validado no serviço."""
 import sqlite3
 import flet as ft
-
-from styles import colors
-from components.luna import luna_avatar
-
-from services.wardrobe import (
-    get_wardrobe,
-    equip_accessory,
-)
-
+from styles.appearance import get_palette
+from services.wardrobe import get_wardrobe, equip_accessory
+from services.luna_accessories import accessory_icon, dressed_src
 from services.statistics import duration_label
 
 
 def wardrobe_view(page: ft.Page, on_back):
+    p = get_palette(page.theme_mode == ft.ThemeMode.DARK)
+    data = get_wardrobe()
+    selected_filter = 'all'
+    filters = [('all', 'Todos'), ('available', 'Disponíveis'), ('locked', 'Bloqueados')]
+    poses = [('luna/luna_idle.webp', 'Acordada'),
+             ('luna/luna_studying_animated.webp', 'Estudando'),
+             ('luna/luna_sleeping_animated.webp', 'Descansando'),
+             ('luna/luna_celebrating_animated.webp', 'Comemorando')]
 
-    # ==========================
-    # ELEMENTOS DINÂMICOS
-    # ==========================
+    def title(value, size=18, color=None, center=False):
+        return ft.Text(value, size=size, font_family='Fredoka',
+                       weight=ft.FontWeight.BOLD, color=color or p.text,
+                       text_align=ft.TextAlign.CENTER if center else None)
 
-    colors = secondary_colors(page)
+    def note(value, size=12, color=None, center=False):
+        return ft.Text(value, size=size, color=color or p.muted,
+                       text_align=ft.TextAlign.CENTER if center else None)
 
-    preview = ft.Column(
-        spacing=8,
-        horizontal_alignment=(
-            ft.CrossAxisAlignment.CENTER
-        ),
-    )
+    def action(label, handler, primary=False, disabled=False, expand=False):
+        return ft.Container(expand=expand, disabled=disabled, on_click=handler,
+            bgcolor=(p.accent if primary else p.lavender) if not disabled else p.track,
+            border_radius=13, padding=10, alignment=ft.Alignment.CENTER,
+            content=ft.Text(label, size=12, weight=ft.FontWeight.BOLD,
+                color=p.button_text if primary and not disabled else p.accent,
+                text_align=ft.TextAlign.CENTER))
 
-    accessories_list = ft.Column(
-        spacing=12,
-        horizontal_alignment=(
-            ft.CrossAxisAlignment.STRETCH
-        ),
-    )
+    def bar(value, earned=False):
+        return ft.ProgressBar(value=max(0, min(1, value)), height=7, bar_height=7,
+            border_radius=8, track_gap=0, bgcolor=p.track,
+            color=p.gold_fill if earned else p.progress)
 
-    unlocked_text = ft.Text(
-        "",
-        size=14,
-        color=colors.TEXT_SECONDARY,
-    )
+    def avatar(item, size=190, pose=None):
+        src = dressed_src(pose or poses[0][0], item)
+        return ft.Image(src=src, width=size, height=size, fit=ft.BoxFit.CONTAIN,
+            error_content=ft.Image(src='luna/luna_front.png', width=size, height=size,
+                                   fit=ft.BoxFit.CONTAIN))
 
-    progress_bar = ft.ProgressBar(
-        value=0,
-        color=colors.GREEN_PROGRESS,
-        bgcolor=colors.SECONDARY,
-    )
+    def requirement(item):
+        return 'Acessório inicial' if not item['hours'] else f"{item['hours']}h de estudo"
 
-    message = ft.Text(
-        "",
-        size=13,
-        color=colors.PRIMARY,
-        text_align=ft.TextAlign.CENTER,
-        visible=False,
-    )
+    def progress_value(item):
+        target = item['hours'] * 3600
+        return 1 if not target else max(0, min(1, (target-item['remaining'])/target))
 
-    # ==========================
-    # EQUIPAR ACESSÓRIO
-    # ==========================
+    hero = ft.Column(spacing=6, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
+    count = note('')
+    collection_bar = bar(0)
+    filter_row = ft.Row(wrap=True, spacing=6, run_spacing=6)
+    items_column = ft.Column(spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+    status = note('', center=True)
+    status.visible = False
 
-    async def select_accessory(accessory_id):
-
+    async def equip(item_id):
+        # Nunca usa a prévia como autorização. O serviço valida as horas no SQLite.
+        nonlocal data
         try:
-
-            equip_accessory(accessory_id)
-
-            message.value = (
-                "Visual da Luna atualizado! ♡"
-            )
-
-            message.color = colors.PRIMARY
-
-            render()
-
-        except ValueError as error:
-
-            message.value = str(error)
-            message.color = colors.ERROR
-
-        except sqlite3.Error:
-
-            message.value = (
-                "Não foi possível salvar "
-                "o acessório."
-            )
-
-            message.color = colors.ERROR
-
-        message.visible = True
-
+            equip_accessory(item_id)
+            data = get_wardrobe()
+            status.value = 'Visual da Luna atualizado! ♡'
+            status.color = p.green_text
+        except (ValueError, sqlite3.Error) as exc:
+            status.value = str(exc) if isinstance(exc, ValueError) else 'Não foi possível salvar o acessório.'
+            status.color = p.pink_text
+            status.visible = True
+            page.update()
+            return False
+        status.visible = True
+        render()
         page.update()
+        return True
 
-    def accessory_handler(accessory_id):
+    def open_preview(item):
+        pose_index = 0
+        art = avatar(item, size=180)
+        pose_label = note(poses[0][1], center=True)
+        preview_status = note('', center=True)
+        unlocked = item['unlocked']
+        equipped = item['id'] == data['equipped']
 
+        async def change_pose(e):
+            nonlocal pose_index
+            pose_index = (pose_index + 1) % len(poses)
+            src, label = poses[pose_index]
+            art.src = dressed_src(src, item)
+            pose_label.value = label
+            page.update()
+
+        async def close(e):
+            dialog.open = False
+            dialog.update()
+
+        async def save(e):
+            if await equip(item['id']):
+                await close(e)
+            else:
+                preview_status.value = status.value
+                preview_status.color = p.pink_text
+                page.update()
+
+        explanation = ('Já está equipado.' if equipped else
+                       'Você pode equipar este acessório agora.' if unlocked else
+                       'Faltam ' + duration_label(item['remaining']) + ' para desbloquear.')
+        dialog = ft.AlertDialog(modal=True, bgcolor=p.background,
+            title=title('Experimentar', 22),
+            content=ft.Container(width=285, content=ft.Column(
+                height=max(200, min(420, int((page.height or 720)*.57))),
+                spacing=8, scroll=ft.ScrollMode.AUTO,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                    ft.Container(bgcolor=p.lavender, border_radius=24, padding=8,
+                        alignment=ft.Alignment.CENTER, content=art),
+                    title(item['name'], 20, center=True),
+                    ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=8, controls=[
+                        pose_label, ft.TextButton('Trocar pose', on_click=change_pose)]),
+                    note(explanation, color=p.green_text if unlocked else p.muted, center=True),
+                    note('Só uma prévia. Seu visual não muda até você equipar.', 11, center=True),
+                    preview_status,
+                    *([action('Equipar acessório', save, primary=True)] if unlocked and not equipped else []),
+                ])),
+            actions=[ft.TextButton('Fechar', on_click=close)])
+        page.show_dialog(dialog)
+
+    def preview_handler(item):
         async def handler(e):
-
-            await select_accessory(accessory_id)
-
+            open_preview(item)
         return handler
 
-    # ==========================
-    # CARTÃO DO ACESSÓRIO
-    # ==========================
-
-    def accessory_card(item, equipped_id):
-
-        unlocked = item["unlocked"]
-
-        equipped = (
-            item["id"] == equipped_id
-        )
-
-        required = item["hours"] * 3600
-
-        progress = (
-            1.0
-
-            if required == 0
-
-            else min(
-                (required - item["remaining"])
-                / required,
-                1,
-            )
-        )
-
-        if equipped:
-
-            button_label = "Equipado"
-
-        elif unlocked:
-
-            button_label = "Equipar"
-
-        else:
-
-            button_label = "Bloqueado"
-
-        return ft.Container(
-            expand=True,
-            height=255,
-
-            bgcolor=(
-                colors.SECONDARY
-                if equipped
-                else colors.WHITE
-            ),
-
-            border_radius=20,
-            padding=12,
-
-            content=ft.Column(
-                spacing=8,
-
-                horizontal_alignment=(
-                    ft.CrossAxisAlignment.STRETCH
-                ),
-
-                alignment=ft.MainAxisAlignment.START,
-
-                controls=[
-
-                    # Ícone do acessório
-
-                    ft.Container(
-                        height=65,
-                        border_radius=16,
-
-                        bgcolor=(
-                            item["color"]
-
-                            if unlocked
-
-                            else colors.BACKGROUND
-                        ),
-
-                        alignment=ft.Alignment.CENTER,
-
-                        content=ft.Text(
-                            item["icon"],
-                            size=34,
-
-                            opacity=(
-                                1.0
-                                if unlocked
-                                else 0.4
-                            ),
-                        ),
-                    ),
-
-                    # Nome do acessório
-
-                    ft.Container(
-                        height=38,
-                        alignment=ft.Alignment.CENTER,
-
-                        content=ft.Text(
-                            item["name"],
-                            size=14,
-                            weight=ft.FontWeight.BOLD,
-                            color=colors.TEXT_PRIMARY,
-                            text_align=ft.TextAlign.CENTER,
-                        ),
-                    ),
-
-                    # Requisito
-
-                    ft.Text(
-
-                        "Acessório inicial"
-
-                        if item["hours"] == 0
-
-                        else f'{item["hours"]}h de estudo',
-
-                        size=12,
-                        color=colors.TEXT_SECONDARY,
-                        text_align=ft.TextAlign.CENTER,
-                    ),
-
-                    # Progresso
-
-                    ft.ProgressBar(
-                        value=progress,
-
-                        color=(
-                            colors.GREEN_PROGRESS
-
-                            if unlocked
-
-                            else colors.PRIMARY
-                        ),
-
-                        bgcolor=colors.BACKGROUND,
-                    ),
-
-                    ft.Text(
-
-                        "Disponível!"
-
-                        if unlocked
-
-                        else (
-                            "Faltam "
-                            + duration_label(
-                                item["remaining"]
-                            )
-                        ),
-
-                        size=11,
-                        color=colors.TEXT_SECONDARY,
-                        text_align=ft.TextAlign.CENTER,
-                    ),
-
-                    # Botão do acessório
-
-                    ft.Container(
-                        height=36,
-                        border_radius=12,
-                        alignment=ft.Alignment.CENTER,
-
-                        bgcolor=(
-                            colors.SAGE_GREEN
-
-                            if equipped
-
-                            else colors.PRIMARY
-
-                            if unlocked
-
-                            else colors.BACKGROUND
-                        ),
-
-                        disabled=(
-                            not unlocked or equipped
-                        ),
-
-                        content=ft.Row(
-                            spacing=4,
-
-                            alignment=(
-                                ft.MainAxisAlignment.CENTER
-                            ),
-
-                            controls=[
-
-                                ft.Icon(
-                                    ft.Icons.CHECK
-
-                                    if unlocked
-
-                                    else ft.Icons.LOCK_OUTLINE,
-
-                                    size=14,
-
-                                    color=(
-                                        colors.BUTTON_TEXT
-
-                                        if unlocked
-                                        and not equipped
-
-                                        else colors.PRIMARY
-                                    ),
-                                ),
-
-                                ft.Text(
-                                    button_label,
-                                    size=11,
-                                    weight=ft.FontWeight.BOLD,
-
-                                    color=(
-                                        colors.BUTTON_TEXT
-
-                                        if unlocked
-                                        and not equipped
-
-                                        else colors.PRIMARY
-                                    ),
-                                ),
-                            ],
-                        ),
-
-                        on_click=accessory_handler(
-                            item["id"]
-                        ),
-                    ),
-                ],
-            ),
-        )
-
-    # ==========================
-    # RENDERIZAR GUARDA-ROUPA
-    # ==========================
+    def equip_handler(item):
+        async def handler(e):
+            await equip(item['id'])
+        return handler
+
+    def filter_handler(key):
+        async def handler(e):
+            nonlocal selected_filter
+            selected_filter = key
+            render_collection()
+            page.update()
+        return handler
+
+    def accessory_card(item):
+        unlocked = item['unlocked']
+        equipped = item['id'] == data['equipped']
+        detail = ('Equipado' if equipped else 'Disponível' if unlocked else
+                  'Faltam ' + duration_label(item['remaining']))
+        return ft.Container(bgcolor=p.surface, padding=12, border_radius=22,
+            content=ft.Column(spacing=9, controls=[
+                ft.Row(spacing=12, controls=[
+                    ft.Container(width=82, height=82, bgcolor=p.lavender if unlocked else p.track,
+                        border_radius=18, alignment=ft.Alignment.CENTER,
+                        content=ft.Image(src=accessory_icon(item['id']), width=72, height=72,
+                                         fit=ft.BoxFit.CONTAIN, opacity=1 if unlocked else .65)),
+                    ft.Column(expand=True, spacing=4, controls=[
+                        title(item['name'], 16), note(requirement(item), 11),
+                        bar(progress_value(item), unlocked),
+                        ft.Row(spacing=5, controls=[
+                            ft.Icon(ft.Icons.CHECK_CIRCLE_OUTLINE if unlocked else ft.Icons.LOCK_OUTLINE,
+                                    size=15, color=p.green_text if unlocked else p.muted),
+                            ft.Text(detail, size=11, expand=True,
+                                    color=p.green_text if unlocked else p.muted)])])]),
+                ft.Row(spacing=8, controls=[
+                    action('Experimentar', preview_handler(item), expand=True),
+                    *([action('Equipar', equip_handler(item), primary=True, expand=True)]
+                      if unlocked and not equipped else
+                      [action('Equipado', None, disabled=True, expand=True)] if equipped else [])])]))
+
+    def render_collection():
+        filter_row.controls = [ft.Container(bgcolor=p.accent if key == selected_filter else p.lavender,
+            padding=9, border_radius=18, on_click=filter_handler(key),
+            content=ft.Text(label, color=p.button_text if key == selected_filter else p.accent,
+                            size=12, weight=ft.FontWeight.BOLD)) for key, label in filters]
+        visible = [item for item in data['items'] if selected_filter == 'all' or
+                   (item['unlocked'] if selected_filter == 'available' else not item['unlocked'])]
+        items_column.controls = [accessory_card(item) for item in visible] or [
+            ft.Container(bgcolor=p.surface, border_radius=18, padding=16,
+                         content=note('Nenhum acessório nesta categoria.', center=True))]
 
     def render():
-
-        data = get_wardrobe()
-
-        items = data["items"]
-
-        equipped = data["equipped_item"]
-
-        preview.controls = [
-
-            luna_avatar(
-                size=160,
-                accessory=equipped,
-            ),
-
-            ft.Text(
-                "Luna ♡",
-                size=22,
-                weight=ft.FontWeight.BOLD,
-                color=colors.PRIMARY,
-            ),
-
-            ft.Text(
-                equipped["name"],
-                size=14,
-                color=colors.PRIMARY,
-            ),
-
-            ft.Text(
-                duration_label(data["total"])
-                + " de estudo",
-
-                size=12,
-                color=colors.TEXT_SECONDARY,
-            ),
-        ]
-
-        unlocked_text.value = (
-            f'{data["unlocked_count"]} de '
-            f'{len(items)} acessórios desbloqueados'
-        )
-
-        progress_bar.value = (
-            data["unlocked_count"] / len(items)
-        )
-
-        # Criar linhas com altura definida
-
-        rows = []
-
-        for index in range(0, len(items), 2):
-
-            rows.append(
-
-                ft.Row(
-                    height=255,
-                    spacing=12,
-
-                    vertical_alignment=(
-                        ft.CrossAxisAlignment.START
-                    ),
-
-                    controls=[
-
-                        accessory_card(
-                            item,
-                            data["equipped"],
-                        )
-
-                        for item in items[index:index + 2]
-                    ],
-                )
-            )
-
-        accessories_list.controls = rows
+        equipped = data['equipped_item']
+        hero.controls = [note('✦  CAMARIM DA LUNA  ✦', 11, p.accent, True),
+                         avatar(equipped, size=205), title('Luna ♡', 25, p.accent, True),
+                         ft.Container(bgcolor=p.surface, padding=8, border_radius=16,
+                             content=note(equipped['name'] + ' · Equipado', 12, p.accent, True)),
+                         note(duration_label(data['total']) + ' de estudo', center=True)]
+        count.value = f"{data['unlocked_count']} de {len(data['items'])} acessórios desbloqueados"
+        collection_bar.value = data['unlocked_count'] / max(1, len(data['items']))
+        render_collection()
 
     render()
-
-    # ==========================
-    # INTERFACE COMPLETA
-    # ==========================
-
-    return ft.Column(
-        expand=True,
-        spacing=14,
-        scroll=ft.ScrollMode.AUTO,
-
-        horizontal_alignment=(
-            ft.CrossAxisAlignment.STRETCH
-        ),
-
-        controls=[
-
-            # Cabeçalho
-
-            ft.Row(
-                spacing=4,
-
-                controls=[
-
-                    ft.IconButton(
-                        icon=ft.Icons.CHEVRON_LEFT,
-                        icon_color=colors.PRIMARY,
-                        on_click=on_back,
-                    ),
-
-                    ft.Text(
-                        "Minha Luna",
-                        size=28,
-                        weight=ft.FontWeight.BOLD,
-                        color=colors.TEXT_PRIMARY,
-                        expand=True,
-                    ),
-                ],
-            ),
-
-            ft.Text(
-                "Uma companheira com seu jeitinho. ♡",
-                size=14,
-                color=colors.TEXT_SECONDARY,
-            ),
-
-            # Prévia da Luna
-
-            ft.Container(
-                bgcolor=colors.SECONDARY,
-                border_radius=28,
-                padding=16,
-                content=preview,
-            ),
-
-            message,
-
-            # Guarda-roupa
-
-            ft.Text(
-                "Meu guarda-roupa",
-                size=20,
-                weight=ft.FontWeight.BOLD,
-                color=colors.TEXT_PRIMARY,
-            ),
-
-            unlocked_text,
-
-            progress_bar,
-
-            accessories_list,
-
-            # Mensagem motivacional
-
-            ft.Container(
-                bgcolor=colors.SAGE_GREEN,
-                border_radius=20,
-                padding=16,
-
-                content=ft.Row(
-                    spacing=12,
-
-                    controls=[
-
-                        ft.Icon(
-                            ft.Icons.PETS,
-                            size=30,
-                            color=colors.PRIMARY,
-                        ),
-
-                        ft.Text(
-                            "Todos os acessórios são "
-                            "gratuitos. Continue estudando "
-                            "no seu próprio ritmo! ♡",
-
-                            size=13,
-                            color=colors.TEXT_PRIMARY,
-                            expand=True,
-                        ),
-                    ],
-                ),
-            ),
-        ],
-    )
+    return ft.Column(expand=True, spacing=13, scroll=ft.ScrollMode.AUTO,
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
+            ft.Row(spacing=4, controls=[ft.IconButton(icon=ft.Icons.CHEVRON_LEFT,
+                icon_color=p.accent, on_click=on_back), title('Minha Luna', 26)]),
+            note('Uma companheira com seu jeitinho. ♡', 13),
+            ft.Container(bgcolor=p.lavender, border_radius=28, padding=15, content=hero),
+            status, title('Minha coleção', 21), count, collection_bar, filter_row,
+            items_column,
+            ft.Container(bgcolor=p.green, border_radius=20, padding=14,
+                content=note('Experimente qualquer acessório. Todos são gratuitos e desbloqueados com seu progresso.',
+                             12, p.green_text, True)),
+            ft.Container(height=6)])

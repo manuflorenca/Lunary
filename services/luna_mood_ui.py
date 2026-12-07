@@ -1,5 +1,7 @@
+# LUNARY_BOW_V1
 """Cores e prévia dos estados da Luna, com as artes do app."""
 import flet as ft
+from services.luna_accessories import dressed_src
 from services.luna_mood import MOODS
 from datetime import date
 from styles.appearance import get_palette
@@ -20,7 +22,7 @@ def open_mood_preview(page):
     p = get_palette(page.theme_mode == ft.ThemeMode.DARK)
     moods = list(MOODS.values())
     index = 0
-    art = ft.Image(src=moods[0].asset, width=190, height=190, fit=ft.BoxFit.CONTAIN,
+    art = ft.Image(src=dressed_src(moods[0].asset), width=190, height=190, fit=ft.BoxFit.CONTAIN,
                    error_content=ft.Image(src='luna/luna_front.png', width=190, height=190))
     heading = ft.Text('', size=23, font_family='Fredoka', weight=ft.FontWeight.BOLD,
                       text_align=ft.TextAlign.CENTER, color=p.accent)
@@ -32,7 +34,7 @@ def open_mood_preview(page):
     def refresh():
         mood = moods[index]
         bg, fg = mood_colors(mood.key, p)
-        art.src = mood.asset
+        art.src = dressed_src(mood.asset)
         surface.bgcolor = bg
         heading.value, heading.color = mood.label, fg
         line.value = mood.home

@@ -43,10 +43,10 @@ ACCESSORIES = [
     },
     {
         "id": "scarf",
-        "name": "Lenço verde",
+        "name": "Ossinho",
         "hours": 50,
-        "icon": "🧣",
-        "color": "#D9E4D5",
+        "icon": "🦴",
+        "color": "#F5E4CB",
         "image": None,
     },
     {

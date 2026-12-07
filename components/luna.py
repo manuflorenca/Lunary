@@ -1,5 +1,7 @@
+# LUNARY_BOW_V1
 
 import flet as ft
+from services.luna_accessories import dressed_src, WEARABLE_IDS
 
 from styles import colors
 from services.wardrobe import get_wardrobe
@@ -12,6 +14,10 @@ def luna_avatar(size=165, accessory=None):
         accessory = get_wardrobe()[
             "equipped_item"
         ]
+
+    if accessory['id'] in WEARABLE_IDS or accessory['id'] == 'original':
+        return ft.Image(src=dressed_src('luna/luna_idle.webp', accessory),
+                        width=size, height=size, fit=ft.BoxFit.CONTAIN)
 
     image_path = (
         accessory["image"]

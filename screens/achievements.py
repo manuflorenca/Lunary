@@ -1,6 +1,9 @@
+# LUNARY_BOW_V1
 # LUNARY_ACHIEVEMENTS_V2
 """Coleção lunar — fases, medalhas, filtros e progresso."""
 import flet as ft
+from services.celebrations import preview_celebration
+from services.luna_accessories import dressed_src
 from services.achievements import LEVELS, get_achievements
 from services.achievement_art import CATEGORIES, badge_category, badge_image, phase_image, badge_progress_label
 from services.statistics import duration_label
@@ -106,6 +109,9 @@ def achievements_view(page: ft.Page, on_back):
         if not results.controls:
             results.controls = [card([note('Nenhuma conquista neste filtro. Explore as outras categorias!')], p.lavender)]
 
+    async def show_preview(e):
+        preview_celebration(page)
+
     render_filters()
     return ft.Column(expand=True, spacing=14, scroll=ft.ScrollMode.AUTO,
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
@@ -113,6 +119,7 @@ def achievements_view(page: ft.Page, on_back):
                 ft.Container(expand=True, content=title('Minha jornada lunar', 23))]),
             note('Pequenas vitórias iluminam grandes jornadas.', 13),
             hero,
+            ft.TextButton("Prévia da celebração", on_click=show_preview),
             card([title('Fases lunares', 18), ft.Row(spacing=3, controls=phases)]),
             card([ft.Row(controls=[ft.Container(expand=True, content=title('Minhas conquistas', 19)),
                     title(f'{count}/{len(badges)}', 20, p.accent)]),
@@ -120,7 +127,7 @@ def achievements_view(page: ft.Page, on_back):
                 note('Cada medalha conta uma parte da sua história.'), status_row,
                 note('Categorias', 11), category_row]),
             results,
-            card([ft.Row(spacing=10, controls=[ft.Image(src='luna/luna_front.png', width=76, height=76, fit=ft.BoxFit.CONTAIN),
+            card([ft.Row(spacing=10, controls=[ft.Image(src=dressed_src('luna/luna_front.png'), width=76, height=76, fit=ft.BoxFit.CONTAIN),
                 ft.Column(expand=True, spacing=5, controls=[title('No seu próprio ritmo', 17),
                     note('A Luna está feliz por acompanhar sua jornada. ♡', 12)])])], p.lavender),
             ft.Container(height=8),

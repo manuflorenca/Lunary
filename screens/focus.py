@@ -1,3 +1,4 @@
+# LUNARY_BOW_V1
 # LUNARY_TEMPERAMENTO_V1
 # LUNARY_MOBILE_V1
 
@@ -6,6 +7,7 @@ import sqlite3
 from datetime import datetime
 
 import flet as ft
+from services.luna_accessories import dressed_src
 from services.ambient import AmbientSounds
 from services.luna_mood import set_live_progress
 from styles.appearance import get_palette
@@ -125,7 +127,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
     }
 
     luna_image = ft.Image(
-        src=expressions["default"],
+        src=dressed_src(expressions["default"]),
         width=LUNA_SIZE,
         height=LUNA_SIZE,
         fit=ft.BoxFit.CONTAIN,
@@ -173,10 +175,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         expression = new_expression
         motion_tick = 0
 
-        luna_image.src = expressions.get(
+        luna_image.src = dressed_src(expressions.get(
             expression,
             expressions["default"],
-        )
+        ))
 
         # tamanhos diferentes por pose
         size_map = {
@@ -2017,6 +2019,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
     def set_focus_appearance(dark):
         nonlocal dark_enabled, palette
+        luna_image.src = dressed_src(expressions.get(expression, expressions["default"]))
         dark = bool(dark)
         if dark == dark_enabled:
             return
