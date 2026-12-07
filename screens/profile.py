@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 
 import flet as ft
+from services.achievement_art import badge_image
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from components.animated_luna import animated_luna
@@ -439,23 +440,12 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
             title(f'{int(journey["progress"] * 100)}%', 15)]),
     ], LAVENDER)
 
-    badge_icons = {"Primeiros passos": ft.Icons.PETS, "Ao luar": ft.Icons.DARK_MODE_ROUNDED,
-        "Constelação": ft.Icons.AUTO_AWESOME, "Mente curiosa": ft.Icons.BOOK_OUTLINED,
-        "Ritual de foco": ft.Icons.TIMER_OUTLINED, "Brilho lunar": ft.Icons.EMOJI_EVENTS}
-    badge_colors = [(LAVENDER, PURPLE), (GOLD_BG, GOLD_TEXT), (PINK, PINK_TEXT),
-                    (GREEN, GREEN_TEXT), (_shade('#E1E8F2', '#344251'), _shade('#7188A3', '#B5C6E3')), (GOLD_BG, GOLD_TEXT)]
     medals = []
-    for i, badge in enumerate(badges):
-        earned = badge["unlocked"]
-        bg, fg = badge_colors[i % len(badge_colors)]
+    for badge in badges:
+        earned = badge['unlocked']
         medals.append(ft.Container(tooltip=f'{badge["name"]} — {badge["description"]}',
-            content=ft.Column(spacing=4, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[ft.Container(width=39, height=39, padding=2, border_radius=22,
-                    bgcolor=_shade('#D5B980', '#E2BD75') if earned else _shade('#E7E0DB', '#494056'),
-                    content=ft.Container(border_radius=22, bgcolor=bg if earned else _shade('#F2EEE9', '#3C3548'),
-                        alignment=ft.Alignment.CENTER, content=ft.Icon(
-                            badge_icons.get(badge["name"], ft.Icons.STAR_ROUNDED),
-                            size=20, color=fg if earned else _shade('#AFA4B1', '#B7A9C6')))),
+            content=ft.Column(spacing=3, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[badge_image(badge, 43),
                     ft.Icon(ft.Icons.CHECK if earned else ft.Icons.LOCK_OUTLINE,
                             size=12, color=GOLD_TEXT if earned else _shade('#AFA4B1', '#B7A9C6'))])))
     collection = card([

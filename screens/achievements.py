@@ -1,510 +1,127 @@
-# LUNARY_DARKMODE_SECUNDARIAS_V1
-from styles.appearance import secondary_colors
-
+# LUNARY_ACHIEVEMENTS_V2
+"""Coleção lunar — fases, medalhas, filtros e progresso."""
 import flet as ft
-
-from styles import colors
-
-from services.achievements import (
-    LEVELS,
-    get_achievements,
-)
-
+from services.achievements import LEVELS, get_achievements
+from services.achievement_art import CATEGORIES, badge_category, badge_image, phase_image, badge_progress_label
 from services.statistics import duration_label
+from styles.appearance import get_palette
 
 
 def achievements_view(page: ft.Page, on_back):
-
-    colors = secondary_colors(page)
-
+    p = get_palette(page.theme_mode == ft.ThemeMode.DARK)
+    dark = page.theme_mode == ft.ThemeMode.DARK
     data = get_achievements()
-
-    level = data["level"]
-
-    next_level = data["next_level"]
-
-    progress = data["progress"]
-
-    badges = data["badges"]
-
-    unlocked_count = sum(
-        badge["unlocked"]
-        for badge in badges
-    )
-
-    # ==========================
-    # COMPONENTES AUXILIARES
-    # ==========================
-
-    def section_title(text):
-
-        return ft.Text(
-            text,
-            size=18,
-            weight=ft.FontWeight.BOLD,
-            color=colors.TEXT_PRIMARY,
-        )
-
-    # ==========================
-    # CARTÃO DO NÍVEL ATUAL
-    # ==========================
-
-    level_card = ft.Container(
-        bgcolor=colors.SECONDARY,
-        border_radius=28,
-        padding=24,
-
-        content=ft.Column(
-            spacing=10,
-
-            horizontal_alignment=(
-                ft.CrossAxisAlignment.CENTER
-            ),
-
-            controls=[
-
-                ft.Text(
-                    level["moon"],
-                    size=88,
-                    text_align=ft.TextAlign.CENTER,
-                ),
-
-                ft.Text(
-                    f'NÍVEL {data["level_index"] + 1}',
-                    size=12,
-                    weight=ft.FontWeight.BOLD,
-                    color=colors.PRIMARY,
-                ),
-
-                ft.Text(
-                    level["name"],
-                    size=28,
-                    weight=ft.FontWeight.BOLD,
-                    color=colors.TEXT_PRIMARY,
-                    text_align=ft.TextAlign.CENTER,
-                ),
-
-                ft.Text(
-                    duration_label(data["total"])
-                    + " de estudo",
-
-                    size=15,
-                    color=colors.PRIMARY,
-                ),
-
-                ft.Container(height=8),
-
-                ft.ProgressBar(
-                    value=progress,
-                    color=colors.PRIMARY,
-                    bgcolor=colors.WHITE,
-                ),
-
-                ft.Text(
-                    f"{int(progress * 100)}%",
-                    size=14,
-                    weight=ft.FontWeight.BOLD,
-                    color=colors.PRIMARY,
-                ),
-
-                ft.Text(
-
-                    (
-                        f'Faltam '
-                        f'{duration_label(data["remaining"])} '
-                        f'para {next_level["name"]}.'
-                    )
-
-                    if next_level
-
-                    else
-
-                    "Você alcançou a última fase! ♡",
-
-                    size=13,
-                    color=colors.TEXT_SECONDARY,
-                    text_align=ft.TextAlign.CENTER,
-                ),
-            ],
-        ),
-    )
-
-    # ==========================
-    # FASES LUNARES
-    # ==========================
-
-    phase_controls = []
-
-    for index, phase in enumerate(LEVELS):
-
-        unlocked = (
-            index <= data["level_index"]
-        )
-
-        is_current = (
-            index == data["level_index"]
-        )
-
-        phase_controls.append(
-
-            ft.Container(
-                bgcolor=(
-                    colors.SECONDARY
-
-                    if is_current
-
-                    else colors.WHITE
-                ),
-
-                border_radius=16,
-                padding=12,
-
-                content=ft.Row(
-                    spacing=12,
-
-                    controls=[
-
-                        ft.Container(
-                            width=50,
-                            height=50,
-
-                            bgcolor=(
-                                colors.MOON_GOLD
-
-                                if unlocked
-
-                                else colors.BACKGROUND
-                            ),
-
-                            border_radius=16,
-
-                            alignment=ft.Alignment.CENTER,
-
-                            content=ft.Text(
-                                phase["moon"],
-                                size=28,
-                            ),
-                        ),
-
-                        ft.Column(
-                            expand=True,
-                            spacing=4,
-
-                            controls=[
-
-                                ft.Text(
-                                    phase["name"],
-                                    size=15,
-                                    weight=ft.FontWeight.BOLD,
-                                    color=colors.TEXT_PRIMARY,
-                                ),
-
-                                ft.Text(
-
-                                    "Seu nível atual"
-
-                                    if is_current
-
-                                    else
-
-                                    f'{phase["hours"]}h de estudo',
-
-                                    size=12,
-                                    color=colors.TEXT_SECONDARY,
-                                ),
-                            ],
-                        ),
-
-                        ft.Icon(
-
-                            ft.Icons.CHECK_CIRCLE_OUTLINE
-
-                            if unlocked
-
-                            else ft.Icons.LOCK_OUTLINE,
-
-                            color=(
-                                colors.SUCCESS
-
-                                if unlocked
-
-                                else colors.TEXT_SECONDARY
-                            ),
-
-                            size=22,
-                        ),
-                    ],
-                ),
-            )
-        )
-
-    # ==========================
-    # CARTÕES DE CONQUISTAS
-    # ==========================
+    badges = data['badges']
+    count = sum(b['unlocked'] for b in badges)
+    index = data['level_index']
+    next_level = data['next_level']
+    state = {'status': 'Todas', 'category': 'Todas'}
+
+    def title(value, size=19, color=None):
+        return ft.Text(value, size=size, font_family='Fredoka',
+                       weight=ft.FontWeight.BOLD, color=color or p.text)
+
+    def note(value, size=12, color=None):
+        return ft.Text(value, size=size, color=color or p.muted)
+
+    def card(items, background=None, padding=15):
+        return ft.Container(bgcolor=background or p.surface, border_radius=24, padding=padding,
+            content=ft.Column(spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=items))
+
+    def progress(value, color=None):
+        return ft.ProgressBar(value=max(0, min(1, value)), color=color or p.progress, bgcolor=p.track, bar_height=7)
+
+    hero = ft.Container(border_radius=28, padding=18,
+        gradient=ft.LinearGradient(begin=ft.Alignment.TOP_LEFT, end=ft.Alignment.BOTTOM_RIGHT,
+            colors=['#403452', '#292435'] if dark else ['#E7D9F0', '#F5EDF6']),
+        content=ft.Column(spacing=7, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+            note('✦   SUA JORNADA LUNAR   ✦', 11, p.accent),
+            phase_image(index, 150),
+            note(f'NÍVEL {index+1:02d}', 11, p.accent),
+            title(data['level']['name'], 27),
+            note(duration_label(data['total']) + ' de dedicação', 14, p.text),
+            progress(data['progress'], p.gold_fill),
+            ft.Text(f"Faltam {duration_label(data['remaining'])} para {next_level['name']}." if next_level
+                else 'Você alcançou a Lua cheia! ♡', text_align=ft.TextAlign.CENTER, size=12, color=p.muted),
+        ]))
+
+    phases = []
+    for i, phase in enumerate(LEVELS):
+        earned = i <= index
+        phases.append(ft.Container(expand=True, padding=3, border_radius=13,
+            bgcolor=p.lavender if i == index else p.surface,
+            tooltip=phase['name'] + f" · {phase['hours']}h",
+            content=ft.Column(spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                phase_image(i, 42, earned),
+                ft.Text(f"{phase['hours']}h", size=10, color=p.text if earned else p.muted,
+                        weight=ft.FontWeight.BOLD if i == index else ft.FontWeight.NORMAL),
+                ft.Icon(ft.Icons.CHECK if earned else ft.Icons.LOCK_OUTLINE, size=12,
+                        color=p.gold_text if earned else p.muted),
+            ])))
+    status_row = ft.Row(spacing=5, wrap=True)
+    category_row = ft.Row(spacing=5, wrap=True)
+    results = ft.Column(spacing=9)
 
     def badge_card(badge):
-
-        unlocked = badge["unlocked"]
-
-        badge_progress = min(
-            badge["value"] / badge["target"],
-            1,
-        )
-
-        return ft.Container(
-            expand=True,
-            bgcolor=colors.WHITE,
-            border_radius=20,
-            padding=12,
-
-            content=ft.Column(
-                spacing=8,
-
-                horizontal_alignment=(
-                    ft.CrossAxisAlignment.CENTER
-                ),
-
-                controls=[
-
-                    ft.Container(
-                        width=64,
-                        height=64,
-
-                        bgcolor=(
-                            colors.MOON_GOLD
-
-                            if unlocked
-
-                            else colors.BACKGROUND
-                        ),
-
-                        border_radius=32,
-
-                        alignment=ft.Alignment.CENTER,
-
-                        content=ft.Text(
-                            badge["icon"],
-                            size=32,
-
-                            opacity=(
-                                1.0
-                                if unlocked
-                                else 0.4
-                            ),
-                        ),
-                    ),
-
-                    ft.Text(
-                        badge["name"],
-                        size=15,
-                        weight=ft.FontWeight.BOLD,
-                        color=colors.TEXT_PRIMARY,
-                        text_align=ft.TextAlign.CENTER,
-                    ),
-
-                    ft.Text(
-                        badge["description"],
-                        size=12,
-                        color=colors.TEXT_SECONDARY,
-                        text_align=ft.TextAlign.CENTER,
-                    ),
-
-                    ft.ProgressBar(
-                        value=badge_progress,
-
-                        color=(
-                            colors.GREEN_PROGRESS
-
-                            if unlocked
-
-                            else colors.PRIMARY
-                        ),
-
-                        bgcolor=colors.SECONDARY,
-                    ),
-
-                    ft.Icon(
-
-                        ft.Icons.CHECK_CIRCLE_OUTLINE
-
-                        if unlocked
-
-                        else ft.Icons.LOCK_OUTLINE,
-
-                        color=(
-                            colors.SUCCESS
-
-                            if unlocked
-
-                            else colors.TEXT_SECONDARY
-                        ),
-
-                        size=20,
-                    ),
-
-                    ft.Text(
-
-                        "Desbloqueada!"
-
-                        if unlocked
-
-                        else f"{int(badge_progress * 100)}%",
-
-                        size=11,
-                        color=colors.PRIMARY,
-                        text_align=ft.TextAlign.CENTER,
-                    ),
-                ],
-            ),
-        )
-
-    # Organizar conquistas em duas colunas
-
-    badge_rows = []
-
-    for index in range(0, len(badges), 2):
-
-        badge_rows.append(
-
-            ft.Row(
-                spacing=12,
-
-                vertical_alignment=(
-                    ft.CrossAxisAlignment.STRETCH
-                ),
-
-                controls=[
-
-                    badge_card(badge)
-
-                    for badge in badges[index:index + 2]
-                ],
-            )
-        )
-
-    # ==========================
-    # MENSAGEM DA LUNA
-    # ==========================
-
-    luna_card = ft.Container(
-        bgcolor=colors.SAGE_GREEN,
-        border_radius=24,
-        padding=16,
-
-        content=ft.Column(
-            spacing=10,
-
-            horizontal_alignment=(
-                ft.CrossAxisAlignment.CENTER
-            ),
-
-            controls=[
-
-                ft.Image(
-                    src="luna/luna_default.png",
-                    width=110,
-                    height=110,
-                ),
-
-                ft.Text(
-                    "Cada pequeno passo importa. ♡",
-                    size=16,
-                    weight=ft.FontWeight.BOLD,
-                    color=colors.TEXT_PRIMARY,
-                    text_align=ft.TextAlign.CENTER,
-                ),
-
-                ft.Text(
-                    "A Luna está feliz por acompanhar "
-                    "sua jornada. Continue evoluindo "
-                    "no seu próprio ritmo!",
-
-                    size=13,
-                    color=colors.TEXT_PRIMARY,
-                    text_align=ft.TextAlign.CENTER,
-                ),
-            ],
-        ),
-    )
-
-    # ==========================
-    # INTERFACE COMPLETA
-    # ==========================
-
-    return ft.Column(
-        expand=True,
-        spacing=16,
-        scroll=ft.ScrollMode.AUTO,
-
-        horizontal_alignment=(
-            ft.CrossAxisAlignment.STRETCH
-        ),
-
-        controls=[
-
-            # Cabeçalho
-
-            ft.Row(
-                spacing=4,
-
-                controls=[
-
-                    ft.IconButton(
-                        icon=ft.Icons.CHEVRON_LEFT,
-                        icon_color=colors.PRIMARY,
-                        on_click=on_back,
-                    ),
-
-                    ft.Text(
-                        "Minha jornada lunar",
-                        size=23,
-                        weight=ft.FontWeight.BOLD,
-                        color=colors.TEXT_PRIMARY,
-                        expand=True,
-                    ),
-                ],
-            ),
-
-            ft.Text(
-                "Cada hora faz você brilhar "
-                "um pouco mais. ♡",
-
-                size=14,
-                color=colors.TEXT_SECONDARY,
-            ),
-
-            level_card,
-
-            # Fases lunares
-
-            section_title(
-                "Fases da minha jornada"
-            ),
-
-            *phase_controls,
-
-            # Conquistas
-
-            section_title(
-                "Minhas conquistas"
-            ),
-
-            ft.Text(
-                f"{unlocked_count} de {len(badges)} "
-                f"conquistas desbloqueadas",
-
-                size=14,
-                color=colors.TEXT_SECONDARY,
-            ),
-
-            ft.ProgressBar(
-                value=unlocked_count / len(badges),
-                color=colors.GREEN_PROGRESS,
-                bgcolor=colors.SECONDARY,
-            ),
-
-            *badge_rows,
-
-            luna_card,
-        ],
-    )
+        earned = badge['unlocked']
+        ratio = min(1, badge['value'] / badge['target'])
+        return ft.Container(bgcolor=p.surface, border_radius=21, padding=12,
+            content=ft.Row(spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER, controls=[
+                badge_image(badge, 65),
+                ft.Column(expand=True, spacing=5, controls=[
+                    title(badge['name'], 16),
+                    note(badge['description'], 12),
+                    progress(ratio, p.gold_fill if earned else p.progress),
+                    note('Desbloqueada! ✦' if earned else badge_progress_label(badge), 11,
+                         p.gold_text if earned else p.muted),
+                ]),
+                ft.Icon(ft.Icons.CHECK_CIRCLE_OUTLINE if earned else ft.Icons.LOCK_OUTLINE,
+                        size=21, color=p.gold_text if earned else p.muted),
+            ]))
+
+    def filter_chip(label, key):
+        chosen = state[key] == label
+        async def select(e):
+            state[key] = label
+            render_filters()
+            page.update()
+        return ft.Container(bgcolor=p.accent if chosen else p.lavender,
+            border_radius=20, padding=9, on_click=select,
+            content=ft.Text(label, color=p.button_text if chosen else p.accent,
+                            size=11, weight=ft.FontWeight.BOLD if chosen else ft.FontWeight.NORMAL))
+
+    def render_filters():
+        status_row.controls = [filter_chip(label, 'status') for label in ('Todas', 'Concluídas', 'Bloqueadas')]
+        category_row.controls = [filter_chip(label, 'category') for label in CATEGORIES]
+        filtered = [b for b in badges if (state['status'] == 'Todas' or
+            (state['status'] == 'Concluídas' and b['unlocked']) or
+            (state['status'] == 'Bloqueadas' and not b['unlocked'])) and
+            (state['category'] == 'Todas' or badge_category(b) == state['category'])]
+        results.controls = []
+        for category in CATEGORIES[1:]:
+            group = [b for b in filtered if badge_category(b) == category]
+            if group:
+                results.controls.append(title(category, 17, p.accent))
+                results.controls.extend(badge_card(b) for b in group)
+        if not results.controls:
+            results.controls = [card([note('Nenhuma conquista neste filtro. Explore as outras categorias!')], p.lavender)]
+
+    render_filters()
+    return ft.Column(expand=True, spacing=14, scroll=ft.ScrollMode.AUTO,
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
+            ft.Row(spacing=3, controls=[ft.IconButton(icon=ft.Icons.CHEVRON_LEFT, icon_color=p.accent, on_click=on_back),
+                ft.Container(expand=True, content=title('Minha jornada lunar', 23))]),
+            note('Pequenas vitórias iluminam grandes jornadas.', 13),
+            hero,
+            card([title('Fases lunares', 18), ft.Row(spacing=3, controls=phases)]),
+            card([ft.Row(controls=[ft.Container(expand=True, content=title('Minhas conquistas', 19)),
+                    title(f'{count}/{len(badges)}', 20, p.accent)]),
+                progress(count / max(1, len(badges)), p.gold_fill),
+                note('Cada medalha conta uma parte da sua história.'), status_row,
+                note('Categorias', 11), category_row]),
+            results,
+            card([ft.Row(spacing=10, controls=[ft.Image(src='luna/luna_front.png', width=76, height=76, fit=ft.BoxFit.CONTAIN),
+                ft.Column(expand=True, spacing=5, controls=[title('No seu próprio ritmo', 17),
+                    note('A Luna está feliz por acompanhar sua jornada. ♡', 12)])])], p.lavender),
+            ft.Container(height=8),
+        ])

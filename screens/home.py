@@ -4,6 +4,7 @@ import time
 from datetime import datetime
 
 import flet as ft
+from services.achievement_art import badge_image
 
 from services.database import get_today_duration, get_streak
 from services.settings import get_settings
@@ -291,21 +292,14 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
               else 'Você alcançou a Lua cheia!', p.text),
     ], p.lavender)
 
-    badge_icons = {'Primeiros passos': ft.Icons.PETS, 'Ao luar': ft.Icons.DARK_MODE_ROUNDED,
-                   'Constelação': ft.Icons.AUTO_AWESOME, 'Mente curiosa': ft.Icons.BOOK_OUTLINED,
-                   'Ritual de foco': ft.Icons.TIMER_OUTLINED, 'Brilho lunar': ft.Icons.EMOJI_EVENTS}
     badges = journey['badges']
     unlocked = sum(bool(b['unlocked']) for b in badges)
     medals = []
     for b in badges:
         ok = b['unlocked']
         medals.append(ft.Container(tooltip=b['name'] + ' — ' + b.get('description', ''),
-            content=ft.Column(spacing=4, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[ft.Container(width=40, height=40, padding=2, border_radius=22,
-                            bgcolor=p.gold_fill if ok else p.track,
-                            content=icon_box(badge_icons.get(b['name'], ft.Icons.STAR_ROUNDED),
-                                             p.accent if ok else p.locked_text,
-                                             p.lavender if ok else p.locked_surface, 36)),
+            content=ft.Column(spacing=3, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[badge_image(b, 43),
                           ft.Icon(ft.Icons.CHECK if ok else ft.Icons.LOCK_OUTLINE,
                                   size=12, color=p.gold_text if ok else p.locked_text)])))
     achievements = card([

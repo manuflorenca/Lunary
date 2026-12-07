@@ -160,6 +160,38 @@ def calculate_achievements(sessions):
         ),
 
         (
+            "Rotina constante",
+            "3 dias consecutivos",
+            "📅",
+            streak,
+            3,
+        ),
+
+        (
+            "Estudante dedicada",
+            "10 horas estudadas",
+            "⭐",
+            total,
+            36000,
+        ),
+
+        (
+            "Primeiro foco",
+            "1 foco Pomodoro completo",
+            "⏱",
+            pomodoros,
+            1,
+        ),
+
+        (
+            "Estrela lunar",
+            "50 horas estudadas",
+            "🌟",
+            total,
+            180000,
+        ),
+
+        (
             "Brilho lunar",
             "100 horas estudadas",
             "🏆",
