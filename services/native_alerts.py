@@ -1,12 +1,18 @@
+# LUNARY_TEMPERAMENTO_V1
 # LUNARY_MOBILE_V1
 """Notificações locais Android e lembrete diário opt-in."""
+import asyncio
 from datetime import datetime, timedelta
 from pathlib import Path
 import flet as ft
 import flet_notifications as ftn
 from services.database import DATA_DIR
+from services.luna_mood import get_context, calculate, notification_for, current_mood
 
-REMINDER_ID = 7101
+REMINDER_ID = 7101  # programação recorrente antiga
+HORIZON = 30
+REMINDER_BASE = 7200
+REMINDER_SLOTS = 32
 PHASE_ID = 7102
 TEST_ID = 7103
 REMINDER_FILE = Path(DATA_DIR) / 'study_reminder.txt'
@@ -17,6 +23,9 @@ class NativeAlerts:
         self.page = page
         self.supported = not page.web and page.platform == ft.PagePlatform.ANDROID
         self.client = None
+        self._reminder_lock = asyncio.Lock()
+        self._planned = {}
+        self._legacy_cancelled = False
         if self.supported:
             self.client = ftn.Notifications()
             page.services.append(self.client)
@@ -53,36 +62,115 @@ class NativeAlerts:
         except OSError:
             return ''
 
+    @staticmethod
+    def _clock(value):
+        value = value.strip()
+        if len(value) == 4 and value.isdecimal():
+            value = value[:2] + ':' + value[2:]
+        try:
+            return datetime.strptime(value, '%H:%M').time()
+        except ValueError:
+            raise ValueError('Informe um horário válido (HH:MM).') from None
+
+    def _plan(self, clock, now):
+        ctx = get_context()
+        first = datetime.combine(now.date(), clock)
+        if first <= now:
+            first += timedelta(days=1)
+        plan = {}
+        for offset in range(HORIZON):
+            when = first + timedelta(days=offset)
+            day = when.date()
+            ident = REMINDER_BASE + day.toordinal() % REMINDER_SLOTS
+            title, body = notification_for(calculate(ctx, day), day)
+            plan[ident] = (when, title, body)
+        return plan
+
+    async def _apply_plan(self, clock, replace=False):
+        now = datetime.now()
+        plan = self._plan(clock, now)
+        # IDs estáveis por data. Não toca nas notificações do Pomodoro.
+        # Um agendamento individual permite mensagens diferentes com o app fechado.
+        if replace:
+            # Ao mudar o horário, remove os agendamentos anteriores que não
+            # correspondem a nenhuma data do novo plano.
+            for ident in range(REMINDER_BASE, REMINDER_BASE + REMINDER_SLOTS):
+                if ident not in plan:
+                    await self.client.cancel(ident)
+        touched = []
+        try:
+            for ident, (when, title, body) in plan.items():
+                if self._planned.get(ident) == (when, title, body):
+                    continue
+                await self.client.schedule(ident, when=when, title=title, body=body,
+                                           options=self.options('reminder'))
+                touched.append(ident)
+            if not self._legacy_cancelled:
+                await self.client.cancel(REMINDER_ID)
+                self._legacy_cancelled = True
+        except Exception:
+            # Se a migração falhar, evita duplicar o lembrete diário antigo.
+            # Em atualizações posteriores, a próxima tentativa repara o plano.
+            if not self._legacy_cancelled and not self._planned:
+                for ident in touched:
+                    try:
+                        await self.client.cancel(ident)
+                    except Exception as exc:
+                        print('Lembrete (reverter):', exc)
+            self._planned = {}
+            raise
+        self._planned = plan
+
     async def schedule_daily(self, value):
         if not self.supported:
             raise ValueError('Lembretes diários disponíveis no Android.')
-        try:
-            clock = datetime.strptime(value.strip(), '%H:%M').time()
-        except ValueError:
-            raise ValueError('Informe um horário válido, no formato HH:MM.') from None
+        clock = self._clock(value)
         if not await self.request():
             raise ValueError('Permita as notificações nas configurações do Android.')
-        now = datetime.now()
-        when = datetime.combine(now.date(), clock)
-        if when <= now:
-            when += timedelta(days=1)
-        # Mesmo ID: uma única programação diária; horário aproximado sem alarme exato.
-        await self.client.schedule(REMINDER_ID, when=when, title='Um momento para você 🌙',
-            body='A Luna está por aqui. Que tal estudar um pouquinho hoje?',
-            match_components=ftn.DateTimeComponents.TIME,
-            options=self.options('reminder'))
-        REMINDER_FILE.write_text(clock.strftime('%H:%M'), encoding='utf-8')
+        async with self._reminder_lock:
+            await self._apply_plan(clock, replace=True)
+            REMINDER_FILE.write_text(clock.strftime('%H:%M'), encoding='utf-8')
         return clock.strftime('%H:%M')
+
+    async def refresh_daily(self):
+        if not self.supported:
+            return
+        async with self._reminder_lock:
+            value = self.saved_time()
+            if not value or not await self.client.are_notifications_enabled():
+                return
+            await self._apply_plan(self._clock(value))
+
+    async def watch_reminders(self):
+        # Sem serviço Python em segundo plano: o Android entrega os próximos
+        # 30 dias previstos. A abertura do app repõe a janela e recalcula textos.
+        if not self.supported:
+            return
+        while True:
+            try:
+                await self.refresh_daily()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                print('Lembrete (atualizar humor):', exc)
+            await asyncio.sleep(30)
 
     async def cancel_daily(self):
         if self.supported:
-            await self.client.cancel(REMINDER_ID)
-            REMINDER_FILE.unlink(missing_ok=True)
+            async with self._reminder_lock:
+                # Desativa a renovação antes de cancelar os IDs desta função.
+                REMINDER_FILE.unlink(missing_ok=True)
+                self._planned = {}
+                await self.client.cancel(REMINDER_ID)
+                for ident in range(REMINDER_BASE, REMINDER_BASE + REMINDER_SLOTS):
+                    await self.client.cancel(ident)
+                self._legacy_cancelled = True
 
     async def test(self):
         if not self.supported:
             raise ValueError('Teste disponível no APK Android.')
         if not await self.request():
             raise ValueError('Permissão de notificações negada. Ative-a nas configurações do Android.')
-        if not await self.show('A Luna está passando para dizer oi! ♡', test=True):
+        title, body = notification_for(current_mood(include_live=False), datetime.now().date())
+        if not await self.show(title + ' — ' + body, test=True):
             raise ValueError('Notificações desativadas no Android.')

@@ -1,6 +1,9 @@
+# LUNARY_TEMPERAMENTO_V1
 # LUNARY_MOBILE_V1
 # LUNARY_DARKMODE_SECUNDARIAS_V1
 from styles.appearance import secondary_colors
+from services.luna_mood import read_preferences as mood_preferences, set_gentle
+from services.luna_mood_ui import open_mood_preview
 
 import sqlite3
 import flet as ft
@@ -240,6 +243,31 @@ def preferences_view(
             ],
         )
 
+    def temperament_card():
+        state = mood_preferences()
+        note = ft.Text('', size=12, color=colors.TEXT_SECONDARY)
+        async def change(e):
+            try:
+                set_gentle(bool(e.control.value))
+                note.value = 'Preferência salva. ♡'
+            except OSError as exc:
+                print('Luna (preferências):', exc)
+                e.control.value = mood_preferences()['gentle']
+                note.value = 'Não foi possível salvar.'
+            page.update()
+        async def preview(e):
+            open_mood_preview(page)
+        return card([
+            section_title('Temperamento da Luna'),
+            ft.Text('A Luna reage à sua rotina, mas você sempre pode estudar no seu ritmo.',
+                    size=12, color=colors.TEXT_SECONDARY),
+            ft.Row(controls=[ft.Column(expand=True, spacing=4, controls=[
+                ft.Text('Modo gentil', weight=ft.FontWeight.BOLD, color=colors.TEXT_PRIMARY),
+                ft.Text('Desativa as expressões triste e bravinha.', size=12,
+                        color=colors.TEXT_SECONDARY)]),
+                ft.Switch(value=state['gentle'], active_color=colors.PRIMARY, on_change=change)]),
+            ft.TextButton('Conhecer os temperamentos', on_click=preview), note])
+
     # Lembrete opcional; o serviço nativo faz a entrega no Android.
     def reminder_card():
         native = alerts.native
@@ -291,7 +319,8 @@ def preferences_view(
         return card([
             section_title("Lembretes de estudo"),
             ft.Text("Receba um convite gentil da Luna no horário escolhido. "
-                    "O Android pode atrasar a entrega para economizar bateria.",
+                    "O humor muda as mensagens. Os próximos 30 dias são programados "
+                    "e renovados ao abrir o app. O Android pode atrasar a entrega.",
                     color=colors.TEXT_SECONDARY, size=12),
             hour,
             ft.TextButton("Ativar lembrete diário", on_click=save),
@@ -424,6 +453,7 @@ def preferences_view(
 
             message,
 
+            temperament_card(),
             *([reminder_card()] if alerts is not None and alerts.native.supported else []),
 
             *([ft.TextButton("Silenciar alarme", on_click=alerts.stop_sound)]

@@ -1,3 +1,4 @@
+# LUNARY_TEMPERAMENTO_V1
 # LUNARY_DARKMODE_SECUNDARIAS_V1
 # LUNARY_DARKMODE_TELAS_V1
 import asyncio
@@ -73,6 +74,7 @@ async def main(page: ft.Page):
     page.update()
 
     await play_splash()
+    page.run_task(alerts.native.watch_reminders)
     page.controls.clear()
     page.bgcolor = colors.BACKGROUND
 

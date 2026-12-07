@@ -1,3 +1,4 @@
+# LUNARY_TEMPERAMENTO_V1
 # LUNARY_MOBILE_V1
 
 import asyncio
@@ -6,6 +7,7 @@ from datetime import datetime
 
 import flet as ft
 from services.ambient import AmbientSounds
+from services.luna_mood import set_live_progress
 from styles.appearance import get_palette
 
 from services.timer import StudyTimer
@@ -1097,7 +1099,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
     def update_running(running):
 
         # Pausas, descansos e encerramentos silenciam o mixer.
-        ambient.set_studying(running and phase_kind() in ("free", "focus"))
+        studying = running and phase_kind() in ("free", "focus")
+        ambient.set_studying(studying)
+        set_live_progress(timer.elapsed() if studying else 0, studying)
 
         if alerts is not None:
 
@@ -1369,6 +1373,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             if elapsed != last_elapsed:
 
+                if phase_kind() in ("free", "focus"):
+                    set_live_progress(elapsed, True)
                 refresh_clock()
 
                 page.update()
