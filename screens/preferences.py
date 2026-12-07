@@ -1,3 +1,4 @@
+# LUNARY_MOBILE_V1
 # LUNARY_DARKMODE_SECUNDARIAS_V1
 from styles.appearance import secondary_colors
 
@@ -239,6 +240,68 @@ def preferences_view(
             ],
         )
 
+    # Lembrete opcional; o serviço nativo faz a entrega no Android.
+    def reminder_card():
+        native = alerts.native
+        saved = native.saved_time()
+        hour = ft.TextField(label="Horário (HH:MM)", value=saved or "19:00",
+                            max_length=5, border_radius=14, border_color=colors.SECONDARY)
+        status = ft.Text(f"Horário salvo: {saved}" if saved else "Nenhum lembrete configurado.",
+                         color=colors.TEXT_SECONDARY, size=12)
+
+        async def perform(e, action):
+            e.control.disabled = True
+            page.update()
+            try:
+                if action == "test":
+                    await native.test()
+                    status.value = "Teste enviado. Confira a central de notificações."
+                elif action == "alarm":
+                    playing = await alerts.test_sound()
+                    status.value = ("Reprodução avançou. Confira se ouve o alarme de 60 segundos."
+                                    if playing else "O player não confirmou avanço. Confira o volume de mídia e os logs.")
+                elif action == "silence":
+                    await alerts.stop_sound()
+                    status.value = "Alarme silenciado."
+                elif action == "save":
+                    selected = await native.schedule_daily(hour.value or "")
+                    status.value = f"Lembrete diário agendado para aproximadamente {selected}."
+                else:
+                    await native.cancel_daily()
+                    status.value = "Lembrete cancelado."
+                status.color = colors.PRIMARY
+            except Exception as exc:
+                print("Notificações:", exc)
+                status.value = str(exc) if isinstance(exc, ValueError) else "Não foi possível configurar. Confira as permissões do Android."
+                status.color = colors.ERROR
+            finally:
+                e.control.disabled = False
+                page.update()
+
+        async def test(e):
+            await perform(e, "test")
+        async def alarm(e):
+            await perform(e, "alarm")
+        async def silence(e):
+            await perform(e, "silence")
+        async def save(e):
+            await perform(e, "save")
+        async def cancel(e):
+            await perform(e, "cancel")
+        return card([
+            section_title("Lembretes de estudo"),
+            ft.Text("Receba um convite gentil da Luna no horário escolhido. "
+                    "O Android pode atrasar a entrega para economizar bateria.",
+                    color=colors.TEXT_SECONDARY, size=12),
+            hour,
+            ft.TextButton("Ativar lembrete diário", on_click=save),
+            ft.TextButton("Cancelar lembrete", on_click=cancel),
+            ft.TextButton("Testar notificação do Android", on_click=test),
+            ft.TextButton("Testar alarme de 60 segundos", on_click=alarm),
+            ft.TextButton("Silenciar alarme", on_click=silence),
+            status,
+        ])
+
     # ==========================
     # INTERFACE COMPLETA
     # ==========================
@@ -360,6 +423,11 @@ def preferences_view(
             ),
 
             message,
+
+            *([reminder_card()] if alerts is not None and alerts.native.supported else []),
+
+            *([ft.TextButton("Silenciar alarme", on_click=alerts.stop_sound)]
+              if alerts is not None and not alerts.native.supported else []),
 
             section_title("Pomodoro"),
 

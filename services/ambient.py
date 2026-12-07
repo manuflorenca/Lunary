@@ -1,3 +1,4 @@
+# LUNARY_MOBILE_V1
 """Mixer offline do Lunary, independente dos avisos do Pomodoro."""
 import asyncio
 import json
@@ -54,6 +55,7 @@ class AmbientSounds:
         self.lock = asyncio.Lock()
         self.players = {}
         self.playing = set()
+        self.needs_release = set()
         self.last_error = ""
         for key, _, _, filename, _, _ in SOUNDS:
             audio = fta.Audio(src=f"sounds/{filename}", autoplay=False,
@@ -85,8 +87,31 @@ class AmbientSounds:
         self.preview = False
         self.page.run_task(self.sync)
 
+    async def silence(self, key, audio):
+        # Em loop, release() cancela inclusive reprodução aguardando carregamento.
+        # O mute vem primeiro para proteger contra falhas da ponte de áudio.
+        try:
+            audio.volume = 0
+            audio.update()
+        except Exception as exc:
+            print(f"Lunary Sounds ({key}, mute): {exc}")
+        try:
+            await audio.release()
+        except Exception as exc:
+            print(f"Lunary Sounds ({key}, release): {exc}")
+            try:
+                await audio.pause()
+            except Exception as fallback:
+                print(f"Lunary Sounds ({key}, pause): {fallback}")
+            # Tentar liberar de novo no próximo sync; nunca desmutar sem reiniciar.
+            self.playing.discard(key)
+            self.needs_release.add(key)
+            return False
+        self.playing.discard(key)
+        self.needs_release.discard(key)
+        return True
+
     async def sync(self):
-        # Vários eventos (pausa, botão e volume) podem ocorrer juntos.
         async with self.lock:
             errors = []
             for key, audio in self.players.items():
@@ -94,19 +119,27 @@ class AmbientSounds:
                 desired = ((self.preview or (self.studying and self.preferences["enabled"]))
                            and track["enabled"] and track["volume"] > 0)
                 try:
+                    if not desired:
+                        if key in self.playing or key in self.needs_release:
+                            if not await self.silence(key, audio):
+                                errors.append(key)
+                        continue
+                    if key in self.needs_release and key not in self.playing:
+                        if not await self.silence(key, audio):
+                            errors.append(key)
+                            continue
                     volume = self.volume(key)
                     if audio.volume != volume:
                         audio.volume = volume
                         audio.update()
-                    if desired and key not in self.playing:
+                    if key not in self.playing:
+                        self.needs_release.add(key)
                         await audio.play()
                         self.playing.add(key)
-                    elif not desired and key in self.playing:
-                        await audio.stop()
-                        self.playing.discard(key)
                 except Exception as exc:
                     print(f"Lunary Sounds ({key}): {exc}")
                     errors.append(key)
+                    await self.silence(key, audio)
             self.last_error = ("Não foi possível reproduzir ou parar um som. "
                                "Confira a saída de áudio e tente novamente." if errors else "")
             return not errors

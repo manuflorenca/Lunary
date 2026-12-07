@@ -1,3 +1,4 @@
+# LUNARY_MOBILE_V1
 
 import asyncio
 import sqlite3
@@ -10,6 +11,7 @@ from styles.appearance import get_palette
 from services.timer import StudyTimer
 from services.pomodoro import PomodoroCycle
 from services.database import save_session
+from services.celebrations import snapshot, celebrate_new
 
 from services.subjects import (
     list_subjects,
@@ -1101,13 +1103,14 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             alerts.set_running(running)
 
-    def notify(message):
+    def notify(message, rest=False):
 
         if alerts is not None:
 
             page.run_task(
                 alerts.notify,
                 message,
+                rest,
             )
 
     # ==========================
@@ -1183,6 +1186,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         )
 
         saved = False
+        before_achievement = None
 
         # Salvar somente tempo de estudo
 
@@ -1198,6 +1202,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                     and elapsed >= target
                 )
 
+                before_achievement = snapshot()
                 save_session(
                     subject=name,
                     duration=elapsed,
@@ -1322,19 +1327,22 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             if not active:
 
-                notify("Ciclo Pomodoro concluído!")
+                notify("Ciclo Pomodoro concluído!", rest=kind in ("short", "long"))
 
             elif kind == "focus":
 
                 notify(
-                    "Foco concluído! Hora de descansar."
+                    "Foco concluído! Hora de descansar.", rest=True
                 )
 
             else:
 
                 notify(
-                    "Descanso concluído! Vamos continuar?"
+                    "Descanso concluído! Vamos continuar?", rest=True
                 )
+
+        if saved:
+            celebrate_new(page, before_achievement)
 
     # ==========================
     # LOOP DO CRONÔMETRO
@@ -1938,6 +1946,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             ),
 
             focus_card,
+
+            *([ft.TextButton("Silenciar alarme", icon=ft.Icons.VOLUME_OFF,
+                             on_click=alerts.stop_sound)] if alerts is not None else []),
 
             settings_card,
 

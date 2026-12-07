@@ -1,3 +1,4 @@
+# LUNARY_MOBILE_V1
 
 import uuid
 
@@ -143,6 +144,22 @@ def save_history_session(
             raise ValueError(
                 "Matéria não encontrada."
             )
+
+        # Limite do total atribuído à data, excluindo a sessão que está sendo editada.
+        # Não apagar registros antigos: o usuário pode corrigi-los aos poucos.
+        other_seconds = db.execute("""
+            SELECT COALESCE(SUM(duration), 0) FROM study_sessions
+            WHERE study_date = ? AND (? IS NULL OR id <> ?)
+        """, (study_date, session_id, session_id)).fetchone()[0]
+        if other_seconds + duration > 86400:
+            old = (db.execute("SELECT duration, study_date FROM study_sessions WHERE id=?",
+                              (session_id,)).fetchone() if session_id else None)
+            reducing = old is not None and old["study_date"] == study_date and duration < old["duration"]
+            if not reducing:
+                remaining = max(0, 86400 - other_seconds)
+                h, r = divmod(remaining, 3600)
+                m, sec = divmod(r, 60)
+                raise ValueError(f"O total do dia não pode passar de 24h. Restam {h}h {m}m {sec}s nessa data.")
 
         # Criar sessão manual
 

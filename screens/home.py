@@ -1,3 +1,4 @@
+# LUNARY_MOBILE_V1
 import asyncio
 import time
 from datetime import datetime
@@ -131,7 +132,18 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
     sky_image = ft.Image(src=sky_art(night_now), fit=ft.BoxFit.FILL)
     idle_src = 'luna/luna_idle.webp'
     happy_src = 'luna/luna_celebrating_animated.webp'
-    mascot = ft.Image(src=idle_src, width=250, height=250, fit=ft.BoxFit.CONTAIN,
+    sleeping_src = 'luna/luna_sleeping_animated.webp'
+    # O humor reage ao momento, sem penalizar quem não estuda.
+    def mood(night):
+        if ratio >= 1:
+            return idle_src, 'Feliz ✨ Você alcançou sua meta!'
+        if night:
+            return sleeping_src, 'Sonolenta 🌙 Também é bom descansar.'
+        if today:
+            return idle_src, 'Animada ♡ Cada pequeno passo importa.'
+        return idle_src, 'Tranquila ♡ Vamos estudar quando quiser?'
+
+    mascot = ft.Image(src=mood(night_now)[0], width=250, height=250, fit=ft.BoxFit.CONTAIN,
                       error_content=ft.Image(src='luna/luna_front.png', width=250,
                                              height=250, fit=ft.BoxFit.CONTAIN))
     badge = ft.Container(right=9, bottom=15, width=41, height=41, border_radius=23,
@@ -139,9 +151,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
                          alignment=ft.Alignment.CENTER,
                          visible=accessory['id'] != 'original',
                          content=ft.Text(accessory.get('icon', ''), size=22))
-    message = ft.Text('Você alcançou sua meta!' if ratio >= 1 else
-                      'Vamos conquistar mais uma estrelinha?' if today else
-                      'Vamos estudar juntinhos?', color=p.text, size=13,
+    message = ft.Text(mood(night_now)[1], color=p.text, size=13,
                       text_align=ft.TextAlign.CENTER)
     messages = ['Au au! Vamos estudar?', 'Você está indo muito bem!',
                 'Cada pequeno passo importa.', 'Já bebeu água hoje?',
@@ -177,9 +187,11 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
                         night_now = night
                         self.gradient = sky_gradient(night)
                         sky_image.src = sky_art(night)
+                        if mascot.src != happy_src:
+                            mascot.src, message.value = mood(night)
                         changed = True
                     if mascot.src == happy_src and time.monotonic() >= happy_until:
-                        mascot.src = idle_src
+                        mascot.src, message.value = mood(night_now)
                         changed = True
                     if changed:
                         self.update()

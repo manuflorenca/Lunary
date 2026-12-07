@@ -1,3 +1,4 @@
+# LUNARY_MOBILE_V1
 
 import sqlite3
 import flet as ft
@@ -7,6 +8,7 @@ from itertools import groupby
 
 from services.subjects import list_subjects
 from services.statistics import duration_label
+from services.celebrations import snapshot, celebrate_new
 
 from services.history import (
     get_history_sessions,
@@ -947,6 +949,7 @@ def history_view(page: ft.Page):
                     h * 3600 + m * 60 + s
                 )
 
+                before_achievement = snapshot()
                 save_history_session(
                     subject_id=subject_field.value,
                     duration=total_seconds,
@@ -1001,6 +1004,7 @@ def history_view(page: ft.Page):
             )
 
             page.update()
+            celebrate_new(page, before_achievement)
 
         # ==========================
         # INTERFACE DO FORMULÁRIO
@@ -1078,7 +1082,7 @@ def history_view(page: ft.Page):
                 ),
 
                 small_text(
-                    "Registre entre 1 segundo e 24 horas.",
+                    "Registre de 1 segundo a 24 horas, respeitando o total da data.",
                     size=10,
                 ),
 
