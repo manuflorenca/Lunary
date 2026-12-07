@@ -2,6 +2,7 @@
 
 import sqlite3
 import flet as ft
+from services.clock_input import format_clock_field
 
 from datetime import date, datetime, timedelta
 from itertools import groupby
@@ -909,6 +910,8 @@ def history_view(page: ft.Page):
             "Horário de encerramento",
             value=end.strftime("%H:%M"),
             hint_text="HH:MM",
+            max_length=5,
+            on_change=format_clock_field,
         )
 
         # ==========================
@@ -1331,6 +1334,13 @@ def history_view(page: ft.Page):
             ft.Icons.ACCESS_TIME,
             GREEN,
             GREEN_TEXT,
+        ),
+
+        "Contínuo": (
+            "Foco contínuo",
+            ft.Icons.TIMER_OUTLINED,
+            LAVENDER,
+            PURPLE,
         ),
 
         "Pomodoro": (

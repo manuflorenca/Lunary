@@ -97,7 +97,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
     config = {
         key: preferences[key]
-        for key in ["focus", "short", "long", "cycles"]
+        for key in ["focus", "short", "long", "cycles", "continuous"]
     }
 
     cycle = None
@@ -822,6 +822,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
     def phase_limit():
 
+        if mode == "Contínuo":
+            return config["continuous"] * 60
+
         if mode == "Livre":
             return None
 
@@ -927,6 +930,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             "short": "Descanso curto",
             "long": "Descanso longo",
         }[kind]
+        if mode == "Contínuo":
+            phase_text.value = "Foco contínuo"
 
         # Indicadores dos ciclos
 
@@ -990,12 +995,14 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         free_button.disabled = active
         pomodoro_button.disabled = active
+        continuous_button.disabled = active
 
         for control, label, selected in [
 
             (free_button, free_label, mode == "Livre"),
 
             (pomodoro_button, pomodoro_label, mode == "Pomodoro"),
+            (continuous_button, continuous_label, mode == "Contínuo"),
 
         ]:
 
@@ -1013,6 +1020,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             mode == "Pomodoro" and not active
         )
 
+        continuous_card.visible = mode == "Contínuo" and not active
         settings_body.visible = settings_open
 
         settings_arrow.name = (
@@ -1155,6 +1163,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         await change_mode("Pomodoro")
 
+    async def select_continuous(e):
+        await change_mode("Contínuo")
+
     # ==========================
     # ENCERRAR ETAPA
     # ==========================
@@ -1244,7 +1255,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         # Encerramento manual
 
-        if action == "end" or mode == "Livre":
+        if action == "end" or mode in ("Livre", "Contínuo"):
 
             active = False
             cycle = None
@@ -1255,6 +1266,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                 if saved
                 else "Sessão encerrada."
             )
+
+            if natural_finish and mode == "Contínuo" and saved:
+                status_text.value = "Foco contínuo concluído!"
 
             if saved:
 
@@ -1333,7 +1347,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             if not active:
 
-                notify("Ciclo Pomodoro concluído!", rest=kind in ("short", "long"))
+                if mode == "Contínuo":
+                    notify("Foco contínuo concluído! Parabéns pelo seu estudo.")
+                else:
+                    notify("Ciclo Pomodoro concluído!", rest=kind in ("short", "long"))
 
             elif kind == "focus":
 
@@ -1516,13 +1533,13 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
     # ==========================
 
     free_label = cozy_title(
-        "Cronômetro",
-        size=16,
+        "Livre",
+        size=13,
     )
 
     pomodoro_label = cozy_title(
         "Pomodoro",
-        size=16,
+        size=13,
         color=WHITE,
     )
 
@@ -1546,6 +1563,13 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         on_click=select_pomodoro,
     )
 
+    continuous_label = cozy_title("Contínuo", size=13)
+    continuous_button = ft.Container(
+        expand=True, padding=9, border_radius=18,
+        bgcolor=LAVENDER, alignment=ft.Alignment.CENTER,
+        content=continuous_label, on_click=select_continuous,
+    )
+
     mode_selector = ft.Container(
         bgcolor=LAVENDER,
         border_radius=24,
@@ -1557,6 +1581,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             controls=[
                 free_button,
                 pomodoro_button,
+                continuous_button,
             ],
         ),
     )
@@ -1680,6 +1705,66 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                 ),
             ],
         )
+
+    # Configuração independente do Pomodoro: 1 a 240 minutos.
+    def continuous_duration_label(minutes):
+        hours, mins = divmod(minutes, 60)
+        return (f"{hours}h {mins:02d}min" if mins else f"{hours}h") if hours else f"{mins} min"
+
+    continuous_value = cozy_title(continuous_duration_label(config["continuous"]), size=21, color=GOLD_TEXT)
+    continuous_message = ft.Text("Sem intervalos automáticos. Você pode pausar quando precisar.", size=12, color=GOLD_TEXT)
+
+    def sync_continuous_duration():
+        continuous_value.value = continuous_duration_label(config["continuous"])
+        continuous_slider.value = config["continuous"]
+
+    async def choose_duration(minutes):
+        if active:
+            return
+        try:
+            save_preference("continuous", minutes)
+            config["continuous"] = minutes
+            continuous_message.value = "Sem intervalos automáticos. Você pode pausar quando precisar."
+        except (ValueError, sqlite3.Error) as exc:
+            print("Foco contínuo:", exc)
+            continuous_message.value = "Não foi possível salvar a duração."
+        sync_continuous_duration()
+        render()
+        page.update()
+
+    async def preview_duration(e):
+        if not active:
+            continuous_value.value = continuous_duration_label(int(round(e.control.value)))
+            continuous_value.update()
+
+    async def commit_duration(e):
+        await choose_duration(max(1, min(240, int(round(e.control.value)))))
+
+    def duration_handler(minutes):
+        async def handler(e):
+            await choose_duration(minutes)
+        return handler
+
+    continuous_slider = ft.Slider(
+        min=1, max=240, divisions=239, value=config["continuous"],
+        active_color="#B99A60", inactive_color="#EADCB9",
+        on_change=preview_duration, on_change_end=commit_duration,
+    )
+    continuous_card = ft.Container(
+        visible=False, bgcolor="#FFF5DE", border_radius=24, padding=14,
+        content=ft.Column(spacing=8, controls=[
+            cozy_title("Foco contínuo", size=19, color=GOLD_TEXT),
+            ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
+                ft.Text("Duração do estudo", color=GOLD_TEXT, size=13), continuous_value]),
+            ft.Row(spacing=5, wrap=True, controls=[
+                ft.Container(border_radius=16, padding=8, bgcolor="#EADCB9",
+                    on_click=duration_handler(minutes),
+                    content=ft.Text(label, size=12, color=GOLD_TEXT, weight=ft.FontWeight.BOLD))
+                for minutes, label in [(30, "30 min"), (60, "1h"), (90, "1h30"), (120, "2h")]
+            ]),
+            continuous_slider, continuous_message,
+        ]),
+    )
 
     settings_body = ft.Column(
         visible=False,
@@ -1952,6 +2037,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                     ft.Icon(ft.Icons.CHEVRON_RIGHT, color=PURPLE, size=21),
                 ]),
             ),
+
+            continuous_card,
 
             focus_card,
 

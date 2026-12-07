@@ -8,6 +8,7 @@ from services.database import get_connection
 
 DEFAULTS = {
     "focus": 25,
+    "continuous": 60,
     "short": 5,
     "long": 15,
     "cycles": 4,
@@ -23,6 +24,7 @@ DEFAULTS = {
 
 LIMITS = {
     "focus": (1, 90),
+    "continuous": (1, 240),
     "short": (1, 30),
     "long": (1, 60),
     "cycles": (1, 8),

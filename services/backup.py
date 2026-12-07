@@ -219,6 +219,7 @@ def decode_backup(raw):
                 row["mode"] in (
                     "Livre",
                     "Pomodoro",
+                    "Contínuo",
                     "Manual",
                 )
             )
@@ -265,6 +266,10 @@ def decode_backup(raw):
             0,
             1,
         )
+
+        # Backups anteriores à 0.1.10 não têm a preferência contínua.
+        if {row["key"] for row in data["app_preferences"]} == set(LIMITS) - {"continuous"}:
+            data["app_preferences"].append({"key": "continuous", "value": 60})
 
         # Validar preferências
 

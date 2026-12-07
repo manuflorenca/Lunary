@@ -7,6 +7,7 @@ from services.luna_mood_ui import open_mood_preview
 
 import sqlite3
 import flet as ft
+from services.clock_input import format_clock_field
 
 from styles import colors
 
@@ -273,7 +274,7 @@ def preferences_view(
         native = alerts.native
         saved = native.saved_time()
         hour = ft.TextField(label="Horário (HH:MM)", value=saved or "19:00",
-                            max_length=5, border_radius=14, border_color=colors.SECONDARY)
+                            max_length=5, on_change=format_clock_field, border_radius=14, border_color=colors.SECONDARY)
         status = ft.Text(f"Horário salvo: {saved}" if saved else "Nenhum lembrete configurado.",
                          color=colors.TEXT_SECONDARY, size=12)
 

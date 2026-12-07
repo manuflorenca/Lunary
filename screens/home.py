@@ -231,7 +231,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
             except asyncio.CancelledError:
                 return
 
-    logo_image = ft.Image(src='brand/lunary_horizontal.png', width=180, height=53,
+    logo_image = ft.Image(src='brand/lunary_horizontal_dark.png' if dark else 'brand/lunary_horizontal.png', width=180, height=53,
                           fit=ft.BoxFit.CONTAIN)
     logo = ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
         logo_image,
