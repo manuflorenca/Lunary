@@ -1,4 +1,6 @@
 
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import math
 import flet as ft
 
@@ -91,7 +93,7 @@ def cozy_title(text, size=20, color=None):
     if color is None:
         color = PURPLE
     return ft.Text(
-        text,
+        tr(text),
         font_family=TITLE_FONT,
         size=size,
         weight=ft.FontWeight.BOLD,
@@ -104,7 +106,7 @@ def small_text(text, color=None, size=12):
     if color is None:
         color = MUTED
     return ft.Text(
-        text,
+        tr(text),
         size=size,
         color=color,
     )
@@ -519,7 +521,7 @@ def statistics_view(
                             ),
 
                             ft.Text(
-                                date_range,
+                                tr(date_range),
                                 size=11,
                                 color=PURPLE,
                                 expand=True,
@@ -544,8 +546,8 @@ def statistics_view(
                             ),
 
                             ft.Text(
-                                "Seu esforço ilumina "
-                                "sua jornada.",
+                                tr("Seu esforço ilumina "
+                                "sua jornada."),
 
                                 size=12,
                                 color=PURPLE,
@@ -595,7 +597,7 @@ def statistics_view(
                             ),
 
                             ft.Text(
-                                "✧",
+                                tr("✧"),
                                 size=22,
                                 color=foreground,
                                 opacity=0.5,
@@ -610,7 +612,7 @@ def statistics_view(
                     ),
 
                     ft.Text(
-                        label,
+                        tr(label),
                         size=12,
                         weight=ft.FontWeight.BOLD,
                         color=foreground,
@@ -645,7 +647,7 @@ def statistics_view(
         bars = []
 
         chart_detail = ft.Text(
-            "Toque em uma barra para explorar.",
+            tr("Toque em uma barra para explorar."),
             size=12,
             color=DEEP_PURPLE,
             text_align=ft.TextAlign.CENTER,
@@ -656,14 +658,14 @@ def statistics_view(
             if index is None:
 
                 chart_detail.value = (
-                    "Nenhum estudo neste período."
+                    tr("Nenhum estudo neste período.")
                 )
 
                 return
 
             chart_detail.value = (
-                f"{labels[index]}  ·  "
-                f"{duration_label(values[index])}"
+                tr(f"{labels[index]}  ·  "
+                f"{duration_label(values[index])}")
             )
 
         update_detail(selected_index)
@@ -741,7 +743,7 @@ def statistics_view(
             fills.append(fill)
 
             label_control = ft.Text(
-                label,
+                tr(label),
                 size=9 if len(label) > 3 else 10,
 
                 text_align=ft.TextAlign.CENTER,
@@ -769,8 +771,8 @@ def statistics_view(
                 on_click=bar_handler(index),
 
                 tooltip=(
-                    f"{label}: "
-                    f"{duration_label(value)}"
+                    tr(f"{label}: "
+                    f"{duration_label(value)}")
                 ),
 
                 content=ft.Column(
@@ -860,8 +862,8 @@ def statistics_view(
                         ),
 
                         ft.Text(
-                            "Maior intervalo: "
-                            + duration_label(maximum),
+                            tr("Maior intervalo: "
+                            + duration_label(maximum)),
 
                             size=12,
                             color=PURPLE,
@@ -971,8 +973,8 @@ def statistics_view(
                             ),
 
                             ft.Text(
-                                "Nenhuma matéria estudada "
-                                "neste período.",
+                                tr("Nenhuma matéria estudada "
+                                "neste período."),
 
                                 color=MUTED,
                                 size=13,
@@ -1106,7 +1108,7 @@ def statistics_view(
 
                             ft.Text(
 
-                                "Todo minuto de dedicação "
+                                tr("Todo minuto de dedicação "
                                 "faz parte da sua jornada."
 
                                 if total > 0
@@ -1115,7 +1117,7 @@ def statistics_view(
 
                                 "Uma nova oportunidade "
                                 "de aprender está esperando "
-                                "por você.",
+                                "por você."),
 
                                 size=12,
                                 color=GOLD_TEXT,

@@ -1,4 +1,6 @@
 """Temperamento local, sem mudanças no banco de estudos."""
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -190,4 +192,5 @@ def current_mood(include_live=True):
 
 def notification_for(state, day):
     # Escolha determinística e rotativa: não repete em dias adjacentes do mesmo estado.
-    return state.mood.notifications[day.toordinal() % len(state.mood.notifications)]
+    title, body = state.mood.notifications[day.toordinal() % len(state.mood.notifications)]
+    return tr(title), tr(body)

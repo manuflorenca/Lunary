@@ -1,7 +1,10 @@
+# LUNARY_I18N_LIVE_V1
 # LUNARY_BOW_V1
 # LUNARY_TEMPERAMENTO_V1
 # LUNARY_MOBILE_V1
 
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card, LiveTranslations
 import asyncio
 import sqlite3
 from datetime import datetime
@@ -55,7 +58,7 @@ SCENE_HEIGHT = 245
 def cozy_title(text, size=20, color=PURPLE):
 
     return ft.Text(
-        text,
+        tr(text),
         font_family=TITLE_FONT,
         size=size,
         weight=ft.FontWeight.BOLD,
@@ -79,6 +82,18 @@ def is_night_time():
 # ==========================
 
 def focus_view(page: ft.Page, on_saved=None, alerts=None):
+    live = LiveTranslations()
+
+    def cozy_title(text, size=20, color=PURPLE):
+
+        return live.make(ft.Text, 'value', 
+            live.source(text),
+            font_family=TITLE_FONT,
+            size=size,
+            weight=ft.FontWeight.BOLD,
+            color=color,
+        )
+
 
     fonts = dict(page.fonts or {})
     fonts[TITLE_FONT] = "fonts/Fredoka.ttf"
@@ -160,8 +175,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         content=luna_image,
     )
 
-    luna_message = ft.Text(
-        "Vamos focar juntinhos?",
+    luna_message = live.make(ft.Text, 'value', 
+        live.source("Vamos focar juntinhos?"),
         size=13,
         color=DEEP_PURPLE,
         text_align=ft.TextAlign.CENTER,
@@ -199,7 +214,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         luna_motion.scale = 1.0
         luna_motion.offset = ft.Offset(0, 0)
 
-        luna_message.value = message
+        live.set(luna_message, 'value', message)
 
     # ==========================
     # ELEMENTOS DECORATIVOS
@@ -212,8 +227,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             left=left,
             right=right,
 
-            content=ft.Text(
-                "✦",
+            content=live.make(ft.Text, 'value', 
+                live.source("✦"),
                 size=size,
                 color=GOLD,
             ),
@@ -427,8 +442,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         size=30,
     )
 
-    subtitle = ft.Text(
-        "Um pequeno passo de cada vez.",
+    subtitle = live.make(ft.Text, 'value', 
+        live.source("Um pequeno passo de cada vez."),
         size=13,
         color=MUTED,
     )
@@ -439,22 +454,22 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         color=DEEP_PURPLE,
     )
 
-    phase_text = ft.Text(
-        "Tempo de foco",
+    phase_text = live.make(ft.Text, 'value', 
+        live.source("Tempo de foco"),
         size=12,
         color=PURPLE,
         text_align=ft.TextAlign.CENTER,
     )
 
-    status_text = ft.Text(
-        "Tudo pronto para começar?",
+    status_text = live.make(ft.Text, 'value', 
+        live.source("Tudo pronto para começar?"),
         size=12,
         color=PURPLE,
         text_align=ft.TextAlign.CENTER,
     )
 
-    cycle_text = ft.Text(
-        "",
+    cycle_text = live.make(ft.Text, 'value', 
+        live.source(""),
         size=12,
         color=PURPLE,
         text_align=ft.TextAlign.CENTER,
@@ -637,8 +652,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         if not rows:
 
             rows.append(
-                ft.Text(
-                    "Crie uma matéria no Perfil.",
+                live.make(ft.Text, 'value', 
+                    live.source("Crie uma matéria no Perfil."),
                     color=palette.muted,
                 )
             )
@@ -667,8 +682,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             actions=[
 
-                ft.TextButton(
-                    "Cancelar",
+                live.make(ft.TextButton, 'content', 
+                    live.source("Cancelar"),
                     on_click=close_picker,
                 ),
             ],
@@ -709,8 +724,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
                     controls=[
 
-                        ft.Text(
-                            "O que vamos estudar?",
+                        live.make(ft.Text, 'value', 
+                            live.source("O que vamos estudar?"),
                             size=11,
                             color=MUTED,
                         ),
@@ -749,7 +764,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         else:
 
-            subject_display.value = "Selecionar matéria"
+            subject_display.value = tr("Selecionar matéria")
             subject_dot.visible = False
 
     def refresh_subjects():
@@ -788,16 +803,16 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         if not ids:
 
-            status_text.value = "Nenhuma matéria ativa"
+            live.set(status_text, 'value', "Nenhuma matéria ativa")
 
             set_luna(
                 "default",
                 "Crie ou restaure uma matéria no Perfil.",
             )
 
-        elif status_text.value == "Nenhuma matéria ativa":
+        elif status_text.value == tr("Nenhuma matéria ativa"):
 
-            status_text.value = "Tudo pronto para começar?"
+            live.set(status_text, 'value', "Tudo pronto para começar?")
 
             set_luna(
                 "default",
@@ -893,19 +908,15 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             accent = palette.accent
             track = palette.track if dark_enabled else "#D1C2DF"
 
-        heading.value = (
-            "Hora de descansar"
+        live.set(heading, 'value', "Hora de descansar"
             if is_break
-            else "Hora de focar"
-        )
+            else "Hora de focar")
 
         heading.color = accent
 
-        subtitle.value = (
-            "Descansar também faz parte da jornada."
+        live.set(subtitle, 'value', "Descansar também faz parte da jornada."
             if is_break
-            else "Um pequeno passo de cada vez."
-        )
+            else "Um pequeno passo de cada vez.")
 
         focus_card.bgcolor = background
 
@@ -924,14 +935,14 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         refresh_clock()
 
-        phase_text.value = {
+        live.set(phase_text, 'value', {
             "free": "Cronômetro livre",
             "focus": "Tempo de foco",
             "short": "Descanso curto",
             "long": "Descanso longo",
-        }[kind]
+        }[kind])
         if mode == "Contínuo":
-            phase_text.value = "Foco contínuo"
+            live.set(phase_text, 'value', "Foco contínuo")
 
         # Indicadores dos ciclos
 
@@ -947,11 +958,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                 number if is_break else number - 1
             )
 
-            cycle_text.value = (
-                f"Descanso após foco {number} de {count}"
+            live.set(cycle_text, 'value', f"Descanso após foco {number} de {count}"
                 if is_break
-                else f"Foco {number} de {count}"
-            )
+                else f"Foco {number} de {count}")
 
         else:
 
@@ -959,9 +968,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             completed_focus = 0
             count = config["cycles"]
 
-            cycle_text.value = (
-                f"{count} etapas de foco"
-            )
+            live.set(cycle_text, 'value', f"{count} etapas de foco")
 
         cycle_dots.controls = [
 
@@ -1029,11 +1036,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             else ft.Icons.EXPAND_MORE
         )
 
-        settings_summary.value = (
-            f'{config["focus"]} min de foco'
+        live.set(settings_summary, 'value', f'{config["focus"]} min de foco'
             f' · {config["short"]} min de pausa'
-            f' · {config["cycles"]} ciclos'
-        )
+            f' · {config["cycles"]} ciclos')
 
         # Botão principal
 
@@ -1072,7 +1077,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             icon = ft.Icons.PLAY_ARROW_ROUNDED
 
-        start_label.value = label
+        live.set(start_label, 'value', label)
         start_icon.name = icon
 
         start_button.disabled = (
@@ -1092,11 +1097,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         finish_button.disabled = pending is not None
 
-        finish_label.value = (
-            "Encerrar ciclo"
+        live.set(finish_label, 'value', "Encerrar ciclo"
             if mode == "Pomodoro"
-            else "Encerrar sessão"
-        )
+            else "Encerrar sessão")
 
         skip_button.visible = (
             active and is_break and pending is None
@@ -1144,7 +1147,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         timer.reset()
 
-        status_text.value = "Tudo pronto para começar?"
+        live.set(status_text, 'value', "Tudo pronto para começar?")
 
         set_luna(
             "default",
@@ -1235,7 +1238,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
                 pending = action
 
-                status_text.value = "Não foi possível salvar."
+                live.set(status_text, 'value', "Não foi possível salvar.")
 
                 set_luna(
                     "default",
@@ -1261,14 +1264,12 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             cycle = None
             subject_id = None
 
-            status_text.value = (
-                "Sessão salva!"
+            live.set(status_text, 'value', "Sessão salva!"
                 if saved
-                else "Sessão encerrada."
-            )
+                else "Sessão encerrada.")
 
             if natural_finish and mode == "Contínuo" and saved:
-                status_text.value = "Foco contínuo concluído!"
+                live.set(status_text, 'value', "Foco contínuo concluído!")
 
             if saved:
 
@@ -1297,7 +1298,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                 cycle = None
                 subject_id = None
 
-                status_text.value = "Ciclo concluído!"
+                live.set(status_text, 'value', "Ciclo concluído!")
 
                 set_luna(
                     "celebrating",
@@ -1306,7 +1307,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             elif next_phase.kind == "short":
 
-                status_text.value = "Foco concluído!"
+                live.set(status_text, 'value', "Foco concluído!")
 
                 set_luna(
                     "celebrating",
@@ -1315,7 +1316,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             elif next_phase.kind == "long":
 
-                status_text.value = "Todos os focos concluídos!"
+                live.set(status_text, 'value', "Todos os focos concluídos!")
 
                 set_luna(
                     "celebrating",
@@ -1324,7 +1325,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             else:
 
-                status_text.value = "Próximo foco disponível"
+                live.set(status_text, 'value', "Próximo foco disponível")
 
                 set_luna(
                     "default",
@@ -1437,7 +1438,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             task_id += 1
 
-            status_text.value = "Etapa pausada"
+            live.set(status_text, 'value', "Etapa pausada")
 
             set_luna(
                 "sleeping",
@@ -1484,7 +1485,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         if phase_kind() in ["short", "long"]:
 
-            status_text.value = "Descanso em andamento"
+            live.set(status_text, 'value', "Descanso em andamento")
 
             set_luna(
                 "sleeping",
@@ -1493,7 +1494,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         else:
 
-            status_text.value = "Sessão em andamento"
+            live.set(status_text, 'value', "Sessão em andamento")
 
             set_luna(
                 "studying",
@@ -1590,14 +1591,14 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
     # CONFIGURAÇÕES DO POMODORO
     # ==========================
 
-    settings_message = ft.Text(
-        "",
+    settings_message = live.make(ft.Text, 'value', 
+        live.source(""),
         size=12,
         color=GOLD_TEXT,
     )
 
-    settings_summary = ft.Text(
-        "",
+    settings_summary = live.make(ft.Text, 'value', 
+        live.source(""),
         size=11,
         color=GOLD_TEXT,
     )
@@ -1634,7 +1635,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             value = int(round(e.control.value))
 
-            value_text.value = f"{value} {unit}"
+            live.set(value_text, 'value', f"{value} {unit}")
 
             page.update()
 
@@ -1656,17 +1657,17 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
                 config[key] = value
 
-                settings_message.value = "Preferências salvas!"
+                live.set(settings_message, 'value', "Preferências salvas!")
                 settings_message.color = palette.gold_text
 
             except (ValueError, sqlite3.Error):
 
                 e.control.value = previous
 
-                settings_message.value = "Não foi possível salvar."
+                live.set(settings_message, 'value', "Não foi possível salvar.")
                 settings_message.color = palette.pink_text if dark_enabled else "#AD6262"
 
-            value_text.value = f"{config[key]} {unit}"
+            live.set(value_text, 'value', f"{config[key]} {unit}")
 
             render()
             page.update()
@@ -1681,8 +1682,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
                     controls=[
 
-                        ft.Text(
-                            label,
+                        live.make(ft.Text, 'value', 
+                            live.source(label),
                             size=13,
                             color=GOLD_TEXT,
                         ),
@@ -1712,10 +1713,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         return (f"{hours}h {mins:02d}min" if mins else f"{hours}h") if hours else f"{mins} min"
 
     continuous_value = cozy_title(continuous_duration_label(config["continuous"]), size=21, color=GOLD_TEXT)
-    continuous_message = ft.Text("Sem intervalos automáticos. Você pode pausar quando precisar.", size=12, color=GOLD_TEXT)
+    continuous_message = live.make(ft.Text, 'value', live.source("Sem intervalos automáticos. Você pode pausar quando precisar."), size=12, color=GOLD_TEXT)
 
     def sync_continuous_duration():
-        continuous_value.value = continuous_duration_label(config["continuous"])
+        live.set(continuous_value, 'value', continuous_duration_label(config["continuous"]))
         continuous_slider.value = config["continuous"]
 
     async def choose_duration(minutes):
@@ -1724,17 +1725,17 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         try:
             save_preference("continuous", minutes)
             config["continuous"] = minutes
-            continuous_message.value = "Sem intervalos automáticos. Você pode pausar quando precisar."
+            live.set(continuous_message, 'value', "Sem intervalos automáticos. Você pode pausar quando precisar.")
         except (ValueError, sqlite3.Error) as exc:
             print("Foco contínuo:", exc)
-            continuous_message.value = "Não foi possível salvar a duração."
+            live.set(continuous_message, 'value', "Não foi possível salvar a duração.")
         sync_continuous_duration()
         render()
         page.update()
 
     async def preview_duration(e):
         if not active:
-            continuous_value.value = continuous_duration_label(int(round(e.control.value)))
+            live.set(continuous_value, 'value', continuous_duration_label(int(round(e.control.value))))
             continuous_value.update()
 
     async def commit_duration(e):
@@ -1755,11 +1756,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         content=ft.Column(spacing=8, controls=[
             cozy_title("Foco contínuo", size=19, color=GOLD_TEXT),
             ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
-                ft.Text("Duração do estudo", color=GOLD_TEXT, size=13), continuous_value]),
+                live.make(ft.Text, 'value', live.source("Duração do estudo"), color=GOLD_TEXT, size=13), continuous_value]),
             ft.Row(spacing=5, wrap=True, controls=[
                 ft.Container(border_radius=16, padding=8, bgcolor="#EADCB9",
                     on_click=duration_handler(minutes),
-                    content=ft.Text(label, size=12, color=GOLD_TEXT, weight=ft.FontWeight.BOLD))
+                    content=live.make(ft.Text, 'value', live.source(label), size=12, color=GOLD_TEXT, weight=ft.FontWeight.BOLD))
                 for minutes, label in [(30, "30 min"), (60, "1h"), (90, "1h30"), (120, "2h")]
             ]),
             continuous_slider, continuous_message,
@@ -1795,9 +1796,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             settings_message,
 
-            ft.Text(
-                "As preferências são salvas automaticamente. "
-                "Os descansos não contam como estudo.",
+            live.make(ft.Text, 'value', 
+                live.source("As preferências são salvas automaticamente. "
+                "Os descansos não contam como estudo."),
 
                 size=11,
                 color=GOLD_TEXT,
@@ -2032,7 +2033,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                     ft.Icon(ft.Icons.HEADPHONES, color=PURPLE, size=22),
                     ft.Column(expand=True, spacing=2, controls=[
                         cozy_title("Sons ambientes", size=16),
-                        ft.Text("Lunary Sounds", size=11, color=MUTED),
+                        live.make(ft.Text, 'value', live.source("Lunary Sounds"), size=11, color=MUTED),
                     ]),
                     ft.Icon(ft.Icons.CHEVRON_RIGHT, color=PURPLE, size=21),
                 ]),
@@ -2042,7 +2043,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
             focus_card,
 
-            *([ft.TextButton("Silenciar alarme", icon=ft.Icons.VOLUME_OFF,
+            *([live.make(ft.TextButton, 'content', live.source("Silenciar alarme"), icon=ft.Icons.VOLUME_OFF,
                              on_click=alerts.stop_sound)] if alerts is not None else []),
 
             settings_card,
@@ -2116,10 +2117,16 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             setattr(control, attr, target if dark else original)
         settings_message.color = (
             (palette.pink_text if dark else "#AD6262")
-            if settings_message.value == "Não foi possível salvar."
+            if settings_message.value == tr("Não foi possível salvar.")
             else palette.gold_text
         )
         # Não altera o timer, a etapa, a matéria ou o estado da sessão.
         render()
 
-    return view, refresh_subjects, set_focus_appearance
+    def refresh_focus_language():
+        # Mesma instância de StudyTimer, ciclo, mixer e seleção de matéria.
+        live.refresh()
+        update_subject_display()
+        render()
+
+    return view, refresh_subjects, set_focus_appearance, refresh_focus_language

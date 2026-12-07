@@ -1,5 +1,7 @@
 # LUNARY_CAMARIM_V3
 """Camarim: experimentar é visual; equipar continua validado no serviço."""
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import sqlite3
 import flet as ft
 from styles.appearance import get_palette
@@ -19,19 +21,19 @@ def wardrobe_view(page: ft.Page, on_back):
              ('luna/luna_celebrating_animated.webp', 'Comemorando')]
 
     def title(value, size=18, color=None, center=False):
-        return ft.Text(value, size=size, font_family='Fredoka',
+        return ft.Text(tr(value), size=size, font_family='Fredoka',
                        weight=ft.FontWeight.BOLD, color=color or p.text,
                        text_align=ft.TextAlign.CENTER if center else None)
 
     def note(value, size=12, color=None, center=False):
-        return ft.Text(value, size=size, color=color or p.muted,
+        return ft.Text(tr(value), size=size, color=color or p.muted,
                        text_align=ft.TextAlign.CENTER if center else None)
 
     def action(label, handler, primary=False, disabled=False, expand=False):
         return ft.Container(expand=expand, disabled=disabled, on_click=handler,
             bgcolor=(p.accent if primary else p.lavender) if not disabled else p.track,
             border_radius=13, padding=10, alignment=ft.Alignment.CENTER,
-            content=ft.Text(label, size=12, weight=ft.FontWeight.BOLD,
+            content=ft.Text(tr(label), size=12, weight=ft.FontWeight.BOLD,
                 color=p.button_text if primary and not disabled else p.accent,
                 text_align=ft.TextAlign.CENTER))
 
@@ -67,10 +69,10 @@ def wardrobe_view(page: ft.Page, on_back):
         try:
             equip_accessory(item_id)
             data = get_wardrobe()
-            status.value = 'Visual da Luna atualizado! ♡'
+            status.value = tr('Visual da Luna atualizado! ♡')
             status.color = p.green_text
         except (ValueError, sqlite3.Error) as exc:
-            status.value = str(exc) if isinstance(exc, ValueError) else 'Não foi possível salvar o acessório.'
+            status.value = tr(str(exc) if isinstance(exc, ValueError) else 'Não foi possível salvar o acessório.')
             status.color = p.pink_text
             status.visible = True
             page.update()
@@ -93,7 +95,7 @@ def wardrobe_view(page: ft.Page, on_back):
             pose_index = (pose_index + 1) % len(poses)
             src, label = poses[pose_index]
             art.src = dressed_src(src, item)
-            pose_label.value = label
+            pose_label.value = tr(label)
             page.update()
 
         async def close(e):
@@ -104,7 +106,7 @@ def wardrobe_view(page: ft.Page, on_back):
             if await equip(item['id']):
                 await close(e)
             else:
-                preview_status.value = status.value
+                preview_status.value = tr(status.value)
                 preview_status.color = p.pink_text
                 page.update()
 
@@ -121,13 +123,13 @@ def wardrobe_view(page: ft.Page, on_back):
                         alignment=ft.Alignment.CENTER, content=art),
                     title(item['name'], 20, center=True),
                     ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=8, controls=[
-                        pose_label, ft.TextButton('Trocar pose', on_click=change_pose)]),
+                        pose_label, ft.TextButton(tr('Trocar pose'), on_click=change_pose)]),
                     note(explanation, color=p.green_text if unlocked else p.muted, center=True),
                     note('Só uma prévia. Seu visual não muda até você equipar.', 11, center=True),
                     preview_status,
                     *([action('Equipar acessório', save, primary=True)] if unlocked and not equipped else []),
                 ])),
-            actions=[ft.TextButton('Fechar', on_click=close)])
+            actions=[ft.TextButton(tr('Fechar'), on_click=close)])
         page.show_dialog(dialog)
 
     def preview_handler(item):
@@ -166,7 +168,7 @@ def wardrobe_view(page: ft.Page, on_back):
                         ft.Row(spacing=5, controls=[
                             ft.Icon(ft.Icons.CHECK_CIRCLE_OUTLINE if unlocked else ft.Icons.LOCK_OUTLINE,
                                     size=15, color=p.green_text if unlocked else p.muted),
-                            ft.Text(detail, size=11, expand=True,
+                            ft.Text(tr(detail), size=11, expand=True,
                                     color=p.green_text if unlocked else p.muted)])])]),
                 ft.Row(spacing=8, controls=[
                     action('Experimentar', preview_handler(item), expand=True),
@@ -177,7 +179,7 @@ def wardrobe_view(page: ft.Page, on_back):
     def render_collection():
         filter_row.controls = [ft.Container(bgcolor=p.accent if key == selected_filter else p.lavender,
             padding=9, border_radius=18, on_click=filter_handler(key),
-            content=ft.Text(label, color=p.button_text if key == selected_filter else p.accent,
+            content=ft.Text(tr(label), color=p.button_text if key == selected_filter else p.accent,
                             size=12, weight=ft.FontWeight.BOLD)) for key, label in filters]
         visible = [item for item in data['items'] if selected_filter == 'all' or
                    (item['unlocked'] if selected_filter == 'available' else not item['unlocked'])]
@@ -192,7 +194,7 @@ def wardrobe_view(page: ft.Page, on_back):
                          ft.Container(bgcolor=p.surface, padding=8, border_radius=16,
                              content=note(equipped['name'] + ' · Equipado', 12, p.accent, True)),
                          note(duration_label(data['total']) + ' de estudo', center=True)]
-        count.value = f"{data['unlocked_count']} de {len(data['items'])} acessórios desbloqueados"
+        count.value = tr(f"{data['unlocked_count']} de {len(data['items'])} acessórios desbloqueados")
         collection_bar.value = data['unlocked_count'] / max(1, len(data['items']))
         render_collection()
 

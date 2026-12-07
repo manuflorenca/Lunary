@@ -1,6 +1,9 @@
+# LUNARY_I18N_LIVE_V1
 # LUNARY_TEMPERAMENTO_V1
 # LUNARY_DARKMODE_SECUNDARIAS_V1
 # LUNARY_DARKMODE_TELAS_V1
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import asyncio
 import sys
 from pathlib import Path
@@ -82,6 +85,7 @@ async def main(page: ft.Page):
     current_index = 0
     statistics_period = "Semana"
     profile_section = None
+    app_visible = False
 
     def set_statistics_period(period):
         nonlocal statistics_period
@@ -99,7 +103,7 @@ async def main(page: ft.Page):
                 content.content = wardrobe_view(page, on_back=back_to_profile)
                 page.update()
 
-    focus_screen, refresh_subjects, set_focus_appearance = focus_view(
+    focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language = focus_view(
         page, on_saved=refresh_study_data, alerts=alerts,
     )
 
@@ -136,7 +140,7 @@ async def main(page: ft.Page):
         nonlocal profile_section
         profile_section = "preferences"
         apply_appearance(page, navbar, dark_enabled)
-        content.content = preferences_view(page, on_back=back_to_profile, alerts=alerts)
+        content.content = preferences_view(page, on_back=back_to_profile, alerts=alerts, on_language_changed=refresh_language)
         page.update()
 
     async def open_backup(e):
@@ -160,7 +164,7 @@ async def main(page: ft.Page):
             save_dark_mode(new_value)
         except OSError:
             page.show_dialog(ft.SnackBar(content=ft.Text(
-                "Não foi possível salvar a aparência. Tente novamente."
+                tr("Não foi possível salvar a aparência. Tente novamente.")
             )))
             return
         dark_enabled = new_value
@@ -214,13 +218,35 @@ async def main(page: ft.Page):
         navbar.selected_index = index
         page.update()
 
+    async def refresh_language_reminders():
+        try:
+            await alerts.native.refresh_daily()
+        except Exception as exc:
+            print("Lunary (idioma dos lembretes):", exc)
+
+    def refresh_language():
+        for destination, label in zip(navbar.destinations, ("Início", "Foco", "Dados", "Histórico", "Perfil")):
+            destination.label = tr(label)
+        refresh_focus_language()
+        if app_visible:
+            if profile_section == "preferences":
+                # Mantém as Configurações abertas e o cronômetro existente.
+                content.content = preferences_view(page, on_back=back_to_profile, alerts=alerts,
+                                                   on_language_changed=refresh_language)
+            else:
+                navigate(current_index)
+        page.update()
+        if alerts.native.supported:
+            page.run_task(refresh_language_reminders)
+
     async def on_navigation_change(e):
         navigate(e.control.selected_index)
 
     navbar = create_navbar(on_navigation_change)
 
     def show_app():
-        nonlocal current_index, profile_section
+        nonlocal current_index, profile_section, app_visible
+        app_visible = True
         current_index = 0
         profile_section = None
         page.controls.clear()
@@ -248,12 +274,12 @@ async def main(page: ft.Page):
     if is_onboarding_completed():
         show_app()
     else:
-        page.add(onboarding_view(page, on_finished=show_app))
+        page.add(onboarding_view(page, on_finished=show_app, on_language_changed=refresh_language))
         page.update()
 
     if restore_message:
         try:
-            page.show_dialog(ft.SnackBar(content=ft.Text(restore_message),
+            page.show_dialog(ft.SnackBar(content=ft.Text(tr(restore_message)),
                                          bgcolor=colors.PRIMARY))
         except Exception as error:
             print(restore_message, error)

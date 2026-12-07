@@ -1,5 +1,7 @@
 # LUNARY_MOBILE_V1
 
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import asyncio
 import io
 import math
@@ -177,7 +179,7 @@ class AlertService:
         self.page.show_dialog(
 
             ft.SnackBar(
-                content=ft.Text(message),
+                content=ft.Text(tr(message)),
                 bgcolor="#756587",
             )
         )
@@ -187,6 +189,7 @@ class AlertService:
     # ==========================
 
     async def notify(self, message, rest=False):
+        message = tr(message)
         preferences = get_preferences()
         errors = []
         native_sent = False

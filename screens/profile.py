@@ -1,3 +1,5 @@
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import asyncio
 import sqlite3
 from contextlib import closing
@@ -156,14 +158,14 @@ def register_font(page):
 def title(value, size=20, color=None, **kwargs):
     if color is None:
         color = PURPLE
-    return ft.Text(value, size=size, color=color,
+    return ft.Text(tr(value), size=size, color=color,
                    font_family="Fredoka", weight=ft.FontWeight.BOLD, **kwargs)
 
 
 def note(value, size=12, color=None, **kwargs):
     if color is None:
         color = MUTED
-    return ft.Text(value, size=size, color=color, **kwargs)
+    return ft.Text(tr(value), size=size, color=color, **kwargs)
 
 
 def column(controls, spacing=10):
@@ -274,7 +276,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
     unlocked = sum(bool(badge["unlocked"]) for badge in badges)
     streak = get_streak()
     photo = get_profile_photo()
-    profile_name = title(settings["display_name"] or "Estudante", 29,
+    profile_name = title(verbatim(settings["display_name"]) if settings["display_name"] else tr("Estudante"), 29,
                          DEEP_PURPLE, text_align=ft.TextAlign.CENTER)
     saved_message = note("", 12, GREEN_TEXT, visible=False,
                          text_align=ft.TextAlign.CENTER)
@@ -285,7 +287,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
         nonlocal photo
         draft_photo = photo
         busy = False
-        field = ft.TextField(label="Como podemos chamar você?",
+        field = ft.TextField(label=tr("Como podemos chamar você?"),
             value=get_settings()["display_name"], max_length=40,
             color=DEEP_PURPLE, filled=True, fill_color=_shade('#F8F4FA', '#352D44'),
             border=ft.OutlineInputBorder(border_radius=16,
@@ -330,8 +332,8 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
                     draft_photo = await asyncio.to_thread(read_selected_photo, files[0])
                     refresh_preview()
             except Exception as exc:
-                error.value = (str(exc) if isinstance(exc, ValueError)
-                               else "Não foi possível selecionar a foto. Tente novamente.")
+                error.value = (tr(str(exc) if isinstance(exc, ValueError)
+                               else "Não foi possível selecionar a foto. Tente novamente."))
                 error.visible = True
             finally:
                 set_busy(False)
@@ -358,26 +360,26 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
             try:
                 name = save_profile(field.value or "", draft_photo)
             except (ValueError, sqlite3.Error) as exc:
-                error.value = (str(exc) if isinstance(exc, ValueError)
-                               else "Não foi possível salvar seu perfil.")
+                error.value = (tr(str(exc) if isinstance(exc, ValueError)
+                               else "Não foi possível salvar seu perfil."))
                 error.visible = True
                 set_busy(False)
                 page.update()
                 return
             photo = draft_photo
-            profile_name.value = name or "Estudante"
+            profile_name.value = name or tr("Estudante")
             portrait.content = avatar(profile_name.value, photo)
-            saved_message.value = "Seu perfil foi atualizado!"
+            saved_message.value = tr("Seu perfil foi atualizado!")
             saved_message.visible = True
             page.pop_dialog()
             page.update()
 
-        choose_button = ft.TextButton("Escolher foto", icon=ft.Icons.PHOTO_LIBRARY_OUTLINED,
+        choose_button = ft.TextButton(tr("Escolher foto"), icon=ft.Icons.PHOTO_LIBRARY_OUTLINED,
                                       on_click=choose)
-        remove_button = ft.TextButton("Remover foto", on_click=remove,
+        remove_button = ft.TextButton(tr("Remover foto"), on_click=remove,
                                       visible=draft_photo is not None)
-        cancel_button = ft.TextButton("Cancelar", on_click=cancel)
-        save_button = ft.TextButton("Salvar", on_click=save)
+        cancel_button = ft.TextButton(tr("Cancelar"), on_click=cancel)
+        save_button = ft.TextButton(tr("Salvar"), on_click=save)
         page.show_dialog(ft.AlertDialog(modal=True, bgcolor=CREAM,
             title=title("Editar perfil", 24),
             content=ft.Container(width=270, content=ft.Column(
@@ -412,7 +414,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
                             content=ft.Icon(ft.Icons.CAMERA_ALT_OUTLINED, size=18, color=_button_ink()))])),
             ft.Container(top=5, right=5, content=ft.IconButton(
                 icon=ft.Icons.EDIT_OUTLINED, icon_color=DEEP_PURPLE,
-                tooltip="Editar perfil", on_click=edit_profile)),
+                tooltip=tr("Editar perfil"), on_click=edit_profile)),
         ]))
     identity = ft.Container(bgcolor=_shade('#F1E5F0', '#352D44'), border_radius=30,
         clip_behavior=ft.ClipBehavior.ANTI_ALIAS, content=column([
@@ -420,7 +422,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
             ft.Container(padding=14, content=ft.Column(spacing=5,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
                     profile_name, note("Minha jornada de estudos", 13, PURPLE),
-                    ft.TextButton("Editar perfil", on_click=edit_profile), saved_message])),
+                    ft.TextButton(tr("Editar perfil"), on_click=edit_profile), saved_message])),
         ], spacing=0))
 
     next_level = journey["next_level"]
@@ -443,7 +445,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
     medals = []
     for badge in badges:
         earned = badge['unlocked']
-        medals.append(ft.Container(tooltip=f'{badge["name"]} — {badge["description"]}',
+        medals.append(ft.Container(tooltip=tr(f'{badge["name"]} — {badge["description"]}'),
             content=ft.Column(spacing=3, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[badge_image(badge, 43),
                     ft.Icon(ft.Icons.CHECK if earned else ft.Icons.LOCK_OUTLINE,
@@ -494,7 +496,7 @@ def goals_view(page: ft.Page, on_back):
     presets = ft.Row(spacing=5)
 
     def show_message(value, error=False):
-        message.value = value
+        message.value = tr(value)
         message.visible = bool(value)
         message.color = ERROR if error else PURPLE
 
@@ -505,9 +507,9 @@ def goals_view(page: ft.Page, on_back):
         goal_text.value = duration_label(goal_seconds)
         percentage_text.value = f"{int(fraction * 100)}%"
         bar.value = fraction
-        studied_text.value = f"{duration_label(seconds)} de {duration_label(goal_seconds)}"
-        motivation.value = ("Você atingiu essa meta hoje! Aproveite para descansar."
-                            if fraction >= 1 else "Cada pequeno passo conta. Estude no seu próprio ritmo.")
+        studied_text.value = tr(f"{duration_label(seconds)} de {duration_label(goal_seconds)}")
+        motivation.value = (tr("Você atingiu essa meta hoje! Aproveite para descansar."
+                            if fraction >= 1 else "Cada pequeno passo conta. Estude no seu próprio ritmo."))
         render_presets()
 
     async def change_goal(value):
@@ -554,7 +556,7 @@ def goals_view(page: ft.Page, on_back):
     return ft.Column(expand=True, spacing=12, scroll=ft.ScrollMode.AUTO,
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
             ft.Row(spacing=4, controls=[ft.IconButton(icon=ft.Icons.CHEVRON_LEFT,
-                icon_color=PURPLE, on_click=on_back, tooltip="Voltar"),
+                icon_color=PURPLE, on_click=on_back, tooltip=tr("Voltar")),
                 ft.Container(expand=True, content=title("Minhas metas", 29))]),
             note("Evolua no seu próprio ritmo.", 13),
             card([

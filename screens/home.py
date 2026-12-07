@@ -3,6 +3,8 @@
 # LUNARY_HOME_AJUSTES_V1
 # LUNARY_TEMPERAMENTO_V1
 # LUNARY_MOBILE_V1
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import asyncio
 import time
 from datetime import datetime
@@ -78,11 +80,11 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
     page.fonts = fonts
 
     def title(value, size=20, color=None):
-        return ft.Text(value, size=size, color=color or p.text,
+        return ft.Text(tr(value), size=size, color=color or p.text,
                        font_family='Fredoka', weight=ft.FontWeight.BOLD)
 
     def small(value, color=None, size=12):
-        return ft.Text(value, color=color or p.muted, size=size)
+        return ft.Text(tr(value), color=color or p.muted, size=size)
 
     def card(controls, background=None, padding=15):
         return ft.Container(bgcolor=background or p.surface, padding=padding,
@@ -145,8 +147,8 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
                          bgcolor=accessory.get('color') or p.lavender,
                          alignment=ft.Alignment.CENTER,
                          visible=False,
-                         content=ft.Text(accessory.get('icon', ''), size=22))
-    message = ft.Text(state.mood.home, color=p.text, size=13,
+                         content=ft.Text(tr(accessory.get('icon', '')), size=22))
+    message = ft.Text(tr(state.mood.home), color=p.text, size=13,
                       text_align=ft.TextAlign.CENTER)
     # Escala visual do temperamento existente; não é uma segunda meta.
     heart_levels = {
@@ -170,16 +172,16 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
             heart.icon = ft.Icons.FAVORITE if index < filled else ft.Icons.FAVORITE_BORDER
             heart.color = p.pink_text if index < filled else p.muted
             heart.opacity = 1.0 if index < filled else 0.65
-        mood_hearts.tooltip = f'{state.mood.label} · {filled} de 5 corações'
+        mood_hearts.tooltip = tr(f'{state.mood.label} · {filled} de 5 corações')
         mascot.src = dressed_src(state.mood.asset, accessory)
-        message.value = state.mood.home
+        message.value = tr(state.mood.home)
 
     apply_mood()
 
     async def pet_luna(e):
         nonlocal message_index, happy_until
         phrases = state.mood.pet
-        message.value = phrases[message_index % len(phrases)]
+        message.value = tr(phrases[message_index % len(phrases)])
         message_index += 1
         happy_until = time.monotonic() + 2.8
         # O toque muda apenas a frase; a animação do humor continua.
@@ -238,7 +240,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
         ft.Container(width=44, height=44, border_radius=24,
                      bgcolor=p.surface if dark else '#F1E9F3',
                      alignment=ft.Alignment.CENTER,
-                     tooltip='Ativar modo claro' if dark else 'Ativar modo escuro',
+                     tooltip=tr('Ativar modo claro' if dark else 'Ativar modo escuro'),
                      on_click=on_toggle_theme,
                      content=ft.Icon(ft.Icons.WB_SUNNY_ROUNDED if dark else
                                      ft.Icons.DARK_MODE_ROUNDED,
@@ -326,7 +328,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
     medals = []
     for b in badges:
         ok = b['unlocked']
-        medals.append(ft.Container(tooltip=b['name'] + ' — ' + b.get('description', ''),
+        medals.append(ft.Container(tooltip=tr(b['name'] + ' — ' + b.get('description', '')),
             content=ft.Column(spacing=3, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[badge_image(b, 43),
                           ft.Icon(ft.Icons.CHECK if ok else ft.Icons.LOCK_OUTLINE,

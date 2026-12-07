@@ -1,6 +1,8 @@
 # LUNARY_BOW_V1
 # LUNARY_ACHIEVEMENTS_V2
 """Coleção lunar — fases, medalhas, filtros e progresso."""
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import flet as ft
 from services.celebrations import preview_celebration
 from services.luna_accessories import dressed_src
@@ -21,11 +23,11 @@ def achievements_view(page: ft.Page, on_back):
     state = {'status': 'Todas', 'category': 'Todas'}
 
     def title(value, size=19, color=None):
-        return ft.Text(value, size=size, font_family='Fredoka',
+        return ft.Text(tr(value), size=size, font_family='Fredoka',
                        weight=ft.FontWeight.BOLD, color=color or p.text)
 
     def note(value, size=12, color=None):
-        return ft.Text(value, size=size, color=color or p.muted)
+        return ft.Text(tr(value), size=size, color=color or p.muted)
 
     def card(items, background=None, padding=15):
         return ft.Container(bgcolor=background or p.surface, border_radius=24, padding=padding,
@@ -44,8 +46,8 @@ def achievements_view(page: ft.Page, on_back):
             title(data['level']['name'], 27),
             note(duration_label(data['total']) + ' de dedicação', 14, p.text),
             progress(data['progress'], p.gold_fill),
-            ft.Text(f"Faltam {duration_label(data['remaining'])} para {next_level['name']}." if next_level
-                else 'Você alcançou a Lua cheia! ♡', text_align=ft.TextAlign.CENTER, size=12, color=p.muted),
+            ft.Text(tr(f"Faltam {duration_label(data['remaining'])} para {next_level['name']}." if next_level
+                else 'Você alcançou a Lua cheia! ♡'), text_align=ft.TextAlign.CENTER, size=12, color=p.muted),
         ]))
 
     phases = []
@@ -53,10 +55,10 @@ def achievements_view(page: ft.Page, on_back):
         earned = i <= index
         phases.append(ft.Container(expand=True, padding=3, border_radius=13,
             bgcolor=p.lavender if i == index else p.surface,
-            tooltip=phase['name'] + f" · {phase['hours']}h",
+            tooltip=tr(phase['name'] + f" · {phase['hours']}h"),
             content=ft.Column(spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
                 phase_image(i, 42, earned),
-                ft.Text(f"{phase['hours']}h", size=10, color=p.text if earned else p.muted,
+                ft.Text(tr(f"{phase['hours']}h"), size=10, color=p.text if earned else p.muted,
                         weight=ft.FontWeight.BOLD if i == index else ft.FontWeight.NORMAL),
                 ft.Icon(ft.Icons.CHECK if earned else ft.Icons.LOCK_OUTLINE, size=12,
                         color=p.gold_text if earned else p.muted),
@@ -90,7 +92,7 @@ def achievements_view(page: ft.Page, on_back):
             page.update()
         return ft.Container(bgcolor=p.accent if chosen else p.lavender,
             border_radius=20, padding=9, on_click=select,
-            content=ft.Text(label, color=p.button_text if chosen else p.accent,
+            content=ft.Text(tr(label), color=p.button_text if chosen else p.accent,
                             size=11, weight=ft.FontWeight.BOLD if chosen else ft.FontWeight.NORMAL))
 
     def render_filters():
@@ -119,7 +121,7 @@ def achievements_view(page: ft.Page, on_back):
                 ft.Container(expand=True, content=title('Minha jornada lunar', 23))]),
             note('Pequenas vitórias iluminam grandes jornadas.', 13),
             hero,
-            ft.TextButton("Prévia da celebração", on_click=show_preview),
+            ft.TextButton(tr("Prévia da celebração"), on_click=show_preview),
             card([title('Fases lunares', 18), ft.Row(spacing=3, controls=phases)]),
             card([ft.Row(controls=[ft.Container(expand=True, content=title('Minhas conquistas', 19)),
                     title(f'{count}/{len(badges)}', 20, p.accent)]),

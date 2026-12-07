@@ -1,5 +1,7 @@
 # LUNARY_MOBILE_V1
 """Mixer offline do Lunary, independente dos avisos do Pomodoro."""
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import asyncio
 import json
 import os
@@ -148,15 +150,15 @@ class AmbientSounds:
         p = get_palette(self.page.theme_mode == ft.ThemeMode.DARK)
         page = self.page
         self.preview = False
-        message = ft.Text("", size=12, color=p.pink_text)
-        preview_label = ft.Text("Ouvir prévia", color=p.accent,
+        message = ft.Text(tr(""), size=12, color=p.pink_text)
+        preview_label = ft.Text(tr("Ouvir prévia"), color=p.accent,
                                 weight=ft.FontWeight.BOLD)
         preview_button = ft.Container(bgcolor=p.lavender, border_radius=18,
                                       padding=12, alignment=ft.Alignment.CENTER,
                                       content=preview_label)
 
         def title(value, size=17):
-            return ft.Text(value, size=size, color=p.accent, font_family="Fredoka",
+            return ft.Text(tr(value), size=size, color=p.accent, font_family="Fredoka",
                            weight=ft.FontWeight.BOLD)
 
         async def changed():
@@ -167,20 +169,20 @@ class AmbientSounds:
                 print("Lunary Sounds (preferências):", exc)
                 error = "Não foi possível salvar as preferências."
             await self.sync()
-            message.value = error or self.last_error
+            message.value = tr(error or self.last_error)
             page.update()
 
         async def master_change(e):
             self.preferences["enabled"] = bool(e.control.value)
             self.preview = False
-            preview_label.value = "Ouvir prévia"
+            preview_label.value = tr("Ouvir prévia")
             await changed()
 
         async def toggle_preview(e):
             self.preview = not self.preview
-            preview_label.value = "Parar prévia" if self.preview else "Ouvir prévia"
+            preview_label.value = tr("Parar prévia" if self.preview else "Ouvir prévia")
             await self.sync()
-            message.value = self.last_error
+            message.value = tr(self.last_error)
             page.update()
 
         async def dismissed(e):
@@ -199,11 +201,11 @@ class AmbientSounds:
         rows = [ft.Container(bgcolor=p.lavender, border_radius=18, padding=12,
                     content=ft.Row(controls=[ft.Column(expand=True, spacing=4, controls=[
                         title("Sons durante o foco"),
-                        ft.Text("Iniciar junto com o estudo", size=11, color=p.muted)]), master]))]
+                        ft.Text(tr("Iniciar junto com o estudo"), size=11, color=p.muted)]), master]))]
 
         def sound_card(key, name, description, icon_name):
             track = self.preferences["tracks"][key]
-            percent = ft.Text(f'{track["volume"]}%', color=p.accent, size=12)
+            percent = ft.Text(tr(f'{track["volume"]}%'), color=p.accent, size=12)
 
             async def toggle(e):
                 track["enabled"] = bool(e.control.value)
@@ -223,7 +225,7 @@ class AmbientSounds:
                     ft.Row(spacing=8, controls=[
                         ft.Icon(getattr(ft.Icons, icon_name), color=p.accent, size=23),
                         ft.Column(expand=True, spacing=3, controls=[title(name, 15),
-                            ft.Text(description, color=p.muted, size=11)]),
+                            ft.Text(tr(description), color=p.muted, size=11)]),
                         ft.Switch(value=track["enabled"], on_change=toggle, active_color=p.accent)]),
                     ft.Row(controls=[ft.Slider(min=0, max=100, divisions=100,
                         value=track["volume"], active_color=p.accent, inactive_color=p.track,
@@ -232,12 +234,12 @@ class AmbientSounds:
         for key, name, description, _, icon_name, _ in SOUNDS:
             rows.append(sound_card(key, name, description, icon_name))
         rows.extend([preview_button,
-                     ft.Text("A prévia termina ao fechar esta janela. Os sons de estudo "
-                             "param nas pausas e descansos.", size=11, color=p.muted), message])
+                     ft.Text(tr("A prévia termina ao fechar esta janela. Os sons de estudo "
+                             "param nas pausas e descansos."), size=11, color=p.muted), message])
         dialog = ft.AlertDialog(modal=True, bgcolor=p.background,
             title=title("Lunary Sounds", 25),
             content=ft.Container(width=285, content=ft.Column(height=465,
                 scroll=ft.ScrollMode.AUTO, spacing=9,
                 horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=rows)),
-            actions=[ft.TextButton("Fechar", on_click=close)], on_dismiss=dismissed)
+            actions=[ft.TextButton(tr("Fechar"), on_click=close)], on_dismiss=dismissed)
         page.show_dialog(dialog)

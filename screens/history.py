@@ -1,5 +1,7 @@
 # LUNARY_MOBILE_V1
 
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import sqlite3
 import flet as ft
 from services.clock_input import format_clock_field
@@ -92,7 +94,7 @@ def cozy_title(text, size=20, color=None):
     if color is None:
         color = PURPLE
     return ft.Text(
-        text,
+        tr(text),
         font_family=TITLE_FONT,
         size=size,
         weight=ft.FontWeight.BOLD,
@@ -105,7 +107,7 @@ def small_text(text, size=12, color=None):
     if color is None:
         color = MUTED
     return ft.Text(
-        text,
+        tr(text),
         size=size,
         color=color,
     )
@@ -226,7 +228,7 @@ def input_border():
 def cozy_input(label, value="", **kwargs):
 
     return ft.TextField(
-        label=label,
+        label=tr(label),
         value=value,
         color=DEEP_PURPLE,
         filled=True,
@@ -253,7 +255,7 @@ class CozyPicker:
             else ft.Icons.CALENDAR_TODAY
         )
         self.display = ft.Text(
-            "", font_family=TITLE_FONT, size=17,
+            tr(""), font_family=TITLE_FONT, size=17,
             weight=ft.FontWeight.BOLD, color=DEEP_PURPLE,
         )
         self.control = ft.Container(
@@ -366,7 +368,7 @@ class CozyPicker:
                     controls=rows,
                 ),
             ),
-            actions=[ft.TextButton("Cancelar", on_click=cancel)],
+            actions=[ft.TextButton(tr("Cancelar"), on_click=cancel)],
         )
         page.show_dialog(dialog)
 
@@ -429,7 +431,7 @@ def history_view(page: ft.Page):
     )
 
     message = ft.Text(
-        "",
+        tr(""),
         size=13,
         color=PURPLE,
     )
@@ -465,7 +467,7 @@ def history_view(page: ft.Page):
 
     def show_message(text, error=False):
 
-        message.value = text
+        message.value = tr(text)
 
         message_box.visible = bool(text)
 
@@ -506,7 +508,7 @@ def history_view(page: ft.Page):
 
             ft.DropdownOption(
                 key="all",
-                text="Todas as matérias",
+                text=tr("Todas as matérias"),
             ),
 
             *[
@@ -530,7 +532,7 @@ def history_view(page: ft.Page):
 
             ft.DropdownOption(
                 key=key,
-                text=name,
+                text=tr(name),
             )
 
             for key, name in period_names.items()
@@ -601,7 +603,7 @@ def history_view(page: ft.Page):
             )
 
         filter_summary.value = (
-            f"{subject_name} · {period_name}"
+            f"{tr(subject_name) if applied_subject == 'all' else subject_name} · {tr(period_name)}"
         )
 
     def reset_filters():
@@ -833,11 +835,11 @@ def history_view(page: ft.Page):
                     key=item["id"],
 
                     text=(
-                        item["name"]
+                        tr(item["name"]
 
                         if item["active"]
 
-                        else item["name"] + " (arquivada)"
+                        else item["name"] + " (arquivada)")
                     ),
                 )
 
@@ -1260,7 +1262,7 @@ def history_view(page: ft.Page):
                         controls=[
 
                             cozy_title(
-                                session["subject"],
+                                verbatim(session["subject"]),
                                 size=20,
                             ),
 
@@ -1400,7 +1402,7 @@ def history_view(page: ft.Page):
                     ),
 
                     ft.Text(
-                        mode_name,
+                        tr(mode_name),
                         size=11,
                         color=mode_fg,
                         weight=ft.FontWeight.BOLD,
@@ -1432,7 +1434,7 @@ def history_view(page: ft.Page):
                             controls=[
 
                                 cozy_title(
-                                    session["subject"],
+                                    verbatim(session["subject"]),
                                     size=18,
                                     color=DEEP_PURPLE,
                                 ),
@@ -1494,7 +1496,7 @@ def history_view(page: ft.Page):
                                     icon_color=PURPLE,
                                     icon_size=19,
 
-                                    tooltip="Editar sessão",
+                                    tooltip=tr("Editar sessão"),
 
                                     on_click=edit_handler(
                                         session
@@ -1506,7 +1508,7 @@ def history_view(page: ft.Page):
                                     icon_color=ERROR,
                                     icon_size=19,
 
-                                    tooltip="Excluir sessão",
+                                    tooltip=tr("Excluir sessão"),
 
                                     on_click=delete_handler(
                                         session
@@ -1581,7 +1583,7 @@ def history_view(page: ft.Page):
                     ),
 
                     ft.Text(
-                        date_label(day),
+                        tr(date_label(day)),
                         color=PURPLE,
                         size=12,
                         weight=ft.FontWeight.BOLD,
@@ -1631,11 +1633,11 @@ def history_view(page: ft.Page):
 
                         ft.Text(
 
-                            "Nenhuma sessão encontrada"
+                            tr("Nenhuma sessão encontrada"
 
                             if has_sessions
 
-                            else "Sua jornada começa aqui",
+                            else "Sua jornada começa aqui"),
 
                             font_family=TITLE_FONT,
                             size=21,
@@ -1646,12 +1648,12 @@ def history_view(page: ft.Page):
 
                         ft.Text(
 
-                            "Experimente alterar os filtros."
+                            tr("Experimente alterar os filtros."
 
                             if has_sessions
 
                             else "Registre seu primeiro estudo "
-                                 "para começar seu diário.",
+                                 "para começar seu diário."),
 
                             size=13,
                             color=MUTED,
@@ -1777,7 +1779,7 @@ def history_view(page: ft.Page):
 
         count_text.value = (
 
-            f"{count} "
+            tr(f"{count} "
 
             + (
                 "sessão registrada"
@@ -1785,18 +1787,18 @@ def history_view(page: ft.Page):
                 if count == 1
 
                 else "sessões registradas"
-            )
+            ))
         )
 
         records_text.value = (
 
-            f"{count} "
+            tr(f"{count} "
 
             + (
                 "registro"
                 if count == 1
                 else "registros"
-            )
+            ))
         )
 
         # Organizar sessões por data
@@ -1897,7 +1899,7 @@ def history_view(page: ft.Page):
                     controls=[
 
                         ft.Text(
-                            "Minha dedicação",
+                            tr("Minha dedicação"),
                             size=14,
                             color=PURPLE,
                             expand=True,
@@ -1933,8 +1935,8 @@ def history_view(page: ft.Page):
                         ),
 
                         ft.Text(
-                            "Todo minuto faz parte "
-                            "da sua jornada.",
+                            tr("Todo minuto faz parte "
+                            "da sua jornada."),
 
                             size=12,
                             color=PURPLE,

@@ -1,6 +1,8 @@
 # LUNARY_TEMPERAMENTO_V1
 # LUNARY_MOBILE_V1
 """Notificações locais Android e lembrete diário opt-in."""
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import asyncio
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -39,7 +41,7 @@ class NativeAlerts:
         # Canais diferentes evitam herdar o canal silencioso da versão anterior.
         channel = ftn.NotificationChannel(
             id=f"lunary_{kind}_v2_{int(sound)}{int(vibration)}",
-            name={"phase": "Pomodoro", "test": "Teste de avisos", "reminder": "Lembretes de estudo"}[kind],
+            name=tr({"phase": "Pomodoro", "test": "Teste de avisos", "reminder": "Lembretes de estudo"}[kind]),
             importance=ftn.AndroidImportance.HIGH,
             play_sound=bool(sound), enable_vibration=bool(vibration),
         )
@@ -52,7 +54,7 @@ class NativeAlerts:
         if not await self.client.are_notifications_enabled():
             return False
         await self.client.show(TEST_ID if test else PHASE_ID,
-            title='Lunary 🌙', body=message,
+            title='Lunary 🌙', body=tr(message),
             options=self.options('test' if test else 'phase', sound, vibration))
         return True
 

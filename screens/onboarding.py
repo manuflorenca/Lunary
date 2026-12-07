@@ -1,4 +1,7 @@
+# LUNARY_I18N_LIVE_V1
 
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card, LiveTranslations
 import sqlite3
 import flet as ft
 
@@ -16,7 +19,15 @@ from services.settings import (
 from services.statistics import duration_label
 
 
-def onboarding_view(page: ft.Page, on_finished):
+def onboarding_view(page: ft.Page, on_finished, on_language_changed=None):
+    live = LiveTranslations()
+
+    def refresh_intro_language():
+        live.refresh()
+        if on_language_changed is not None:
+            on_language_changed()
+        else:
+            page.update()
 
     settings = get_settings()
 
@@ -46,8 +57,8 @@ def onboarding_view(page: ft.Page, on_finished):
             alignment=ft.Alignment.CENTER,
             on_click=action,
 
-            content=ft.Text(
-                label,
+            content=live.make(ft.Text, 'value', 
+                live.source(label),
                 size=16,
                 weight=ft.FontWeight.BOLD,
 
@@ -63,8 +74,8 @@ def onboarding_view(page: ft.Page, on_finished):
 
     def title(text):
 
-        return ft.Text(
-            text,
+        return live.make(ft.Text, 'value', 
+            live.source(text),
             size=28,
             weight=ft.FontWeight.BOLD,
             color=colors.TEXT_PRIMARY,
@@ -73,8 +84,8 @@ def onboarding_view(page: ft.Page, on_finished):
 
     def description(text):
 
-        return ft.Text(
-            text,
+        return live.make(ft.Text, 'value', 
+            live.source(text),
             size=15,
             color=colors.TEXT_SECONDARY,
             text_align=ft.TextAlign.CENTER,
@@ -84,8 +95,8 @@ def onboarding_view(page: ft.Page, on_finished):
     # ELEMENTOS DINÂMICOS
     # ==========================
 
-    step_text = ft.Text(
-        "1 de 3",
+    step_text = live.make(ft.Text, 'value', 
+        live.source("1 de 3"),
         size=12,
         color=colors.TEXT_SECONDARY,
     )
@@ -95,8 +106,8 @@ def onboarding_view(page: ft.Page, on_finished):
         spacing=6,
     )
 
-    message = ft.Text(
-        "",
+    message = live.make(ft.Text, 'value', 
+        live.source(""),
         size=13,
         color="#AD6262",
         text_align=ft.TextAlign.CENTER,
@@ -105,7 +116,7 @@ def onboarding_view(page: ft.Page, on_finished):
 
     def show_error(text):
 
-        message.value = text
+        live.set(message, 'value', text)
 
         message.visible = bool(text)
 
@@ -113,8 +124,8 @@ def onboarding_view(page: ft.Page, on_finished):
     # CAMPO DO NOME
     # ==========================
 
-    name_field = ft.TextField(
-        label="Seu nome ou apelido",
+    name_field = live.make(ft.TextField, None, 
+        label=live.source("Seu nome ou apelido"),
 
         value=settings["display_name"],
 
@@ -128,8 +139,8 @@ def onboarding_view(page: ft.Page, on_finished):
     # CONFIGURAÇÃO DA META
     # ==========================
 
-    goal_text = ft.Text(
-        duration_label(selected_goal * 60),
+    goal_text = live.make(ft.Text, 'value', 
+        live.source(duration_label(selected_goal * 60)),
         size=38,
         weight=ft.FontWeight.BOLD,
         color=colors.PRIMARY,
@@ -158,8 +169,8 @@ def onboarding_view(page: ft.Page, on_finished):
                     else colors.SECONDARY
                 ),
 
-                content=ft.Text(
-                    label,
+                content=live.make(ft.Text, 'value', 
+                    live.source(label),
                     size=12,
                     weight=ft.FontWeight.BOLD,
 
@@ -270,8 +281,8 @@ def onboarding_view(page: ft.Page, on_finished):
                                     color=colors.PRIMARY,
                                 ),
 
-                                ft.Text(
-                                    "Organize seu tempo de estudo.",
+                                live.make(ft.Text, 'value', 
+                                    live.source("Organize seu tempo de estudo."),
                                     expand=True,
                                     color=colors.TEXT_PRIMARY,
                                 ),
@@ -288,8 +299,8 @@ def onboarding_view(page: ft.Page, on_finished):
                                     color=colors.PRIMARY,
                                 ),
 
-                                ft.Text(
-                                    "Acompanhe sua evolução.",
+                                live.make(ft.Text, 'value', 
+                                    live.source("Acompanhe sua evolução."),
                                     expand=True,
                                     color=colors.TEXT_PRIMARY,
                                 ),
@@ -306,8 +317,8 @@ def onboarding_view(page: ft.Page, on_finished):
                                     color=colors.PRIMARY,
                                 ),
 
-                                ft.Text(
-                                    "Tenha a Luna sempre ao seu lado.",
+                                live.make(ft.Text, 'value', 
+                                    live.source("Tenha a Luna sempre ao seu lado."),
                                     expand=True,
                                     color=colors.TEXT_PRIMARY,
                                 ),
@@ -317,8 +328,8 @@ def onboarding_view(page: ft.Page, on_finished):
                 ),
             ),
 
-            ft.Text(
-                "Transforme tempo em progresso.",
+            live.make(ft.Text, 'value', 
+                live.source("Transforme tempo em progresso."),
                 size=14,
                 italic=True,
                 color=colors.PRIMARY,
@@ -349,9 +360,9 @@ def onboarding_view(page: ft.Page, on_finished):
 
             name_field,
 
-            ft.Text(
-                "Pode ser seu nome, apelido "
-                "ou qualquer nome que preferir.",
+            live.make(ft.Text, 'value', 
+                live.source("Pode ser seu nome, apelido "
+                "ou qualquer nome que preferir."),
 
                 size=13,
                 color=colors.TEXT_SECONDARY,
@@ -373,10 +384,10 @@ def onboarding_view(page: ft.Page, on_finished):
                             color=colors.PRIMARY,
                         ),
 
-                        ft.Text(
-                            "Não é necessário criar "
+                        live.make(ft.Text, 'value', 
+                            live.source("Não é necessário criar "
                             "uma conta. Seus dados "
-                            "ficam neste dispositivo.",
+                            "ficam neste dispositivo."),
 
                             size=13,
                             color=colors.TEXT_PRIMARY,
@@ -429,8 +440,8 @@ def onboarding_view(page: ft.Page, on_finished):
                             color=colors.PRIMARY,
                         ),
 
-                        ft.Text(
-                            "Minha meta diária",
+                        live.make(ft.Text, 'value', 
+                            live.source("Minha meta diária"),
                             color=colors.TEXT_SECONDARY,
                         ),
 
@@ -446,14 +457,14 @@ def onboarding_view(page: ft.Page, on_finished):
 
                             controls=[
 
-                                ft.Text(
-                                    "15 min",
+                                live.make(ft.Text, 'value', 
+                                    live.source("15 min"),
                                     size=12,
                                     color=colors.PRIMARY,
                                 ),
 
-                                ft.Text(
-                                    "8 horas",
+                                live.make(ft.Text, 'value', 
+                                    live.source("8 horas"),
                                     size=12,
                                     color=colors.PRIMARY,
                                 ),
@@ -465,9 +476,9 @@ def onboarding_view(page: ft.Page, on_finished):
                 ),
             ),
 
-            ft.Text(
-                "Você poderá alterar sua meta "
-                "a qualquer momento no Perfil. ♡",
+            live.make(ft.Text, 'value', 
+                live.source("Você poderá alterar sua meta "
+                "a qualquer momento no Perfil. ♡"),
 
                 size=13,
                 color=colors.TEXT_SECONDARY,
@@ -494,9 +505,7 @@ def onboarding_view(page: ft.Page, on_finished):
                 index == current_step
             )
 
-        step_text.value = (
-            f"{current_step + 1} de 3"
-        )
+        live.set(step_text, 'value', f"{current_step + 1} de 3")
 
         dots.controls = [
 
@@ -523,14 +532,11 @@ def onboarding_view(page: ft.Page, on_finished):
             for index in range(3)
         ]
 
-        next_button.content.value = (
-
-            "Começar minha jornada"
+        live.set(next_button.content, 'value', "Começar minha jornada"
 
             if current_step == 2
 
-            else "Continuar"
-        )
+            else "Continuar")
 
         back_button.visible = (
             current_step > 0
@@ -665,8 +671,8 @@ def onboarding_view(page: ft.Page, on_finished):
         alignment=ft.Alignment.CENTER,
         on_click=skip_intro,
 
-        content=ft.Text(
-            "Pular apresentação",
+        content=live.make(ft.Text, 'value', 
+            live.source("Pular apresentação"),
             size=14,
             color=colors.TEXT_SECONDARY,
         ),
@@ -696,8 +702,8 @@ def onboarding_view(page: ft.Page, on_finished):
                     height=180,
                 ),
 
-                ft.Text(
-                    "Luna ♡",
+                live.make(ft.Text, 'value', 
+                    live.source("Luna ♡"),
                     size=18,
                     weight=ft.FontWeight.BOLD,
                     color=colors.PRIMARY,
@@ -741,8 +747,8 @@ def onboarding_view(page: ft.Page, on_finished):
 
                     controls=[
 
-                        ft.Text(
-                            "lunary.",
+                        live.make(ft.Text, 'value', 
+                            live.source("lunary."),
                             size=26,
                             weight=ft.FontWeight.BOLD,
                             color=colors.PRIMARY,
@@ -752,6 +758,7 @@ def onboarding_view(page: ft.Page, on_finished):
                     ],
                 ),
 
+                language_card(page, on_changed=refresh_intro_language),
                 luna_card,
 
                 *steps,

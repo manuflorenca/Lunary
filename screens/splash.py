@@ -1,4 +1,6 @@
 
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import asyncio
 import flet as ft
 
@@ -108,7 +110,7 @@ def splash_view(page: ft.Page):
         animate_opacity=500,
 
         content=ft.Text(
-            "Transforme tempo em progresso.",
+            tr("Transforme tempo em progresso."),
             size=14,
             color=colors.PRIMARY,
             text_align=ft.TextAlign.CENTER,
@@ -121,7 +123,7 @@ def splash_view(page: ft.Page):
     # ==========================
 
     loading_text = ft.Text(
-        "Preparando sua jornada lunar... ♡",
+        tr("Preparando sua jornada lunar... ♡"),
         size=14,
         color=colors.PRIMARY,
         text_align=ft.TextAlign.CENTER,
@@ -291,7 +293,7 @@ def splash_view(page: ft.Page):
             await asyncio.sleep(0.035)
 
         loading_text.value = (
-            "Tudo pronto! ♡"
+            tr("Tudo pronto! ♡")
         )
 
         page.update()

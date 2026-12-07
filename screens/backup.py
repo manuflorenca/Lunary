@@ -1,4 +1,6 @@
 # LUNARY_DARKMODE_SECUNDARIAS_V1
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 from styles.appearance import secondary_colors
 
 import sqlite3
@@ -33,7 +35,7 @@ def backup_view(page: ft.Page, on_back, picker):
     # ==========================
 
     message = ft.Text(
-        "",
+        tr(""),
         size=13,
         color=colors.PRIMARY,
         visible=False,
@@ -59,7 +61,7 @@ def backup_view(page: ft.Page, on_back, picker):
 
     def show_message(text, error=False):
 
-        message.value = text
+        message.value = tr(text)
 
         message.visible = bool(text)
 
@@ -90,7 +92,7 @@ def backup_view(page: ft.Page, on_back, picker):
             on_click=action,
 
             content=ft.Text(
-                label,
+                tr(label),
                 size=14,
                 weight=ft.FontWeight.BOLD,
                 color=foreground or colors.BUTTON_TEXT,
@@ -130,14 +132,14 @@ def backup_view(page: ft.Page, on_back, picker):
                         controls=[
 
                             ft.Text(
-                                title,
+                                tr(title),
                                 size=15,
                                 weight=ft.FontWeight.BOLD,
                                 color=colors.TEXT_PRIMARY,
                             ),
 
                             ft.Text(
-                                subtitle,
+                                tr(subtitle),
                                 size=12,
                                 color=colors.TEXT_SECONDARY,
                             ),
@@ -503,37 +505,37 @@ def backup_view(page: ft.Page, on_back, picker):
                             ),
 
                             ft.Text(
-                                "Backup válido!",
+                                tr("Backup válido!"),
                                 size=20,
                                 weight=ft.FontWeight.BOLD,
                                 color=colors.TEXT_PRIMARY,
                             ),
 
                             ft.Text(
-                                file.name,
+                                tr(file.name),
                                 size=12,
                                 color=colors.PRIMARY,
                             ),
 
                             ft.Text(
-                                f"Perfil: {name}",
+                                tr(f"Perfil: {name}"),
                                 size=14,
                             ),
 
                             ft.Text(
-                                f"Sessões: {len(sessions)}",
+                                tr(f"Sessões: {len(sessions)}"),
                                 size=14,
                             ),
 
                             ft.Text(
-                                f"Matérias: "
-                                f"{len(data['subjects'])}",
+                                tr(f"Matérias: "
+                                f"{len(data['subjects'])}"),
                                 size=14,
                             ),
 
                             ft.Text(
-                                "Tempo estudado: "
-                                + duration_label(total),
+                                tr("Tempo estudado: "
+                                + duration_label(total)),
                                 size=14,
                             ),
 
@@ -542,24 +544,24 @@ def backup_view(page: ft.Page, on_back, picker):
                             ),
 
                             ft.Text(
-                                "Atenção",
+                                tr("Atenção"),
                                 size=16,
                                 weight=ft.FontWeight.BOLD,
                                 color=colors.ERROR,
                             ),
 
                             ft.Text(
-                                "A restauração substituirá "
+                                tr("A restauração substituirá "
                                 "os dados atuais do Lunary. "
-                                "Os registros não serão somados.",
+                                "Os registros não serão somados."),
 
                                 size=13,
                                 color=colors.TEXT_PRIMARY,
                             ),
 
                             ft.Text(
-                                "Uma cópia dos dados atuais "
-                                "será criada antes da restauração.",
+                                tr("Uma cópia dos dados atuais "
+                                "será criada antes da restauração."),
 
                                 size=12,
                                 color=colors.TEXT_SECONDARY,
@@ -654,21 +656,21 @@ def backup_view(page: ft.Page, on_back, picker):
                 controls=[
 
                     ft.Text(
-                        "Restauração preparada",
+                        tr("Restauração preparada"),
                         size=18,
                         weight=ft.FontWeight.BOLD,
                     ),
 
                     ft.Text(
-                        "Encerre suas sessões de estudo "
-                        "e reinicie o Lunary.",
+                        tr("Encerre suas sessões de estudo "
+                        "e reinicie o Lunary."),
                         size=14,
                     ),
 
                     ft.Text(
-                        "Evite criar ou editar registros "
+                        tr("Evite criar ou editar registros "
                         "antes de reiniciar, pois serão "
-                        "substituídos pelo backup.",
+                        "substituídos pelo backup."),
 
                         size=13,
                     ),
@@ -715,7 +717,7 @@ def backup_view(page: ft.Page, on_back, picker):
                 ),
 
                 ft.Text(
-                    item,
+                    tr(item),
                     size=13,
                     expand=True,
                     color=colors.TEXT_PRIMARY,
@@ -753,7 +755,7 @@ def backup_view(page: ft.Page, on_back, picker):
                     ),
 
                     ft.Text(
-                        "Meus dados",
+                        tr("Meus dados"),
                         size=28,
                         weight=ft.FontWeight.BOLD,
                         color=colors.TEXT_PRIMARY,
@@ -763,7 +765,7 @@ def backup_view(page: ft.Page, on_back, picker):
             ),
 
             ft.Text(
-                "Proteja sua jornada de estudos. ♡",
+                tr("Proteja sua jornada de estudos. ♡"),
                 size=14,
                 color=colors.TEXT_SECONDARY,
             ),
@@ -791,7 +793,7 @@ def backup_view(page: ft.Page, on_back, picker):
                         ),
 
                         ft.Text(
-                            "Sua jornada é preciosa",
+                            tr("Sua jornada é preciosa"),
                             size=21,
                             weight=ft.FontWeight.BOLD,
                             color=colors.PRIMARY,
@@ -799,9 +801,9 @@ def backup_view(page: ft.Page, on_back, picker):
                         ),
 
                         ft.Text(
-                            "Guarde uma cópia do seu "
+                            tr("Guarde uma cópia do seu "
                             "progresso para não precisar "
-                            "começar do zero.",
+                            "começar do zero."),
 
                             size=14,
                             color=colors.TEXT_SECONDARY,
@@ -836,7 +838,7 @@ def backup_view(page: ft.Page, on_back, picker):
                     controls=[
 
                         ft.Text(
-                            "O que será salvo?",
+                            tr("O que será salvo?"),
                             size=18,
                             weight=ft.FontWeight.BOLD,
                             color=colors.TEXT_PRIMARY,
@@ -863,10 +865,10 @@ def backup_view(page: ft.Page, on_back, picker):
                         ),
 
                         ft.Text(
-                            "O backup não é criptografado. "
+                            tr("O backup não é criptografado. "
                             "Guarde seu arquivo em um "
                             "local seguro e não o compartilhe "
-                            "com desconhecidos.",
+                            "com desconhecidos."),
 
                             size=12,
                             color=colors.TEXT_SECONDARY,

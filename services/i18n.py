@@ -1,0 +1,243 @@
+"""Lunary's offline UI translations. Database identifiers stay in Portuguese."""
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+import json
+import os
+import re
+from services.database import DATA_DIR
+
+LANGUAGE_FILE = Path(DATA_DIR) / 'language.txt'
+LANGUAGES = {'pt-BR': 'Português (Brasil)', 'en': 'English'}
+
+
+def saved_language():
+    try:
+        code = LANGUAGE_FILE.read_text(encoding='utf-8').strip()
+        return code if code in LANGUAGES else 'pt-BR'
+    except (OSError, UnicodeError):
+        return 'pt-BR'
+
+
+# Idioma ativo, atualizado sem reiniciar o aplicativo.
+LANGUAGE = saved_language()
+CATALOG = {'Início': 'Home', 'Foco': 'Focus', 'Dados': 'Stats', 'Histórico': 'History', 'Perfil': 'Profile', 'Configurações': 'Settings', 'Minha Luna': 'My Luna', 'Minha jornada lunar': 'My lunar journey', 'Acompanhe seus níveis e conquistas': 'Track your levels and achievements', 'Personalize sua companheira': 'Customize your companion', 'Personalize sua experiência': 'Customize your experience', 'Meus dados': 'My data', 'Exporte ou restaure seu progresso': 'Export or restore your progress', 'Não foi possível salvar a aparência. Tente novamente.': 'Could not save appearance. Try again.', 'Ativar modo claro': 'Switch to light mode', 'Ativar modo escuro': 'Switch to dark mode', 'Mais um dia para brilhar.': 'Another day to shine.', 'Toque na Luna para interagir': 'Tap Luna to interact', 'Estudado hoje': 'Studied today', 'Seu tempo floresce': 'Your time blossoms', 'Minha sequência': 'My streak', 'Cultivando hábitos': 'Building habits', 'Começar a estudar': 'Start studying', 'Minha meta diária': 'My daily goal', 'Meta concluída! Parabéns!': 'Goal reached! Well done!', 'MINHA JORNADA LUNAR': 'MY LUNAR JOURNEY', 'Próxima fase': 'Next phase', 'Nível máximo': 'Maximum level', 'Você alcançou a Lua cheia!': 'You reached the full moon!', 'Você alcançou a Lua cheia! ♡': 'You reached the full moon! ♡', 'Você chegou à Lua cheia!': 'You reached the full moon!', 'Minhas estrelinhas': 'My little stars', 'Pequenas vitórias, grandes jornadas.': 'Small victories, great journeys.', 'Veja sua coleção em Perfil → Minha jornada lunar.': 'See your collection in Profile → My lunar journey.', 'Estudante': 'Student', 'estudante': 'student', 'Feliz': 'Happy', 'Carente': 'Affectionate', 'Triste': 'Sad', 'Bravinha': 'Grumpy', 'Esperançosa': 'Hopeful', 'Animada': 'Excited', 'Que bom ter você por aqui! ♡': "So glad you're here! ♡", 'Au au! Carinho é tão bom!': 'Woof woof! I love cuddles!', 'Minha companhia favorita!': 'My favorite companion!', 'Uma patinha para você!': 'A little paw for you!', 'Mais uma estrelinha! 🌙': 'Another little star! 🌙', 'Au au! Vamos no nosso ritmo?': 'Woof woof! Shall we go at our own pace?', 'Um momento para você': 'A moment for yourself', 'A Luna está por aqui, se quiser estudar.': "Luna is here if you'd like to study.", 'Jornada lunar': 'Lunar journey', 'Que tal reservar um tempinho para seus planos?': 'How about making a little time for your plans?', 'Oi, companhia favorita!': 'Hi, my favorite companion!', 'Uma pequena aventura de estudos nos espera.': 'A little study adventure awaits us.', 'Você está brilhando!': "You're shining!", 'Cuide de você e celebre o que já fez.': "Take care of yourself and celebrate what you've done.", 'Au au! 🐾': 'Woof woof! 🐾', 'Hoje também vale descansar. Estou por aqui.': "It's okay to rest today, too. I'm here.", 'Vamos estudar juntinhos quando puder?': 'Shall we study together when you can?', 'Au? Mais um carinho?': 'Woof? Another cuddle?', 'Adoro sua companhia!': 'I love your company!', 'Vamos ficar juntinhos mais um pouquinho?': 'Can we spend a little more time together?', 'Vamos estudar juntinhos? 🐾': 'Shall we study together? 🐾', 'Preparei nosso cantinho. Venha quando puder.': "I've made our cozy study spot ready. Come when you can.", 'Uma patinha de incentivo': 'A little paw of encouragement', 'Que tal começar com cinco minutinhos?': 'How about starting with five little minutes?', 'Um convite da Luna': 'An invitation from Luna', 'Temos uma nova página para explorar.': 'We have a new page to explore.', 'Au au!': 'Woof woof!', 'Uma pequena sessão já pode fazer diferença.': 'A short session can make a difference.', 'Hora do nosso cantinho': 'Time for our cozy corner', 'Se tiver tempo, vamos abrir os cadernos.': "If you have time, let's open our notebooks.", 'Uma pausa para aprender': 'A moment to learn', 'Você escolhe o ritmo. Eu faço companhia.': "You set the pace. I'll keep you company.", 'Uma nova ofensiva pode começar hoje. ♡': 'A new streak can begin today. ♡', 'Obrigada pelo carinho. ♡': 'Thank you for the cuddle. ♡', 'Podemos começar de novo, juntinhos.': 'We can start again, together.', 'Uma patinha de cada vez.': 'One little paw at a time.', 'Uma nova jornada 🌙': 'A new journey 🌙', 'A sequência acabou, mas seu progresso continua.': 'The streak ended, but your progress is still here.', 'Que tal recomeçar?': 'Ready for a fresh start?', 'Um dia de cada vez, sem pressa.': 'One day at a time, no rush.', 'Uma nova página': 'A new page', 'O que você aprendeu continua com você.': "Everything you've learned stays with you.", 'Pequenos passos': 'Little steps', 'Vamos tentar uma sessão curtinha, se puder?': 'Shall we try a short session if you can?', 'Sempre há um recomeço': "There's always a fresh start", 'A Luna está pronta para fazer companhia.': 'Luna is ready to keep you company.', 'Respire e recomece': 'Breathe and begin again', 'Uma nova oportunidade de estudar está aqui.': 'A new chance to study is here.', 'Humf! Tenho uma aventura de 5 minutinhos para você!': 'Hmph! I have a five-minute adventure for you!', 'Humf... tá bom, aceito carinho. ♡': "Hmph... okay, I'll take a cuddle. ♡", 'Au! Uma trégua para as patinhas?': 'Woof! A little paw truce?', 'Até cachorrinhas bravinhas gostam de carinho.': 'Even grumpy little puppies like cuddles.', 'Humf! 🐾': 'Hmph! 🐾', 'Desafio da Luna: cinco minutinhos de estudo. Topa?': "Luna's challenge: five little minutes of studying. Ready?", 'Operação patinhas!': 'Operation Little Paws!', 'A comandante Luna convida para uma pequena missão.': 'Commander Luna invites you on a little mission.', 'Desafio lunar': 'Lunar challenge', 'Escolha uma matéria e tente uma página, se quiser.': "Choose a subject and try one page, if you'd like.", 'Au au, missão especial!': 'Woof woof, special mission!', 'Vamos fazer uma aventura curtinha?': 'Shall we go on a short adventure?', 'Modo emburradinha': 'Grumpy mode', 'Tenho energia para um desafio de estudo. Você escolhe quando.': "I'm ready for a study challenge. You choose when.", 'Convocação lunar 🌙': 'Lunar mission 🌙', 'A missão de hoje é pequena: aprender algo novo.': "Today's mission is small: learn something new.", 'Olha só! Já estamos construindo nossa jornada. ♡': "Look! We're already building our journey. ♡", 'Que bom estudar com você!': "It's so nice to study with you!", 'Uma estrelinha de carinho!': 'A little star of affection!', 'Estamos indo bem, au au!': "We're doing well, woof woof!", 'Uma estrelinha nasceu ✨': 'A little star is born ✨', 'Seu esforço de hoje já conta.': "Today's effort already counts.", 'Que bom ter você aqui': "So glad you're here", 'Vamos seguir no ritmo que fizer sentido?': 'Shall we keep going at a pace that works for you?', 'Cada sessão é mais um pedacinho da jornada.': 'Every session is another little part of the journey.', 'Uma patinha de esperança': 'A little paw of hope', 'Você já começou. Continue se tiver energia.': "You've already started. Keep going if you have the energy.", 'Vamos juntos?': 'Shall we go together?', 'Seu progresso é feito de pequenos momentos.': 'Your progress is made of little moments.', 'Mais uma página': 'One more page', 'Se quiser continuar, estou por aqui.': "If you'd like to continue, I'm here.", 'Já passamos da metade! Que orgulho!': "We're past halfway! I'm so proud!", 'Au au! Isso merece uma dancinha!': 'Woof woof! That deserves a little dance!', 'Uma estrelinha para você!': 'A little star for you!', 'Que alegria estar aqui!': "I'm so happy to be here!", 'Estamos indo muito bem! ✨': "We're doing so well! ✨", 'Já avançamos bastante. Continue no seu ritmo.': "We've come a long way. Keep going at your own pace.", 'Uma jornada brilhante': 'A bright journey', 'Você já fez muito hoje. Não esqueça de descansar.': "You've done a lot today. Remember to rest.", 'A Luna está animada!': 'Luna is excited!', 'Mais um passinho, se ainda tiver energia.': 'One more little step, if you still have energy.', 'Metade do caminho!': 'Halfway there!', 'Celebre seu progresso, mesmo que pare por hoje.': 'Celebrate your progress, even if you stop for today.', 'Au au! Que orgulho!': "Woof woof! I'm so proud!", 'Seu esforço merece uma comemoração.': 'Your effort deserves a celebration.', 'Mais uma aventura': 'Another adventure', 'Vamos cuidar do foco e das pausas.': "Let's make time for focus and rest.", 'Vamos focar juntinhos?': 'Shall we focus together?', 'Hora de focar': 'Time to focus', 'Um pequeno passo de cada vez.': 'One little step at a time.', 'Tempo de foco': 'Focus time', 'Tudo pronto para começar?': 'Ready to start?', 'Selecionar matéria': 'Select subject', 'Crie uma matéria no Perfil.': 'Create a subject in Profile.', 'Vamos estudar o quê?': 'What shall we study?', 'O que vamos estudar?': 'What shall we study?', 'Nenhuma matéria ativa': 'No active subjects', 'Crie ou restaure uma matéria no Perfil.': 'Create or restore a subject in Profile.', 'Livre': 'Free timer', 'Cronômetro': 'Free timer', 'Contínuo': 'Continuous', 'Hora de descansar': 'Time to rest', 'Descansar também faz parte da jornada.': 'Rest is part of the journey, too.', 'Cronômetro livre': 'Free timer', 'Descanso curto': 'Short break', 'Descanso longo': 'Long break', 'Foco contínuo': 'Continuous focus', 'Tentar salvar novamente': 'Try saving again', 'Pausar': 'Pause', 'Continuar': 'Continue', 'Iniciar descanso': 'Start break', 'Iniciar próximo foco': 'Start next focus', 'Iniciar ciclo': 'Start cycle', 'Iniciar sessão': 'Start session', 'Encerrar ciclo': 'End cycle', 'Encerrar sessão': 'End session', 'Não foi possível salvar.': 'Could not save.', 'Tente novamente. Seu tempo foi preservado.': 'Try again. Your time was preserved.', 'Sessão salva!': 'Session saved!', 'Sessão encerrada.': 'Session ended.', 'Foco contínuo concluído!': 'Continuous focus completed!', 'Cada pequeno passo importa.': 'Every little step matters.', 'Ciclo concluído!': 'Cycle completed!', 'Parabéns por completar seu ciclo!': 'Well done on completing your cycle!', 'Foco concluído!': 'Focus completed!', 'Você conseguiu! Agora merece uma pausa.': 'You did it! Now you deserve a break.', 'Todos os focos concluídos!': 'All focus sessions completed!', 'Você foi incrível! Hora de descansar.': 'You were amazing! Time to rest.', 'Próximo foco disponível': 'Next focus ready', 'Vamos continuar quando quiser.': "Let's continue whenever you're ready.", 'Foco contínuo concluído! Parabéns pelo seu estudo.': 'Continuous focus completed! Well done studying.', 'Ciclo Pomodoro concluído!': 'Pomodoro cycle completed!', 'Foco concluído! Hora de descansar.': 'Focus completed! Time to rest.', 'Descanso concluído! Vamos continuar?': 'Break completed! Shall we continue?', 'Etapa pausada': 'Session paused', 'A Luna vai descansar um pouquinho.': 'Luna will take a little break.', 'Descanso em andamento': 'Break in progress', 'Hora de recarregar nossas energias.': 'Time to recharge our energy.', 'Sessão em andamento': 'Session in progress', 'A Luna está estudando com você!': 'Luna is studying with you!', 'Preferências salvas!': 'Preferences saved!', 'Sem intervalos automáticos. Você pode pausar quando precisar.': 'No automatic breaks. Pause whenever you need.', 'Foco contínuo:': 'Continuous focus:', 'Não foi possível salvar a duração.': 'Could not save the duration.', 'Duração do estudo': 'Study duration', 'Ciclos de foco': 'Focus cycles', 'As preferências são salvas automaticamente. Os descansos não contam como estudo.': 'Preferences are saved automatically. Breaks do not count as study time.', 'Personalizar Pomodoro': 'Customize Pomodoro', 'Pular descanso': 'Skip break', 'Sons ambientes': 'Ambient sounds', 'Silenciar alarme': 'Silence alarm', 'Matéria': 'Subject', 'Selecionar': 'Select', 'Nenhuma opção disponível.': 'No options available.', 'Escolha uma matéria': 'Choose a subject', 'Escolha um período': 'Choose a period', 'Cancelar': 'Cancel', '0 sessões registradas': '0 sessions recorded', 'Todas as matérias · Todos os dias': 'All subjects · All days', 'Todos os dias': 'All days', 'Hoje': 'Today', 'Ontem': 'Yesterday', 'Últimos 7 dias': 'Last 7 days', 'Últimos 30 dias': 'Last 30 days', 'Data específica': 'Specific date', 'Todas as matérias': 'All subjects', 'Período': 'Period', 'Data do filtro': 'Filter date', 'DD/MM/AAAA': 'DD/MM/YYYY', 'Informe uma data válida no formato DD/MM/AAAA.': 'Enter a valid date in DD/MM/YYYY format.', 'Não foi possível carregar as sessões.': 'Could not load sessions.', 'Aplicar filtros': 'Apply filters', 'Limpar filtros': 'Clear filters', 'Filtrar sessões': 'Filter sessions', 'Horas': 'Hours', 'Min.': 'Min.', 'Seg.': 'Sec.', 'Data do estudo': 'Study date', 'Horário de encerramento': 'End time', 'Informe apenas números nos campos de duração.': 'Enter numbers only in the duration fields.', 'Confira as horas, minutos e segundos.': 'Check the hours, minutes and seconds.', 'Não foi possível salvar a sessão.': 'Could not save the session.', 'Sessão atualizada com sucesso!': 'Session updated successfully!', 'Estudo registrado com sucesso!': 'Study session recorded successfully!', 'Editar sessão': 'Edit session', 'Registrar estudo': 'Log study session', 'Todo aprendizado importa.': 'All learning matters.', 'O que você estudou?': 'What did you study?', 'Registre de 1 segundo a 24 horas, respeitando o total da data.': 'Log between 1 second and 24 hours, within the daily limit.', 'Quando você estudou?': 'When did you study?', 'Salvar sessão': 'Save session', 'Cada minuto conta': 'Every minute counts', 'Seu progresso merece ser lembrado.': 'Your progress deserves to be remembered.', 'Não foi possível excluir a sessão.': 'Could not delete the session.', 'Sessão excluída.': 'Session deleted.', 'Excluir sessão?': 'Delete session?', 'Este registro será removido do histórico e das estatísticas. Essa ação não pode ser desfeita.': 'This record will be removed from your history and statistics. This cannot be undone.', 'Confirmar exclusão': 'Confirm deletion', 'Manual': 'Manual', 'Excluir sessão': 'Delete session', 'Nenhuma sessão encontrada': 'No sessions found', 'Sua jornada começa aqui': 'Your journey begins here', 'Experimente alterar os filtros.': 'Try changing the filters.', 'Registre seu primeiro estudo para começar seu diário.': 'Log your first study session to start your journal.', 'Minha dedicação': 'My dedication', 'Meu diário': 'My journal', 'Meu histórico': 'My history', 'Todo minuto faz parte da sua jornada.': 'Every minute is part of your journey.', 'Tempo total': 'Total time', 'Semana': 'Week', 'Dia': 'Day', 'Mês': 'Month', 'Ano': 'Year', 'Meu tempo de estudo': 'My study time', 'Seu esforço ilumina sua jornada.': 'Your effort lights up your journey.', 'Toque em uma barra para explorar.': 'Tap a bar to explore.', 'Nenhum estudo neste período.': 'No study sessions in this period.', 'Sessões agrupadas pelo horário de término.': 'Sessions grouped by end time.', 'Sua evolução ao longo da semana.': 'Your progress throughout the week.', 'Seu ritmo em intervalos de sete dias.': 'Your rhythm in seven-day intervals.', 'Sua evolução ao longo dos meses.': 'Your progress over the months.', 'Meu ritmo de estudo': 'My study rhythm', 'Deslize para ver todos os meses.': 'Swipe to see all months.', 'Toque em uma barra para ver o tempo.': 'Tap a bar to see the time.', 'Minhas matérias': 'My subjects', 'Como você distribuiu seu tempo.': 'How you spent your time.', 'Nenhuma matéria estudada neste período.': 'No subjects studied in this period.', 'Pequenas vitórias': 'Small victories', 'Uma nova oportunidade de aprender está esperando por você.': 'A new chance to learn is waiting for you.', 'Sessões de estudo': 'Study sessions', 'Média por sessão': 'Average per session', 'Seu progresso': 'Your progress', 'Seg': 'Mon', 'Ter': 'Tue', 'Qua': 'Wed', 'Qui': 'Thu', 'Sex': 'Fri', 'Sáb': 'Sat', 'Dom': 'Sun', 'Jan': 'Jan', 'Fev': 'Feb', 'Mar': 'Mar', 'Abr': 'Apr', 'Mai': 'May', 'Jun': 'Jun', 'Jul': 'Jul', 'Ago': 'Aug', 'Set': 'Sep', 'Out': 'Oct', 'Nov': 'Nov', 'Dez': 'Dec', 'Minhas metas': 'My goals', 'Escolha uma imagem de até 15 MB.': 'Choose an image up to 15 MB.', 'Escolha uma imagem JPG, PNG ou WebP.': 'Choose a JPG, PNG or WebP image.', 'A imagem é muito grande. Escolha uma menor.': 'The image is too large. Choose a smaller one.', 'Não foi possível abrir essa imagem.': 'Could not open this image.', 'Como podemos chamar você?': 'What should we call you?', 'Escolha sua foto de perfil': 'Choose your profile photo', 'Não foi possível selecionar a foto. Tente novamente.': 'Could not select the photo. Try again.', 'Não foi possível salvar seu perfil.': 'Could not save your profile.', 'Seu perfil foi atualizado!': 'Your profile has been updated!', 'Escolher foto': 'Choose photo', 'Remover foto': 'Remove photo', 'Salvar': 'Save', 'Editar perfil': 'Edit profile', 'JPG, PNG ou WebP · até 15 MB': 'JPG, PNG or WebP · up to 15 MB', 'A foto é salva somente neste dispositivo.': 'Your photo is saved only on this device.', 'Minha jornada de estudos': 'My study journey', 'Explore sua coleção nos atalhos abaixo.': 'Explore your collection using the shortcuts below.', 'Seus registros e sua foto ficam neste dispositivo. Exporte seus registros em Meus dados.': 'Your records and photo stay on this device. Export your records in My data.', 'Meu perfil': 'My profile', 'Seu cantinho no Lunary.': 'Your cozy corner in Lunary.', 'Tempo acumulado': 'Total study time', 'Minha organização': 'My organization', 'Organize suas disciplinas': 'Organize your subjects', 'Você atingiu essa meta hoje! Aproveite para descansar.': "You've reached this goal today! Take some time to rest.", 'Cada pequeno passo conta. Estude no seu próprio ritmo.': 'Every little step counts. Study at your own pace.', 'Salve para aplicar sua nova meta.': 'Save to apply your new goal.', 'Sua meta foi salva com sucesso!': 'Your goal was saved successfully!', 'Não foi possível salvar sua meta.': 'Could not save your goal.', 'Voltar': 'Back', 'Evolua no seu próprio ritmo.': 'Grow at your own pace.', 'Progresso de hoje': "Today's progress", 'Prévia da meta selecionada': 'Selected goal preview', 'Salvar minha meta': 'Save my goal', 'Meu cantinho ♡': 'My cozy corner ♡', 'Sua jornada de estudos': 'Your study journey', 'Mais configurações em breve.': 'More settings coming soon.', 'Nome da matéria': 'Subject name', 'Nova matéria': 'New subject', 'Criar matéria': 'Create subject', 'Editar matéria': 'Edit subject', 'Salvar alterações': 'Save changes', 'Edite o formulário acima.': 'Edit the form above.', 'Matéria arquivada. Histórico preservado.': 'Subject archived. History preserved.', 'Matéria restaurada!': 'Subject restored!', 'Não foi possível atualizar a matéria. Tente novamente.': 'Could not update the subject. Try again.', 'Matéria atualizada!': 'Subject updated!', 'Matéria criada! ♡': 'Subject created! ♡', 'Não foi possível salvar. Tente novamente.': 'Could not save. Try again.', 'Arquivadas': 'Archived', 'Ativas': 'Active', 'Crie uma matéria para começar.': 'Create a subject to get started.', 'Editar': 'Edit', 'Arquivar': 'Archive', 'Restaurar': 'Restore', 'Cancelar edição': 'Cancel editing', 'Organize seus estudos do seu jeitinho. ♡': 'Organize your studies your own way. ♡', 'Escolha uma cor': 'Choose a color', 'Seu nome ou apelido': 'Your name or nickname', 'Conheça a Luna!': 'Meet Luna!', 'Organize seu tempo de estudo.': 'Organize your study time.', 'Acompanhe sua evolução.': 'Track your progress.', 'Tenha a Luna sempre ao seu lado.': 'Keep Luna by your side.', 'Transforme tempo em progresso.': 'Turn time into progress.', 'Vamos nos conhecer?': "Let's get to know each other!", 'No seu próprio ritmo': 'At your own pace', 'Você poderá alterar sua meta a qualquer momento no Perfil. ♡': 'You can change your goal at any time in Profile. ♡', 'Começar minha jornada': 'Start my journey', 'Não foi possível salvar suas preferências. Tente novamente.': 'Could not save your preferences. Try again.', 'Pular apresentação': 'Skip introduction', 'Salvar backup do Lunary': 'Save Lunary backup', 'Backup exportado com sucesso! ♡': 'Backup exported successfully! ♡', 'Exportação cancelada.': 'Export canceled.', 'Não foi possível exportar o backup.': 'Could not export the backup.', 'Erro ao abrir o seletor de arquivos.': 'Could not open the file picker.', 'Ainda não existe uma cópia de recuperação.': 'There is no recovery copy yet.', 'Não foi possível exportar a cópia de recuperação.': 'Could not export the recovery copy.', 'Importação cancelada.': 'Import canceled.', 'Não foi possível preparar a restauração.': 'Could not prepare the restore.', 'Restauração cancelada. Seus dados continuam intactos.': 'Restore canceled. Your data remains intact.', 'Não foi possível cancelar.': 'Could not cancel.', 'Selecionar backup do Lunary': 'Select Lunary backup', 'Nenhum arquivo selecionado.': 'No file selected.', 'O arquivo ultrapassa 20 MB.': 'The file exceeds 20 MB.', 'Não foi possível ler o arquivo.': 'Could not read the file.', 'Backup válido!': 'Valid backup!', 'Atenção': 'Attention', 'A restauração substituirá os dados atuais do Lunary. Os registros não serão somados.': 'Restoring will replace your current Lunary data. Records will not be merged.', 'Uma cópia dos dados atuais será criada antes da restauração.': 'A copy of your current data will be created before restoring.', 'Confirmar restauração': 'Confirm restore', 'Não foi possível abrir o backup.': 'Could not open the backup.', 'Exportar backup': 'Export backup', 'Salvar uma cópia dos seus dados': 'Save a copy of your data', 'Importar backup': 'Import backup', 'Restaurar uma jornada anterior': 'Restore a previous journey', 'Exportar cópia de recuperação': 'Export recovery copy', 'Dados anteriores à última restauração': 'Data from before the last restore', 'Restauração preparada': 'Restore ready', 'Encerre suas sessões de estudo e reinicie o Lunary.': 'End your study sessions and restart Lunary.', 'Evite criar ou editar registros antes de reiniciar, pois serão substituídos pelo backup.': 'Avoid creating or editing records before restarting, as the backup will replace them.', 'Cancelar restauração': 'Cancel restore', 'Histórico de estudos': 'Study history', 'Matérias personalizadas': 'Custom subjects', 'Perfil e metas': 'Profile and goals', 'Conquistas e fases lunares': 'Achievements and moon phases', 'Acessório equipado da Luna': "Luna's equipped accessory", 'Preferências do Pomodoro': 'Pomodoro preferences', 'Configurações de avisos': 'Alert settings', 'Proteja sua jornada de estudos. ♡': 'Protect your study journey. ♡', 'Sua jornada é preciosa': 'Your journey is precious', 'Guarde uma cópia do seu progresso para não precisar começar do zero.': "Keep a copy of your progress so you don't need to start over.", 'O que será salvo?': 'What will be saved?', 'Backup inválido ou incompatível com esta versão do Lunary.': 'Invalid backup or incompatible with this version of Lunary.', 'Backup inválido, danificado ou incompatível com esta versão.': 'Invalid, damaged or incompatible backup.', 'Não foi possível restaurar. Os dados atuais foram mantidos.': 'Could not restore. Your current data was preserved.', 'Backup restaurado com sucesso! ♡': 'Backup restored successfully! ♡', 'Todos': 'All', 'Disponíveis': 'Available', 'Bloqueados': 'Locked', 'Acordada': 'Awake', 'Estudando': 'Studying', 'Descansando': 'Resting', 'Comemorando': 'Celebrating', 'Acessório inicial': 'Starter accessory', 'Visual da Luna atualizado! ♡': "Luna's look has been updated! ♡", 'Não foi possível salvar o acessório.': 'Could not save the accessory.', 'Já está equipado.': 'Already equipped.', 'Você pode equipar este acessório agora.': 'You can equip this accessory now.', 'Experimentar': 'Try on', 'Trocar pose': 'Change pose', 'Só uma prévia. Seu visual não muda até você equipar.': "Just a preview. Your look won't change until you equip it.", 'Equipar acessório': 'Equip accessory', 'Fechar': 'Close', 'Equipado': 'Equipped', 'Disponível': 'Available', 'Equipar': 'Equip', 'Nenhum acessório nesta categoria.': 'No accessories in this category.', '✦ CAMARIM DA LUNA ✦': "✦  LUNA'S DRESSING ROOM  ✦", 'Uma companheira com seu jeitinho. ♡': 'A companion with your own style. ♡', 'Minha coleção': 'My collection', 'Experimente qualquer acessório. Todos são gratuitos e desbloqueados com seu progresso.': 'Try on any accessory. All are free and unlocked through your progress.', 'Coleira original': 'Original collar', 'Laço rosa': 'Pink bow', 'Óculos de estudante': 'Study glasses', 'Chapéu lunar': 'Moon hat', 'Ossinho': 'Little bone', 'Coroa lunar': 'Moon crown', 'Acessório não encontrado.': 'Accessory not found.', 'Este acessório ainda está bloqueado.': 'This accessory is still locked.', 'Todas': 'All', '✦ SUA JORNADA LUNAR ✦': '✦   YOUR LUNAR JOURNEY   ✦', 'Desbloqueada! ✦': 'Unlocked! ✦', 'Concluídas': 'Completed', 'Bloqueadas': 'Locked', 'Nenhuma conquista neste filtro. Explore as outras categorias!': 'No achievements match this filter. Explore the other categories!', 'Pequenas vitórias iluminam grandes jornadas.': 'Small victories light up great journeys.', 'Prévia da celebração': 'Celebration preview', 'Fases lunares': 'Moon phases', 'Minhas conquistas': 'My achievements', 'Cada medalha conta uma parte da sua história.': 'Each medal tells a part of your story.', 'Categorias': 'Categories', 'A Luna está feliz por acompanhar sua jornada. ♡': 'Luna is happy to be part of your journey. ♡', 'Estudo': 'Study', 'Rotina': 'Routine', 'Especiais': 'Special', 'Lua nova': 'New moon', 'Lua crescente': 'Waxing crescent', 'Quarto crescente': 'First quarter', 'Lua gibosa': 'Waxing gibbous', 'Lua cheia': 'Full moon', 'Primeiros passos': 'First steps', 'Primeira sessão': 'First session', 'Ao luar': 'By moonlight', 'Constelação': 'Constellation', 'Mente curiosa': 'Curious mind', '3 matérias estudadas': '3 subjects studied', 'Ritual de foco': 'Focus ritual', '5 focos Pomodoro completos': '5 completed Pomodoro focus sessions', 'Rotina constante': 'Steady routine', 'Estudante dedicada': 'Dedicated learner', 'Primeiro foco': 'First focus', '1 foco Pomodoro completo': '1 completed Pomodoro focus session', 'Estrela lunar': 'Lunar star', 'Brilho lunar': 'Moonlight glow', 'MEDALHA DESBLOQUEADA': 'MEDAL UNLOCKED', 'E tem mais estrelinhas!': 'And there are more little stars!', '✦ UM MOMENTO PARA CELEBRAR ✦': '✦  A MOMENT TO CELEBRATE  ✦', 'PRÉVIA · não altera seu progresso': 'PREVIEW · does not change your progress', 'Uma nova fase!': 'A new phase!', 'Nova conquista!': 'New achievement!', '“Olha só o quanto crescemos juntos!”': "“Look how much we've grown together!”", 'Continuar minha jornada': 'Continue my journey', 'Preparando sua jornada lunar... ♡': 'Preparing your lunar journey... ♡', 'Tudo pronto! ♡': 'All set! ♡', 'Chuva na janela': 'Rain on the window', 'Chuva suave e constante': 'Soft, steady rain', 'Noite estrelada': 'Starry night', 'Brisa e pequenos grilos': 'Breeze and little crickets', 'Companhia da Luna': "Luna's company", 'Latidos suaves (efeito experimental)': 'Gentle barks (experimental effect)', 'Não foi possível reproduzir ou parar um som. Confira a saída de áudio e tente novamente.': 'Could not play or stop a sound. Check audio output and try again.', 'Ouvir prévia': 'Play preview', 'Não foi possível salvar as preferências.': 'Could not save preferences.', 'Parar prévia': 'Stop preview', 'Sons durante o foco': 'Sounds while focusing', 'Iniciar junto com o estudo': 'Start with study sessions', 'Conheça a Luna': 'Meet Luna', 'Apenas demonstração. Não altera o seu progresso.': 'Preview only. Does not change your progress.', 'Preferência salva! ♡': 'Preference saved! ♡', 'Ative pelo menos um aviso.': 'Enable at least one alert.', 'A Luna está passando para dizer oi! ♡': 'Luna is stopping by to say hi! ♡', 'Teste enviado! ♡': 'Test sent! ♡', 'Não foi possível testar os avisos.': 'Could not test alerts.', 'Preferência salva. ♡': 'Preference saved. ♡', 'Temperamento da Luna': "Luna's mood", 'A Luna reage à sua rotina, mas você sempre pode estudar no seu ritmo.': 'Luna reacts to your routine, but you can always study at your own pace.', 'Modo gentil': 'Gentle mode', 'Desativa as expressões triste e bravinha.': 'Disables sad and grumpy expressions.', 'Conhecer os temperamentos': 'Explore moods', 'Horário (HH:MM)': 'Time (HH:MM)', 'Nenhum lembrete configurado.': 'No reminder set.', 'Teste enviado. Confira a central de notificações.': 'Test sent. Check your notification center.', 'Reprodução avançou. Confira se ouve o alarme de 60 segundos.': 'Playback started. Check whether you hear the 60-second alarm.', 'O player não confirmou avanço. Confira o volume de mídia e os logs.': 'Playback was not confirmed. Check media volume and logs.', 'Alarme silenciado.': 'Alarm silenced.', 'Lembrete cancelado.': 'Reminder canceled.', 'Não foi possível configurar. Confira as permissões do Android.': 'Could not configure. Check Android permissions.', 'Lembretes de estudo': 'Study reminders', 'Receba um convite gentil da Luna no horário escolhido. O humor muda as mensagens. Os próximos 30 dias são programados e renovados ao abrir o app. O Android pode atrasar a entrega.': 'Receive a gentle invitation from Luna at your chosen time. Her mood changes the messages. Reminders for the next 30 days are scheduled and renewed when you open the app. Android may delay delivery.', 'Ativar lembrete diário': 'Enable daily reminder', 'Cancelar lembrete': 'Cancel reminder', 'Testar notificação do Android': 'Test Android notification', 'Testar alarme de 60 segundos': 'Test 60-second alarm', 'Deixe o Lunary do seu jeitinho. ♡': 'Make Lunary your own. ♡', 'Preferências de estudo': 'Study preferences', 'Som ao concluir': 'Completion sound', 'Aviso sonoro ao finalizar uma etapa': 'Sound when a phase ends', 'Vibração': 'Vibration', 'Em dispositivos compatíveis': 'On compatible devices', 'Avisos na tela': 'On-screen alerts', 'Conclusão de foco ou descanso': 'Focus or break completion', 'Manter tela ligada': 'Keep screen awake', 'Durante a contagem do cronômetro': 'While the timer is running', 'Testar avisos': 'Test alerts', 'Ciclos': 'Cycles', 'Altere esses valores na aba Foco. Suas escolhas serão salvas automaticamente.': 'Change these values in the Focus tab. Your choices are saved automatically.', 'Privacidade': 'Privacy', 'Suas preferências e seus registros de estudo ficam armazenados localmente.': 'Your preferences and study records are stored locally.', 'Versão em desenvolvimento': 'Development version', 'Teste de avisos': 'Alert test', 'Informe um horário válido (HH:MM).': 'Enter a valid time (HH:MM).', 'Lembretes diários disponíveis no Android.': 'Daily reminders are available on Android.', 'Permita as notificações nas configurações do Android.': 'Allow notifications in Android settings.', 'Notificações desativadas no Android.': 'Notifications are disabled on Android.', 'Selecione uma matéria.': 'Select a subject.', 'Informe uma duração entre 1 segundo e 24 horas.': 'Enter a duration between 1 second and 24 hours.', 'Informe data DD/MM/AAAA e horário HH:MM válidos.': 'Enter a valid date (DD/MM/YYYY) and time (HH:MM).', 'A sessão não pode terminar no futuro.': 'The session cannot end in the future.', 'Matéria não encontrada.': 'Subject not found.', 'Sessão não encontrada.': 'Session not found.', 'O nome deve ter até 40 caracteres.': 'The name must be 40 characters or fewer.', 'Informe um nome de 1 a 40 caracteres.': 'Enter a name of 1 to 40 characters.', 'Escolha uma cor da paleta.': 'Choose a color from the palette.', 'Período inválido': 'Invalid period', 'som': 'sound', 'aviso visual': 'visual alert', 'permissão de notificações do Android': 'Android notification permission', 'notificação Android': 'Android notification', 'vibração': 'vibration', '1 hora estudada': '1 hour studied', '3 dias consecutivos': '3 consecutive days', '7 dias consecutivos': '7 consecutive days', '10 horas estudadas': '10 hours studied', '50 horas estudadas': '50 hours studied', '100 horas estudadas': '100 hours studied', 'Todo minuto de dedicação faz parte da sua jornada.': 'Every minute of dedication is part of your journey.', 'A prévia termina ao fechar esta janela. Os sons de estudo param ao pausar ou encerrar a sessão.': 'Preview ends when this window closes. Study sounds stop when you pause or end the session.', 'Idioma': 'Language', 'Idioma do aplicativo': 'App language', 'Português (Brasil)': 'Português (Brasil)', 'English': 'English', 'Escolha o idioma do Lunary e das falas da Luna.': "Choose the language for Lunary and Luna's messages.", 'Encerre ou salve qualquer sessão de estudo antes de fechar o aplicativo. O idioma será aplicado ao reabrir.': 'End or save any study session before closing the app. The language will apply when you reopen it.', 'Idioma salvo! Feche e abra o Lunary para aplicar.': 'Language saved! Close and reopen Lunary to apply it.', 'Idioma atual': 'Current language', 'Não foi possível salvar o idioma. Tente novamente.': 'Could not save language. Try again.', 'Idioma selecionado para a próxima abertura': 'Language selected for next launch', 'janeiro': 'January', 'fevereiro': 'February', 'março': 'March', 'abril': 'April', 'maio': 'May', 'junho': 'June', 'julho': 'July', 'agosto': 'August', 'setembro': 'September', 'outubro': 'October', 'novembro': 'November', 'dezembro': 'December', 'dia': 'day', 'dias': 'days', 'matérias': 'subjects', 'sessão': 'session', 'focos': 'focus sessions', 'Prévia de notificação:': 'Notification preview:', 'Sua nova companheira de estudos, pronta para acompanhar cada pequeno passo da sua jornada.': 'Your new study companion, ready to share every little step of your journey.', 'Pode ser seu nome, apelido ou qualquer nome que preferir.': 'It can be your name, nickname, or any name you prefer.', 'Não é necessário criar uma conta. Seus dados ficam neste dispositivo.': 'No account is needed. Your data stays on this device.', 'Escolha quanto tempo gostaria de estudar diariamente.': "Choose how much time you'd like to study each day.", 'Cada sessão, uma pequena conquista.': 'Every session, a little achievement.', 'A prévia termina ao fechar esta janela. Os sons de estudo param nas pausas e descansos.': 'Preview ends when this window closes. Study sounds stop during pauses and breaks.', 'Backup preparado! Feche e abra o Lunary novamente para restaurar seus dados.': 'Backup ready! Close and reopen Lunary to restore your data.', 'O backup não é criptografado. Guarde seu arquivo em um local seguro e não o compartilhe com desconhecidos.': 'The backup is not encrypted. Keep your file in a safe place and do not share it with strangers.', 'Já existe uma matéria com esse nome, inclusive entre as arquivadas.': 'A subject with that name already exists, including archived subjects.'}
+
+
+def save_language(code):
+    if code not in LANGUAGES:
+        raise ValueError('Invalid language')
+    LANGUAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with NamedTemporaryFile(mode='w', encoding='utf-8', dir=LANGUAGE_FILE.parent,
+                                prefix='.language-', delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(code + '\n')
+        os.replace(temporary, LANGUAGE_FILE)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+class _Verbatim(str):
+    """Protect a user-entered name when passing it through a UI text helper."""
+
+
+def verbatim(value):
+    return _Verbatim(value) if isinstance(value, str) else value
+
+
+# Runtime patterns only for known app sentences. Never replace arbitrary words
+# inside user-entered names or stored subjects.
+PATTERNS = [
+    (r'Olá, (.+)!', 'Hello, {0}!'),
+    (r'(.+) · (\d+) de 5 corações', '{0} · {1} of 5 hearts'),
+    (r'(\d+) dia', '{0} day'), (r'(\d+) dias', '{0} days'),
+    (r'Faltam (.+) para sua meta\.', '{0} left to reach your goal.'),
+    (r'Faltam (.+) para desbloquear\.', '{0} left to unlock.'),
+    (r'Faltam (.+) para (.+)\.', '{0} left until {1}.'),
+    (r'Faltam (.+)', '{0} left'),
+    (r'Nível (\d+) · (.+)', 'Level {0} · {1}'),
+    (r'NÍVEL (\d+) DESBLOQUEADO', 'LEVEL {0} UNLOCKED'),
+    (r'NÍVEL (\d+)', 'LEVEL {0}'),
+    (r'MINHA JORNADA · NÍVEL (\d+)', 'MY JOURNEY · LEVEL {0}'),
+    (r'(\d+) de (\d+) acessórios desbloqueados\.?', '{0} of {1} accessories unlocked'),
+    (r'(\d+) horas de dedicação aos estudos', '{0} hours of dedication to study'),
+    (r'(\d+)h de estudo', '{0}h of study'),
+    (r'(.+) de estudo', '{0} of study'),
+    (r'(.+) de dedicação', '{0} of dedication'),
+    (r'(.+) estudados', '{0} studied'),
+    (r'(.+) · Equipado', '{0} · Equipped'),
+    (r'Descanso após foco (\d+) de (\d+)', 'Break after focus {0} of {1}'),
+    (r'Foco (\d+) de (\d+)', 'Focus {0} of {1}'),
+    (r'(\d+) etapas de foco', '{0} focus stages'),
+    (r'(\d+) min de foco · (\d+) min de pausa · (\d+) ciclos', '{0} min focus · {1} min break · {2} cycles'),
+    (r'Parabéns! Você estudou (.+)!', 'Well done! You studied {0}!'),
+    (r'Foco contínuo: (.+)', 'Continuous focus: {0}'),
+    (r'(\d+) sessão registrada', '{0} session recorded'),
+    (r'(\d+) sessões registradas', '{0} sessions recorded'),
+    (r'(\d+) registro', '{0} record'), (r'(\d+) registros', '{0} records'),
+    (r'Meta diária: (.+)', 'Daily goal: {0}'),
+    (r'Maior intervalo: (.+)', 'Longest interval: {0}'),
+    (r'Horário salvo: (.+)', 'Saved time: {0}'),
+    (r'Lembrete diário agendado para aproximadamente (.+)\.', 'Daily reminder scheduled for about {0}.'),
+    (r'Não foi possível testar: (.+)', 'Could not test: {0}'),
+    (r'Perfil: (.+)', 'Profile: {0}'),
+    (r'Sessões: (\d+)', 'Sessions: {0}'),
+    (r'Matérias: (\d+)', 'Subjects: {0}'),
+    (r'Tempo estudado: (.+)', 'Study time: {0}'),
+    (r'(\d+) de (\d+)', '{0} of {1}'),
+    (r'([0-9]+[hms](?: [0-9]+[hms])*) de ([0-9]+[hms](?: [0-9]+[hms])*)', '{0} of {1}'),
+    (r'(Seg|Ter|Qua|Qui|Sex|Sáb|Dom|Jan|Fev|Mar|Abr|Mai|Jun|Jul|Ago|Set|Out|Nov|Dez)([ :·].+)', '{0}{1}'),
+    (r'O total do dia não pode passar de 24h\. Restam (.+) nessa data\.', 'The daily total cannot exceed 24h. {0} remains on that date.'),
+    (r'(\d+)/(\d+) (sessão|dias|matérias|focos)', '{0}/{1} {2}'),
+    (r'(\d+) de (\d+) (.+)', '{0} of {1} {2}'),
+]
+_PATTERNS = [(re.compile(p), replacement) for p, replacement in PATTERNS]
+
+
+def tr(value):
+    if isinstance(value, _Verbatim):
+        return str(value)
+    if LANGUAGE != 'en' or not isinstance(value, str) or not value:
+        return value
+    key = ' '.join(value.split())
+    if key in CATALOG:
+        return CATALOG[key]
+    # Calendar date captions (the editable date format is intentionally unchanged).
+    match = re.fullmatch(r'(?:(Hoje|Ontem), )?(\d{1,2}) de (janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?: de (\d{4}))?', key)
+    if match:
+        prefix, day, month, year = match.groups()
+        return ((tr(prefix) + ', ') if prefix else '') + f'{tr(month)} {day}' + (f', {year}' if year else '')
+    for pattern, replacement in _PATTERNS:
+        match = pattern.fullmatch(key)
+        if match:
+            values = list(match.groups())
+            # A greeting or profile label may include an arbitrary user name.
+            if pattern.pattern.startswith(('Olá,', 'Perfil:')):
+                return replacement.format(*values)
+            return replacement.format(*(tr(v) for v in values))
+    # Known composite tooltips: translate catalog entries only, never IDs.
+    if ' — ' in value:
+        parts = value.split(' — ')
+        if all(' '.join(part.split()) in CATALOG for part in parts):
+            return ' — '.join(tr(part) for part in parts)
+    if ', ' in value and all(part in CATALOG for part in value.split(', ')):
+        return ', '.join(tr(part) for part in value.split(', '))
+    return value
+
+# LUNARY_I18N_LIVE_V1
+CATALOG['Idioma atualizado! ♡'] = 'Language updated! ♡'
+
+class _SourceText:
+    def __init__(self, raw):
+        self.raw = raw
+
+
+class LiveTranslations:
+    """Guarda o texto de origem de controles persistentes, não o estado do timer."""
+    def __init__(self):
+        self._bindings = {}
+
+    def source(self, raw):
+        return _SourceText(raw)
+
+    def _remember(self, control, attr, raw):
+        import weakref
+        key = (id(control), attr)
+        try:
+            ref = weakref.ref(control, lambda _r: self._bindings.pop(key, None))
+        except TypeError:
+            ref = lambda: control
+        self._bindings[key] = (ref, raw, getattr(control, attr, None))
+
+    def make(self, constructor, first_attr, *args, **kwargs):
+        originals = {}
+        args = list(args)
+        if args and first_attr and isinstance(args[0], _SourceText):
+            originals[first_attr] = args[0].raw
+            args[0] = tr(args[0].raw)
+        for key, value in list(kwargs.items()):
+            if isinstance(value, _SourceText):
+                originals[key] = value.raw
+                kwargs[key] = tr(value.raw)
+        control = constructor(*args, **kwargs)
+        for attr, raw in originals.items():
+            if isinstance(raw, str):
+                self._remember(control, attr, raw)
+        return control
+
+    def set(self, control, attr, raw):
+        setattr(control, attr, tr(raw))
+        if isinstance(raw, str):
+            self._remember(control, attr, raw)
+        else:
+            self._bindings.pop((id(control), attr), None)
+
+    def refresh(self):
+        for key, (ref, raw, previous) in list(self._bindings.items()):
+            control = ref()
+            attr = key[1]
+            if control is None:
+                self._bindings.pop(key, None)
+                continue
+            # Um valor alterado fora do catálogo (nome de matéria, relógio,
+            # entrada do usuário etc.) não deve ser restaurado ao valor inicial.
+            if getattr(control, attr, None) != previous:
+                self._bindings.pop(key, None)
+                continue
+            self.set(control, attr, raw)
+
+
+def activate_language(code):
+    global LANGUAGE
+    save_language(code)
+    LANGUAGE = code
+
+
+def language_card(page, on_changed=None):
+    import flet as ft
+    from styles.appearance import get_palette
+    p = get_palette(page.theme_mode == ft.ThemeMode.DARK)
+    heading = ft.Text('', size=18, weight=ft.FontWeight.BOLD, color=p.text, expand=True)
+    description = ft.Text('', size=12, color=p.muted)
+    current = ft.Text('', size=12, color=p.muted)
+    status = ft.Text('', size=12, color=p.accent)
+    choices = []
+
+    def refresh():
+        heading.value = tr('Idioma do aplicativo')
+        description.value = tr('Escolha o idioma do Lunary e das falas da Luna.')
+        current.value = tr('Idioma atual') + ': ' + LANGUAGES[LANGUAGE]
+        for code, button in choices:
+            button.disabled = code == LANGUAGE
+
+    def handler(code):
+        async def select(e):
+            if code == LANGUAGE:
+                return
+            try:
+                activate_language(code)
+            except OSError:
+                status.value = tr('Não foi possível salvar o idioma. Tente novamente.')
+                status.color = p.pink_text
+                page.update()
+                return
+            refresh()
+            status.value = tr('Idioma atualizado! ♡')
+            status.color = p.accent
+            if on_changed is not None:
+                on_changed()
+            page.update()
+        return select
+
+    for code, label in LANGUAGES.items():
+        choices.append((code, ft.TextButton(label, on_click=handler(code))))
+    refresh()
+    return ft.Container(bgcolor=p.surface, border_radius=20, padding=15,
+        content=ft.Column(spacing=8, controls=[
+            ft.Row(spacing=9, controls=[ft.Icon(ft.Icons.LANGUAGE, color=p.accent, size=24), heading]),
+            description,
+            ft.Row(wrap=True, spacing=5, controls=[button for _, button in choices]),
+            current, status,
+        ]))

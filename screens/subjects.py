@@ -1,4 +1,6 @@
 # LUNARY_DARKMODE_SECUNDARIAS_V1
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 from styles.appearance import secondary_colors
 
 import sqlite3
@@ -31,7 +33,7 @@ def profile_view(page, on_subjects):
         controls=[
 
             ft.Text(
-                "Meu perfil",
+                tr("Meu perfil"),
                 size=28,
                 weight=ft.FontWeight.BOLD,
                 color=colors.TEXT_PRIMARY,
@@ -56,13 +58,13 @@ def profile_view(page, on_subjects):
                         ),
 
                         ft.Text(
-                            "Meu cantinho ♡",
+                            tr("Meu cantinho ♡"),
                             size=22,
                             weight=ft.FontWeight.BOLD,
                         ),
 
                         ft.Text(
-                            "Sua jornada de estudos",
+                            tr("Sua jornada de estudos"),
                             color=colors.PRIMARY,
                         ),
                     ],
@@ -84,7 +86,7 @@ def profile_view(page, on_subjects):
                         ),
 
                         ft.Text(
-                            "Minhas matérias",
+                            tr("Minhas matérias"),
                             expand=True,
                             weight=ft.FontWeight.BOLD,
                         ),
@@ -98,7 +100,7 @@ def profile_view(page, on_subjects):
             ),
 
             ft.Text(
-                "Mais configurações em breve.",
+                tr("Mais configurações em breve."),
                 size=13,
                 color=colors.TEXT_SECONDARY,
             ),
@@ -119,20 +121,20 @@ def subjects_view(page, on_back):
     selected_color = PALETTE[0]
 
     name_field = ft.TextField(
-        label="Nome da matéria",
+        label=tr("Nome da matéria"),
         max_length=40,
         border_radius=16,
         border_color=colors.SECONDARY,
     )
 
     heading = ft.Text(
-        "Nova matéria",
+        tr("Nova matéria"),
         size=18,
         weight=ft.FontWeight.BOLD,
     )
 
     message = ft.Text(
-        "",
+        tr(""),
         size=13,
         color=colors.PRIMARY,
     )
@@ -150,7 +152,7 @@ def subjects_view(page, on_back):
     )
 
     save_label = ft.Text(
-        "Criar matéria",
+        tr("Criar matéria"),
         color=colors.BUTTON_TEXT,
         weight=ft.FontWeight.BOLD,
     )
@@ -223,9 +225,9 @@ def subjects_view(page, on_back):
 
         name_field.value = ""
 
-        heading.value = "Nova matéria"
+        heading.value = tr("Nova matéria")
 
-        save_label.value = "Criar matéria"
+        save_label.value = tr("Criar matéria")
 
         cancel_button.visible = False
 
@@ -235,7 +237,7 @@ def subjects_view(page, on_back):
 
         reset_form()
 
-        message.value = ""
+        message.value = tr("")
 
         page.update()
 
@@ -253,14 +255,14 @@ def subjects_view(page, on_back):
 
         name_field.value = item["name"]
 
-        heading.value = "Editar matéria"
+        heading.value = tr("Editar matéria")
 
-        save_label.value = "Salvar alterações"
+        save_label.value = tr("Salvar alterações")
 
         cancel_button.visible = True
 
         message.value = (
-            "Edite o formulário acima."
+            tr("Edite o formulário acima.")
         )
 
         render_palette()
@@ -284,11 +286,11 @@ def subjects_view(page, on_back):
                 reset_form()
 
             message.value = (
-                "Matéria arquivada. Histórico preservado."
+                tr("Matéria arquivada. Histórico preservado."
 
                 if item["active"]
 
-                else "Matéria restaurada!"
+                else "Matéria restaurada!")
             )
 
             render_cards()
@@ -296,8 +298,8 @@ def subjects_view(page, on_back):
         except sqlite3.Error:
 
             message.value = (
-                "Não foi possível atualizar "
-                "a matéria. Tente novamente."
+                tr("Não foi possível atualizar "
+                "a matéria. Tente novamente.")
             )
 
         page.update()
@@ -317,11 +319,11 @@ def subjects_view(page, on_back):
             )
 
             message.value = (
-                "Matéria atualizada!"
+                tr("Matéria atualizada!"
 
                 if editing_id
 
-                else "Matéria criada! ♡"
+                else "Matéria criada! ♡")
             )
 
             reset_form()
@@ -331,12 +333,12 @@ def subjects_view(page, on_back):
         except (ValueError, sqlite3.Error) as error:
 
             message.value = (
-                str(error)
+                tr(str(error)
 
                 if isinstance(error, ValueError)
 
                 else "Não foi possível salvar. "
-                     "Tente novamente."
+                     "Tente novamente.")
             )
 
         page.update()
@@ -367,7 +369,7 @@ def subjects_view(page, on_back):
             controls.append(
 
                 ft.Text(
-                    label,
+                    tr(label),
                     size=18,
                     weight=ft.FontWeight.BOLD,
                 )
@@ -378,7 +380,7 @@ def subjects_view(page, on_back):
                 controls.append(
 
                     ft.Text(
-                        "Crie uma matéria para começar.",
+                        tr("Crie uma matéria para começar."),
                         color=colors.TEXT_SECONDARY,
                     )
                 )
@@ -426,9 +428,9 @@ def subjects_view(page, on_back):
                                                 ),
 
                                                 ft.Text(
-                                                    duration_label(
+                                                    tr(duration_label(
                                                         item["total_seconds"]
-                                                    ) + " estudados",
+                                                    ) + " estudados"),
 
                                                     size=12,
                                                     color=colors.TEXT_SECONDARY,
@@ -439,7 +441,7 @@ def subjects_view(page, on_back):
                                         ft.IconButton(
                                             icon=ft.Icons.EDIT,
                                             icon_color=colors.PRIMARY,
-                                            tooltip="Editar",
+                                            tooltip=tr("Editar"),
 
                                             on_click=handler_for(
                                                 edit, item
@@ -455,11 +457,11 @@ def subjects_view(page, on_back):
                                     bgcolor=colors.BACKGROUND,
 
                                     content=ft.Text(
-                                        "Arquivar"
+                                        tr("Arquivar"
 
                                         if active
 
-                                        else "Restaurar",
+                                        else "Restaurar"),
 
                                         size=13,
                                         color=colors.PRIMARY,
@@ -487,7 +489,7 @@ def subjects_view(page, on_back):
         alignment=ft.Alignment.CENTER,
 
         content=ft.Text(
-            "Cancelar edição",
+            tr("Cancelar edição"),
             color=colors.PRIMARY,
         ),
 
@@ -523,7 +525,7 @@ def subjects_view(page, on_back):
                     ),
 
                     ft.Text(
-                        "Minhas matérias",
+                        tr("Minhas matérias"),
                         size=24,
                         weight=ft.FontWeight.BOLD,
                         expand=True,
@@ -532,7 +534,7 @@ def subjects_view(page, on_back):
             ),
 
             ft.Text(
-                "Organize seus estudos do seu jeitinho. ♡",
+                tr("Organize seus estudos do seu jeitinho. ♡"),
                 size=14,
                 color=colors.TEXT_SECONDARY,
             ),
@@ -552,7 +554,7 @@ def subjects_view(page, on_back):
                         name_field,
 
                         ft.Text(
-                            "Escolha uma cor",
+                            tr("Escolha uma cor"),
                             color=colors.TEXT_SECONDARY,
                         ),
 

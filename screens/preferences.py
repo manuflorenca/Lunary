@@ -1,6 +1,9 @@
+# LUNARY_I18N_LIVE_V1
 # LUNARY_TEMPERAMENTO_V1
 # LUNARY_MOBILE_V1
 # LUNARY_DARKMODE_SECUNDARIAS_V1
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 from styles.appearance import secondary_colors
 from services.luna_mood import read_preferences as mood_preferences, set_gentle
 from services.luna_mood_ui import open_mood_preview
@@ -21,6 +24,7 @@ def preferences_view(
     page: ft.Page,
     on_back,
     alerts,
+    on_language_changed=None,
 ):
 
     colors = secondary_colors(page)
@@ -28,7 +32,7 @@ def preferences_view(
     preferences = get_preferences()
 
     message = ft.Text(
-        "",
+        tr(""),
         size=13,
         color=colors.PRIMARY,
         text_align=ft.TextAlign.CENTER,
@@ -54,7 +58,7 @@ def preferences_view(
     def section_title(text):
 
         return ft.Text(
-            text,
+            tr(text),
             size=18,
             weight=ft.FontWeight.BOLD,
             color=colors.TEXT_PRIMARY,
@@ -89,7 +93,7 @@ def preferences_view(
                 preferences[key] = value
 
                 message.value = (
-                    "Preferência salva! ♡"
+                    tr("Preferência salva! ♡")
                 )
 
                 message.color = colors.PRIMARY
@@ -103,7 +107,7 @@ def preferences_view(
                 e.control.value = bool(previous)
 
                 message.value = (
-                    "Não foi possível salvar."
+                    tr("Não foi possível salvar.")
                 )
 
                 message.color = colors.ERROR
@@ -128,14 +132,14 @@ def preferences_view(
                     controls=[
 
                         ft.Text(
-                            title,
+                            tr(title),
                             size=15,
                             weight=ft.FontWeight.BOLD,
                             color=colors.TEXT_PRIMARY,
                         ),
 
                         ft.Text(
-                            subtitle,
+                            tr(subtitle),
                             size=12,
                             color=colors.TEXT_SECONDARY,
                         ),
@@ -175,7 +179,7 @@ def preferences_view(
             ]):
 
                 message.value = (
-                    "Ative pelo menos um aviso."
+                    tr("Ative pelo menos um aviso.")
                 )
 
             else:
@@ -188,14 +192,14 @@ def preferences_view(
                 if errors:
 
                     message.value = (
-                        "Não foi possível testar: "
-                        + ", ".join(errors)
+                        tr("Não foi possível testar: "
+                        + ", ".join(errors))
                     )
 
                 else:
 
                     message.value = (
-                        "Teste enviado! ♡"
+                        tr("Teste enviado! ♡")
                     )
 
             message.color = colors.PRIMARY
@@ -205,7 +209,7 @@ def preferences_view(
             print("Erro no teste:", error)
 
             message.value = (
-                "Não foi possível testar os avisos."
+                tr("Não foi possível testar os avisos.")
             )
 
             message.color = colors.ERROR
@@ -230,13 +234,13 @@ def preferences_view(
             controls=[
 
                 ft.Text(
-                    label,
+                    tr(label),
                     size=14,
                     color=colors.TEXT_SECONDARY,
                 ),
 
                 ft.Text(
-                    value,
+                    tr(value),
                     size=14,
                     weight=ft.FontWeight.BOLD,
                     color=colors.PRIMARY,
@@ -246,36 +250,36 @@ def preferences_view(
 
     def temperament_card():
         state = mood_preferences()
-        note = ft.Text('', size=12, color=colors.TEXT_SECONDARY)
+        note = ft.Text(tr(''), size=12, color=colors.TEXT_SECONDARY)
         async def change(e):
             try:
                 set_gentle(bool(e.control.value))
-                note.value = 'Preferência salva. ♡'
+                note.value = tr('Preferência salva. ♡')
             except OSError as exc:
                 print('Luna (preferências):', exc)
                 e.control.value = mood_preferences()['gentle']
-                note.value = 'Não foi possível salvar.'
+                note.value = tr('Não foi possível salvar.')
             page.update()
         async def preview(e):
             open_mood_preview(page)
         return card([
             section_title('Temperamento da Luna'),
-            ft.Text('A Luna reage à sua rotina, mas você sempre pode estudar no seu ritmo.',
+            ft.Text(tr('A Luna reage à sua rotina, mas você sempre pode estudar no seu ritmo.'),
                     size=12, color=colors.TEXT_SECONDARY),
             ft.Row(controls=[ft.Column(expand=True, spacing=4, controls=[
-                ft.Text('Modo gentil', weight=ft.FontWeight.BOLD, color=colors.TEXT_PRIMARY),
-                ft.Text('Desativa as expressões triste e bravinha.', size=12,
+                ft.Text(tr('Modo gentil'), weight=ft.FontWeight.BOLD, color=colors.TEXT_PRIMARY),
+                ft.Text(tr('Desativa as expressões triste e bravinha.'), size=12,
                         color=colors.TEXT_SECONDARY)]),
                 ft.Switch(value=state['gentle'], active_color=colors.PRIMARY, on_change=change)]),
-            ft.TextButton('Conhecer os temperamentos', on_click=preview), note])
+            ft.TextButton(tr('Conhecer os temperamentos'), on_click=preview), note])
 
     # Lembrete opcional; o serviço nativo faz a entrega no Android.
     def reminder_card():
         native = alerts.native
         saved = native.saved_time()
-        hour = ft.TextField(label="Horário (HH:MM)", value=saved or "19:00",
+        hour = ft.TextField(label=tr("Horário (HH:MM)"), value=saved or "19:00",
                             max_length=5, on_change=format_clock_field, border_radius=14, border_color=colors.SECONDARY)
-        status = ft.Text(f"Horário salvo: {saved}" if saved else "Nenhum lembrete configurado.",
+        status = ft.Text(tr(f"Horário salvo: {saved}" if saved else "Nenhum lembrete configurado."),
                          color=colors.TEXT_SECONDARY, size=12)
 
         async def perform(e, action):
@@ -284,24 +288,24 @@ def preferences_view(
             try:
                 if action == "test":
                     await native.test()
-                    status.value = "Teste enviado. Confira a central de notificações."
+                    status.value = tr("Teste enviado. Confira a central de notificações.")
                 elif action == "alarm":
                     playing = await alerts.test_sound()
-                    status.value = ("Reprodução avançou. Confira se ouve o alarme de 60 segundos."
-                                    if playing else "O player não confirmou avanço. Confira o volume de mídia e os logs.")
+                    status.value = (tr("Reprodução avançou. Confira se ouve o alarme de 60 segundos."
+                                    if playing else "O player não confirmou avanço. Confira o volume de mídia e os logs."))
                 elif action == "silence":
                     await alerts.stop_sound()
-                    status.value = "Alarme silenciado."
+                    status.value = tr("Alarme silenciado.")
                 elif action == "save":
                     selected = await native.schedule_daily(hour.value or "")
-                    status.value = f"Lembrete diário agendado para aproximadamente {selected}."
+                    status.value = tr(f"Lembrete diário agendado para aproximadamente {selected}.")
                 else:
                     await native.cancel_daily()
-                    status.value = "Lembrete cancelado."
+                    status.value = tr("Lembrete cancelado.")
                 status.color = colors.PRIMARY
             except Exception as exc:
                 print("Notificações:", exc)
-                status.value = str(exc) if isinstance(exc, ValueError) else "Não foi possível configurar. Confira as permissões do Android."
+                status.value = tr(str(exc) if isinstance(exc, ValueError) else "Não foi possível configurar. Confira as permissões do Android.")
                 status.color = colors.ERROR
             finally:
                 e.control.disabled = False
@@ -319,16 +323,16 @@ def preferences_view(
             await perform(e, "cancel")
         return card([
             section_title("Lembretes de estudo"),
-            ft.Text("Receba um convite gentil da Luna no horário escolhido. "
+            ft.Text(tr("Receba um convite gentil da Luna no horário escolhido. "
                     "O humor muda as mensagens. Os próximos 30 dias são programados "
-                    "e renovados ao abrir o app. O Android pode atrasar a entrega.",
+                    "e renovados ao abrir o app. O Android pode atrasar a entrega."),
                     color=colors.TEXT_SECONDARY, size=12),
             hour,
-            ft.TextButton("Ativar lembrete diário", on_click=save),
-            ft.TextButton("Cancelar lembrete", on_click=cancel),
-            ft.TextButton("Testar notificação do Android", on_click=test),
-            ft.TextButton("Testar alarme de 60 segundos", on_click=alarm),
-            ft.TextButton("Silenciar alarme", on_click=silence),
+            ft.TextButton(tr("Ativar lembrete diário"), on_click=save),
+            ft.TextButton(tr("Cancelar lembrete"), on_click=cancel),
+            ft.TextButton(tr("Testar notificação do Android"), on_click=test),
+            ft.TextButton(tr("Testar alarme de 60 segundos"), on_click=alarm),
+            ft.TextButton(tr("Silenciar alarme"), on_click=silence),
             status,
         ])
 
@@ -359,7 +363,7 @@ def preferences_view(
                     ),
 
                     ft.Text(
-                        "Configurações",
+                        tr("Configurações"),
                         size=26,
                         weight=ft.FontWeight.BOLD,
                         color=colors.TEXT_PRIMARY,
@@ -369,10 +373,12 @@ def preferences_view(
             ),
 
             ft.Text(
-                "Deixe o Lunary do seu jeitinho. ♡",
+                tr("Deixe o Lunary do seu jeitinho. ♡"),
                 size=14,
                 color=colors.TEXT_SECONDARY,
             ),
+
+            language_card(page, on_changed=on_language_changed),
 
             section_title(
                 "Preferências de estudo"
@@ -444,7 +450,7 @@ def preferences_view(
                         ),
 
                         ft.Text(
-                            "Testar avisos",
+                            tr("Testar avisos"),
                             weight=ft.FontWeight.BOLD,
                             color=colors.PRIMARY,
                         ),
@@ -457,7 +463,7 @@ def preferences_view(
             temperament_card(),
             *([reminder_card()] if alerts is not None and alerts.native.supported else []),
 
-            *([ft.TextButton("Silenciar alarme", on_click=alerts.stop_sound)]
+            *([ft.TextButton(tr("Silenciar alarme"), on_click=alerts.stop_sound)]
               if alerts is not None and not alerts.native.supported else []),
 
             section_title("Pomodoro"),
@@ -485,9 +491,9 @@ def preferences_view(
                 ),
 
                 ft.Text(
-                    "Altere esses valores na aba Foco. "
+                    tr("Altere esses valores na aba Foco. "
                     "Suas escolhas serão salvas "
-                    "automaticamente.",
+                    "automaticamente."),
 
                     size=12,
                     color=colors.TEXT_SECONDARY,
@@ -512,9 +518,9 @@ def preferences_view(
                         ),
 
                         ft.Text(
-                            "Suas preferências e seus "
+                            tr("Suas preferências e seus "
                             "registros de estudo ficam "
-                            "armazenados localmente.",
+                            "armazenados localmente."),
 
                             size=13,
                             expand=True,
@@ -545,20 +551,20 @@ def preferences_view(
                         ),
 
                         ft.Text(
-                            "lunary.",
+                            tr("lunary."),
                             size=24,
                             weight=ft.FontWeight.BOLD,
                             color=colors.PRIMARY,
                         ),
 
                         ft.Text(
-                            "Versão em desenvolvimento",
+                            tr("Versão em desenvolvimento"),
                             size=12,
                             color=colors.TEXT_SECONDARY,
                         ),
 
                         ft.Text(
-                            "Transforme tempo em progresso.",
+                            tr("Transforme tempo em progresso."),
                             size=13,
                             color=colors.PRIMARY,
                             text_align=ft.TextAlign.CENTER,

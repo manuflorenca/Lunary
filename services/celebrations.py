@@ -1,5 +1,7 @@
 # LUNARY_CELEBRATIONS_FULLSCREEN_V3
 """Celebrações em tela cheia, sem mudar histórico ou cronômetro."""
+# LUNARY_I18N_V1
+from services.i18n import tr, verbatim, language_card
 import asyncio
 import flet as ft
 from services.achievements import get_achievements, LEVELS
@@ -47,7 +49,7 @@ def show_celebration(page, levels, badges, demo=False):
     compact = height < 690
     gold, cream, soft = '#F6D99B', '#FFF3DF', '#EEDCF6'
     def text(value, size, color=cream, bold=False, font=None):
-        return ft.Text(value, size=size, color=color, font_family=font,
+        return ft.Text(tr(value), size=size, color=color, font_family=font,
             weight=ft.FontWeight.BOLD if bold else ft.FontWeight.NORMAL,
             text_align=ft.TextAlign.CENTER)
     def headline(value, size):
@@ -77,8 +79,8 @@ def show_celebration(page, levels, badges, demo=False):
         for name, detail, icon in additional:
             extras.append(ft.Container(bgcolor='#755394', border_radius=16, padding=10,
                 content=ft.Row(spacing=8, controls=[icon, ft.Column(expand=True, spacing=2, controls=[
-                    ft.Text(name, size=14, color=cream, weight=ft.FontWeight.BOLD),
-                    ft.Text(detail, size=12, color=soft)])])))
+                    ft.Text(tr(name), size=14, color=cream, weight=ft.FontWeight.BOLD),
+                    ft.Text(tr(detail), size=12, color=soft)])])))
     # Fundo vetorial: sem textos rasterizados, respeita o tamanho da tela.
     sky = '''<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844" preserveAspectRatio="none">
     <defs><linearGradient id="c" x2="0" y2="1"><stop stop-color="#D5AFE9" stop-opacity=".65"/><stop offset="1" stop-color="#79569C" stop-opacity=".35"/></linearGradient><radialGradient id="g"><stop stop-color="#E1B6F0" stop-opacity=".34"/><stop offset="1" stop-color="#D5A5EC" stop-opacity="0"/></radialGradient></defs>
