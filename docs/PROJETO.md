@@ -33,3 +33,6 @@ Em Perfil → Meus dados, a redefinição preserva nome, foto, idioma, históric
 
 ## Prioridade essencial (0.1.20)
 Notificação Android de estudo usa cronômetro nativo, não uma postagem por segundo; depende da permissão, pode ser dispensada pelo Android e não garante execução após encerramento do processo. Etapas com duração expiram; Livre pode ficar visível até próxima abertura se o processo morrer. Pausa e término cancelam o aviso. Voltar navega entre abas visitadas e submenus sem recriar Foco. Humor é recalculado a partir do banco, sem exceção de felicidade no primeiro dia sem estudo. Validar APK e botão físico/gestual.
+
+## Prioridade alta — parte 1 (0.1.20)
+Lembrete diário às 19h tentado uma vez no Android após a apresentação ou primeira abertura após atualizar. Horários já configurados são preservados. A marca local de tentativa permanece após redefinição/exclusão para não voltar a solicitar permissão sem escolha; não é exportada no backup. Em instalações antigas não há distinção entre nunca ativado e cancelado antes desta revisão. Permissão negada não é solicitada novamente automaticamente; ativação manual continua possível. Redesign de Meus dados mantém validação e confirmações anteriores. Gravações licenciadas e correção da arte bravinha ainda pendentes.

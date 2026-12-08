@@ -440,6 +440,9 @@ async def main(page: ft.Page):
         root_view.can_pop = False
         root_view.on_confirm_pop = android_back
 
+    async def configure_default_reminder():
+        await alerts.native.ensure_default_reminder()
+
     def show_app():
         nonlocal current_index, profile_section, app_visible
         app_visible = True
@@ -467,6 +470,9 @@ async def main(page: ft.Page):
 
         page.update()
         page.update()
+        # Solicita permissão apenas depois de mostrar a interface principal.
+        if alerts.native.supported:
+            page.run_task(configure_default_reminder)
 
     if is_onboarding_completed():
         show_app()

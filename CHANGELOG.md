@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.20 — Prioridade alta (parte 1, em testes)
+
+- Lembrete Android sugerido às 19h na primeira abertura após onboarding/atualização, com permissão do sistema e respeito a escolhas posteriores.
+- Tela Meus dados com ações de backup agrupadas, seção de informações expansível e exclusão destacada. Mesmos serviços de segurança.
+- Áudios reais e animação bravinha pendentes; não alterados nesta revisão.
+
 ## 0.1.20 — Refinamento mobile (prioridade essencial, em testes)
 
 - Notificação silenciosa de cronômetro nativo Android (Livre crescente; Contínuo e Pomodoro regressivos), com ID separado, cancelada ao pausar/encerrar, e expiração nativa para etapas temporizadas. Não é serviço de primeiro plano; permissões e testes reais pendentes.

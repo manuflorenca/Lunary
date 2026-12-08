@@ -1,6 +1,6 @@
 # LUNARY_TEMPERAMENTO_V1
 # LUNARY_MOBILE_V1
-"""Notificações locais Android e lembrete diário opt-in."""
+"""Notificações locais Android e lembrete diário sugerido na primeira abertura."""
 # LUNARY_I18N_V1
 from services.i18n import tr, verbatim, language_card
 import asyncio
@@ -20,6 +20,9 @@ TEST_ID = 7103
 BACKGROUND_PHASE_ID = 7104  # independente dos lembretes diários e do aviso imediato
 STUDY_NOTIFICATION_ID = 7105  # cronômetro nativo, silencioso
 REMINDER_FILE = Path(DATA_DIR) / 'study_reminder.txt'
+# Marca local de consentimento/tentativa, não é uma preferência transferível.
+REMINDER_DEFAULT_MARKER = Path(DATA_DIR) / 'study_reminder_default_v1.txt'
+DEFAULT_REMINDER_TIME = '19:00'
 
 
 class NativeAlerts:
@@ -28,6 +31,7 @@ class NativeAlerts:
         self.supported = not page.web and page.platform == ft.PagePlatform.ANDROID
         self.client = None
         self._reminder_lock = asyncio.Lock()
+        self._reminder_generation = 0
         self._phase_lock = asyncio.Lock()
         self._study_lock = asyncio.Lock()
         self._study_revision = 0
@@ -226,12 +230,43 @@ class NativeAlerts:
         if not self.supported:
             raise ValueError('Lembretes diários disponíveis no Android.')
         clock = self._clock(value)
+        self._reminder_generation += 1
         if not await self.request():
             raise ValueError('Permita as notificações nas configurações do Android.')
         async with self._reminder_lock:
             await self._apply_plan(clock, replace=True)
             REMINDER_FILE.write_text(clock.strftime('%H:%M'), encoding='utf-8')
+            REMINDER_DEFAULT_MARKER.touch(exist_ok=True)
         return clock.strftime('%H:%M')
+
+    async def ensure_default_reminder(self):
+        """Uma tentativa por perfil/dispositivo, após o onboarding.
+
+        Nunca substituir um horário existente ou reativar após cancelamento.
+        A autorização do sistema continua sendo escolha do usuário.
+        """
+        if not self.supported or REMINDER_DEFAULT_MARKER.exists():
+            return False
+        try:
+            from services.backup import REMINDER_SYNC
+            # O backup pode conter um lembrete explicitamente desativado.
+            REMINDER_DEFAULT_MARKER.parent.mkdir(parents=True, exist_ok=True)
+            REMINDER_DEFAULT_MARKER.touch(exist_ok=True)
+            if REMINDER_SYNC.exists() or self.saved_time():
+                return False
+            generation = self._reminder_generation
+            if not await self.client.are_notifications_enabled():
+                if not await self.request():
+                    return False
+            async with self._reminder_lock:
+                if generation != self._reminder_generation or REMINDER_SYNC.exists() or self.saved_time():
+                    return False
+                await self._apply_plan(self._clock(DEFAULT_REMINDER_TIME), replace=True)
+                REMINDER_FILE.write_text(DEFAULT_REMINDER_TIME, encoding='utf-8')
+            return True
+        except Exception as exc:
+            print('Lembrete padrão:', exc)
+            return False
 
     async def refresh_daily(self):
         if not self.supported:
@@ -249,6 +284,8 @@ class NativeAlerts:
             async with self._reminder_lock:
                 if not REMINDER_SYNC.exists():
                     return
+                REMINDER_DEFAULT_MARKER.touch(exist_ok=True)
+                self._reminder_generation += 1
                 await self.client.cancel(REMINDER_ID)
                 for ident in range(REMINDER_BASE, REMINDER_BASE + REMINDER_SLOTS):
                     await self.client.cancel(ident)
@@ -284,8 +321,10 @@ class NativeAlerts:
 
     async def cancel_daily(self):
         if self.supported:
+            self._reminder_generation += 1
             async with self._reminder_lock:
                 # Desativa a renovação antes de cancelar os IDs desta função.
+                REMINDER_DEFAULT_MARKER.touch(exist_ok=True)
                 REMINDER_FILE.unlink(missing_ok=True)
                 self._planned = {}
                 await self.client.cancel(REMINDER_ID)

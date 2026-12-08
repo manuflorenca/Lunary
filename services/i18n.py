@@ -356,3 +356,13 @@ CATALOG.update({
     "Sair": "Exit",
     "Há um estudo em andamento. Use o botão Início do Android para minimizar o Lunary.": "A study is in progress. Use Android's Home button to minimize Lunary.",
 })
+
+# LUNARY_0120_HIGH
+CATALOG.update({
+    "Criar backup": "Create backup",
+    "Restaurar backup": "Restore backup",
+    "Proteja sua jornada": "Protect your journey",
+    "Armazenamento local": "Local storage",
+    "Backup e restauração": "Backup and restore",
+    "Cópia de segurança": "Safety copy",
+})

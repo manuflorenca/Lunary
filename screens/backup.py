@@ -100,7 +100,7 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
             ),
         )
 
-    def menu_card(title, subtitle, icon, action):
+    def menu_card(title, subtitle, icon, action, danger=False):
 
         return ft.Container(
             bgcolor=colors.WHITE,
@@ -114,13 +114,13 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
                 controls=[
 
                     ft.Container(
-                        bgcolor=colors.SECONDARY,
+                        bgcolor=colors.DUSTY_ROSE if danger else colors.SECONDARY,
                         border_radius=14,
                         padding=12,
 
                         content=ft.Icon(
                             icon,
-                            color=colors.PRIMARY,
+                            color=colors.ERROR if danger else colors.PRIMARY,
                             size=25,
                         ),
                     ),
@@ -135,7 +135,7 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
                                 tr(title),
                                 size=15,
                                 weight=ft.FontWeight.BOLD,
-                                color=colors.TEXT_PRIMARY,
+                                color=colors.ERROR if danger else colors.TEXT_PRIMARY,
                             ),
 
                             ft.Text(
@@ -148,7 +148,7 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
 
                     ft.Icon(
                         ft.Icons.CHEVRON_RIGHT,
-                        color=colors.PRIMARY,
+                        color=colors.ERROR if danger else colors.PRIMARY,
                     ),
                 ],
             ),
@@ -612,14 +612,14 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
     # ==========================
 
     export_card = menu_card(
-        "Exportar backup",
+        "Criar backup",
         "Salvar uma cópia dos seus dados",
         ft.Icons.DOWNLOAD,
         export_data,
     )
 
     import_card = menu_card(
-        "Importar backup",
+        "Restaurar backup",
         "Restaurar uma jornada anterior",
         ft.Icons.UPLOAD,
         import_data,
@@ -815,13 +815,35 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
 
     manage_area.controls = [manage_title, manage_note, manage_input, manage_help, manage_confirm,
                             button("Cancelar", close_manage, colors.WHITE, colors.PRIMARY)]
-    management = ft.Container(bgcolor=colors.WHITE, border_radius=20, padding=16,
-        content=ft.Column(spacing=12, controls=[
+    management = ft.Column(spacing=10, controls=[
             ft.Text(tr("Gerenciamento de dados"), size=18, weight=ft.FontWeight.BOLD,
                     color=colors.TEXT_PRIMARY),
             menu_card("Restaurar configurações padrão", "Mantenha seu histórico e perfil", ft.Icons.SETTINGS_OUTLINED, open_reset),
-            menu_card("Apagar todos os dados", "Comece uma nova jornada", ft.Icons.DELETE_OUTLINE, open_delete),
+            menu_card("Apagar todos os dados", "Comece uma nova jornada", ft.Icons.DELETE_OUTLINE, open_delete, danger=True),
             manage_area,
+        ])
+
+    details_body = ft.Column(visible=False, spacing=8, controls=[
+        *included_controls,
+        ft.Text(tr("Permissões do Android precisam ser concedidas no novo aparelho. A sessão em andamento é salva como estudo interrompido até o último registro de segurança."),
+                size=12, color=colors.TEXT_SECONDARY),
+    ])
+    details_icon = ft.Icon(ft.Icons.EXPAND_MORE, color=colors.PRIMARY)
+
+    async def toggle_details(e):
+        details_body.visible = not details_body.visible
+        details_icon.name = ft.Icons.EXPAND_LESS if details_body.visible else ft.Icons.EXPAND_MORE
+        page.update()
+
+    details_card = ft.Container(bgcolor=colors.WHITE, border_radius=20, padding=16,
+        content=ft.Column(spacing=10, controls=[
+            ft.Container(on_click=toggle_details, content=ft.Row(controls=[
+                ft.Icon(ft.Icons.SHIELD_OUTLINED, color=colors.PRIMARY),
+                ft.Text(tr("O que será salvo?"), size=16, weight=ft.FontWeight.BOLD,
+                        color=colors.TEXT_PRIMARY, expand=True),
+                details_icon,
+            ])),
+            details_body,
         ]))
 
     # ==========================
@@ -882,14 +904,11 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
 
                     controls=[
 
-                        ft.Image(
-                            src="luna/luna_default.png",
-                            width=120,
-                            height=120,
-                        ),
+                        ft.Container(bgcolor=colors.WHITE, border_radius=24, padding=13,
+                            content=ft.Icon(ft.Icons.SHIELD_OUTLINED, size=38, color=colors.PRIMARY)),
 
                         ft.Text(
-                            tr("Sua jornada é preciosa"),
+                            tr("Proteja sua jornada"),
                             size=21,
                             weight=ft.FontWeight.BOLD,
                             color=colors.PRIMARY,
@@ -905,15 +924,20 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
                             color=colors.TEXT_SECONDARY,
                             text_align=ft.TextAlign.CENTER,
                         ),
+                        ft.Container(bgcolor=colors.WHITE, border_radius=12, padding=8,
+                            content=ft.Row(spacing=6, controls=[
+                                ft.Icon(ft.Icons.LOCK_OUTLINE, size=16, color=colors.PRIMARY),
+                                ft.Text(tr("Armazenamento local"), size=12, color=colors.TEXT_PRIMARY, expand=True),
+                            ])),
                     ],
                 ),
             ),
 
+            ft.Text(tr("Backup e restauração"), size=18, weight=ft.FontWeight.BOLD,
+                    color=colors.TEXT_PRIMARY),
             export_card,
 
             import_card,
-
-            recovery_card,
 
             message,
 
@@ -921,33 +945,11 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
 
             pending_area,
 
+            ft.Text(tr("Cópia de segurança"), size=18, weight=ft.FontWeight.BOLD,
+                    color=colors.TEXT_PRIMARY),
+            recovery_card,
+            details_card,
             management,
-
-            # Informações do backup
-
-            ft.Container(
-                bgcolor=colors.SAGE_GREEN,
-                border_radius=20,
-                padding=16,
-
-                content=ft.Column(
-                    spacing=10,
-
-                    controls=[
-
-                        ft.Text(
-                            tr("O que será salvo?"),
-                            size=18,
-                            weight=ft.FontWeight.BOLD,
-                            color=colors.TEXT_PRIMARY,
-                        ),
-
-                        *included_controls,
-                        ft.Text(tr("Permissões do Android precisam ser concedidas no novo aparelho. A sessão em andamento é salva como estudo interrompido até o último registro de segurança."),
-                                size=12, color=colors.TEXT_SECONDARY),
-                    ],
-                ),
-            ),
 
             ft.Container(
                 bgcolor=colors.WHITE,
