@@ -1,0 +1,28 @@
+# Lunary — contexto de desenvolvimento
+
+**Transforme tempo em progresso.** Seu pequeno universo de estudos.
+
+Aplicativo offline-first de organização e produtividade para estudantes. Luna é a mascote inspirada em uma cachorrinha real; a experiência combina hábitos de estudo, personalização e conquistas, com visual cozy, lunar, minimalista e acolhedor. Desenvolvedora: Manu Florença (conforme README original). Tipografia: Fredoka e Nunito. Paleta: `styles/colors.py` e `styles/appearance.py`.
+
+## Base técnica
+
+Python, Flet 1.1.4, Flet Audio 1.1.4, Flet Notifications 1.1.4, Pillow 13.0.0, SQLite. Android mínimo API 24, alvo configurado API 36, organização `com.manuflorenca`. `main.py` coordena a navegação. `screens/` contém as telas, `services/` a lógica/persistência, `components/` componentes visuais e `assets/` os recursos originais. A versão é registrada em `pyproject.toml` e `services/version.py` (teste confere igualdade).
+
+## Funcionalidades a preservar
+
+Cronômetro Livre, Contínuo e Pomodoro; pausas e ciclos; matérias; histórico e estatísticas; metas; Luna e temperamentos, modo gentil, acessórios, fases lunares e medalhas; temas claro/escuro; sons ambientes e alertas; perfil, backup e português/inglês. Dados no diretório `FLET_APP_STORAGE_DATA` ou `~/.lunary` (não no repositório). Lembretes Android: `services/native_alerts.py` programa 30 dias e renova ao abrir o app. Os alarmes de foco/descanso têm arquivos WAV e limite de 60 s; audibilidade real em Android ainda requer teste.
+
+## Princípios
+
+Não remover funcionalidades sem aprovação. Preservar assets, identidade, idiomas, dados e compatibilidade. Priorizar acabamento, estabilidade e publicação em vez de novas funcionalidades complexas. Nunca incluir dados de usuários, senhas, tokens ou chaves de assinatura no Git. Não considerar uma versão homologada sem testes reais. Atualizar esta documentação e o changelog a cada versão.
+
+## Roadmap
+
+- **0.1.17 — Acabamento:** Sobre, seletor de horário, estados vazios, apresentação inicial. Implementação preparada; homologação pendente.
+- **0.1.18 — Segurança dos dados:** recuperação de sessões interrompidas, backup completo, exclusão de dados com confirmação.
+- **0.1.19 — Otimização:** bateria, memória, SQLite, segundo plano.
+- **0.9.0 — Beta:** política de privacidade, página da Play Store, AAB assinado, testes em celulares, teste fechado, correções. Revalidar requisitos atuais (API, páginas de 16 KB, testes e licenças) nesta fase; não afirmar conformidade antecipadamente.
+- **1.0.0 — Lançamento:** revisão final, aprovação e publicação.
+- **Após lançamento:** 1.1 combinação de acessórios e coleções sazonais; 1.2 sons ambientes; 1.3 widgets; 1.4 idiomas; 2.0 sincronização.
+
+Marketing: "Transforme tempo em progresso. Sua jornada de estudos, uma estrelinha de cada vez." Destacar Luna como companheira; preparar banner, capturas, descrições PT/EN, vídeo e e-mail de suporte.

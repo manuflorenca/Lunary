@@ -5,6 +5,7 @@ from styles.appearance import secondary_colors
 
 import sqlite3
 import flet as ft
+from components.empty_state import luna_empty_state
 
 from styles import colors
 
@@ -379,10 +380,8 @@ def subjects_view(page, on_back):
 
                 controls.append(
 
-                    ft.Text(
-                        tr("Crie uma matéria para começar."),
-                        color=colors.TEXT_SECONDARY,
-                    )
+                    luna_empty_state(page, "Vamos organizar seus estudos?",
+                                     "Crie ou reative uma matéria para começar.")
                 )
 
             for item in group:

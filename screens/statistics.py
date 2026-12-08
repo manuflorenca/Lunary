@@ -3,6 +3,7 @@
 from services.i18n import tr, verbatim, language_card
 import math
 import flet as ft
+from components.empty_state import luna_empty_state
 
 from styles import colors
 
@@ -803,44 +804,7 @@ def statistics_view(
         ]
 
         if not items:
-
-            controls.append(
-
-                ft.Container(
-                    bgcolor=_shade('#F3EDF6', '#352D44'),
-                    border_radius=18,
-                    padding=15,
-
-                    content=ft.Column(
-                        spacing=8,
-
-                        horizontal_alignment=(
-                            ft.CrossAxisAlignment.CENTER
-                        ),
-
-                        controls=[
-
-                            ft.Icon(
-                                ft.Icons.BOOK_OUTLINED,
-                                size=28,
-                                color=PURPLE,
-                            ),
-
-                            ft.Text(
-                                tr("Nenhuma matéria estudada "
-                                "neste período."),
-
-                                color=MUTED,
-                                size=13,
-
-                                text_align=(
-                                    ft.TextAlign.CENTER
-                                ),
-                            ),
-                        ],
-                    ),
-                )
-            )
+            controls.append(small_text('Nenhuma matéria estudada neste período.'))
 
         else:
 
@@ -1059,6 +1023,11 @@ def statistics_view(
                         ),
                     ],
                 ),
+
+                # Orientação quando não há sessões no período.
+                *([luna_empty_state(page, 'Seu progresso começa aqui',
+                    'Registre um estudo ou escolha outro período para ver suas estatísticas.')]
+                    if count == 0 else []),
 
                 # Gráfico de barras
 

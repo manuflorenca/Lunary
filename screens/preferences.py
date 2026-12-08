@@ -10,7 +10,8 @@ from services.luna_mood_ui import open_mood_preview
 
 import sqlite3
 import flet as ft
-from services.clock_input import format_clock_field
+from datetime import time
+from services.version import APP_VERSION
 
 from styles import colors
 
@@ -214,48 +215,128 @@ def preferences_view(
                 ft.Switch(value=state['gentle'], active_color=colors.PRIMARY, on_change=change)]),
             ft.TextButton(tr('Conhecer os temperamentos'), on_click=preview), note])
 
-    # Lembrete opcional; o serviço nativo faz a entrega no Android.
+    # Lembrete opcional; mantém o agendamento nativo existente.
     def reminder_card():
         native = alerts.native
-        saved = native.saved_time()
-        hour = ft.TextField(label=tr("Horário (HH:MM)"), value=saved or "19:00",
-                            max_length=5, on_change=format_clock_field, border_radius=14, border_color=colors.SECONDARY)
-        status = ft.Text(tr(f"Horário salvo: {saved}" if saved else "Nenhum lembrete configurado."),
-                         color=colors.TEXT_SECONDARY, size=12)
+        try:
+            initial = native._clock(native.saved_time())
+        except ValueError:
+            initial = time(19, 0)
+        selected = initial.strftime('%H:%M')
+        busy = False
+        status = ft.Text('', color=colors.TEXT_SECONDARY, size=12)
+        feedback = ft.Text('', color=colors.TEXT_SECONDARY, size=12)
+        clock_label = ft.Text(selected, size=32, weight=ft.FontWeight.BOLD,
+                              color=colors.PRIMARY)
 
-        async def perform(e, action):
-            e.control.disabled = True
+        def render():
+            saved = native.saved_time()
+            active = bool(saved)
+            status.value = (tr('Lembrete diário configurado') + ' · ' + saved
+                            if active else tr('Lembrete desativado'))
+            status.color = colors.SUCCESS if active else colors.TEXT_SECONDARY
+            clock_label.value = selected
+            save_label.value = tr('Salvar novo horário' if active else 'Ativar lembrete diário')
+            save_button.disabled = busy or (active and saved == selected and not retry_cancel)
+            cancel_button.disabled = busy
+            cancel_button.visible = active or retry_cancel
+            clock_button.disabled = busy
+
+        async def pick(e):
+            if busy:
+                return
+
+            async def chosen(event):
+                nonlocal selected
+                value = event.control.value
+                if value is not None:
+                    selected = value.strftime('%H:%M')
+                    feedback.value = tr('Confirme abaixo para salvar o horário.')
+                    feedback.color = colors.TEXT_SECONDARY
+                    render()
+                    page.update()
+
+            page.show_dialog(ft.TimePicker(value=native._clock(selected),
+                help_text=tr('Escolher horário'), cancel_text=tr('Cancelar'),
+                confirm_text=tr('Confirmar'), on_change=chosen))
+
+        retry_cancel = False
+
+        async def perform(action):
+            nonlocal busy, retry_cancel
+            if busy:
+                return
+            busy = True
+            feedback.value = ''
+            render()
             page.update()
             try:
-                if action == "save":
-                    selected = await native.schedule_daily(hour.value or "")
-                    status.value = tr(f"Lembrete diário agendado para aproximadamente {selected}.")
+                if action == 'save':
+                    result = await native.schedule_daily(selected)
+                    feedback.value = tr(f'Lembrete diário agendado para aproximadamente {result}.')
                 else:
                     await native.cancel_daily()
-                    status.value = tr("Lembrete cancelado.")
-                status.color = colors.PRIMARY
+                    feedback.value = tr('Lembrete cancelado.')
+                retry_cancel = False
+                feedback.color = colors.SUCCESS
             except Exception as exc:
-                print("Notificações:", exc)
-                status.value = tr(str(exc) if isinstance(exc, ValueError) else "Não foi possível configurar. Confira as permissões do Android.")
-                status.color = colors.ERROR
+                print('Notificações:', exc)
+                retry_cancel = True  # permite limpar um agendamento parcialmente aplicado
+                feedback.value = tr(str(exc) if isinstance(exc, ValueError) else
+                                    'Não foi possível configurar. Confira as permissões do Android.')
+                feedback.color = colors.ERROR
             finally:
-                e.control.disabled = False
+                busy = False
+                render()
                 page.update()
 
         async def save(e):
-            await perform(e, "save")
+            await perform('save')
+
         async def cancel(e):
-            await perform(e, "cancel")
+            await perform('cancel')
+
+        clock_button = ft.TextButton(tr('Escolher horário'), on_click=pick)
+        save_label = ft.Text(tr('Ativar lembrete diário'))
+        save_button = ft.TextButton(save_label, on_click=save)
+        cancel_button = ft.TextButton(tr('Cancelar lembrete'), on_click=cancel)
+        render()
         return card([
-            section_title("Lembretes de estudo"),
-            ft.Text(tr("Receba um convite gentil da Luna no horário escolhido. "
-                    "O humor muda as mensagens. Os próximos 30 dias são programados "
-                    "e renovados ao abrir o app. O Android pode atrasar a entrega."),
-                    color=colors.TEXT_SECONDARY, size=12),
-            hour,
-            ft.TextButton(tr("Ativar lembrete diário"), on_click=save),
-            ft.TextButton(tr("Cancelar lembrete"), on_click=cancel),
+            section_title('Lembretes de estudo'),
             status,
+            ft.Container(bgcolor=colors.SECONDARY, border_radius=16, padding=12,
+                content=ft.Column(horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=4, controls=[clock_label, clock_button])),
+            save_button, cancel_button, feedback,
+            ft.Text(tr('Receba um convite gentil da Luna no horário escolhido. '
+                    'O humor muda as mensagens. Os próximos 30 dias são programados '
+                    'e renovados ao abrir o app. O Android pode atrasar a entrega.'),
+                    color=colors.TEXT_SECONDARY, size=12),
+        ])
+
+    def about_card():
+        return card([
+            ft.Container(alignment=ft.Alignment.CENTER, content=ft.Image(
+                src='luna/luna_idle.webp', width=100, height=100, fit=ft.BoxFit.CONTAIN,
+                error_content=ft.Image(src='luna/luna_front.png', width=100, height=100))),
+            ft.Text('Lunary', size=26, weight=ft.FontWeight.BOLD, color=colors.PRIMARY,
+                    text_align=ft.TextAlign.CENTER),
+            ft.Text(tr('Versão') + ' ' + APP_VERSION, color=colors.TEXT_SECONDARY,
+                    text_align=ft.TextAlign.CENTER),
+            ft.Text(tr('Transforme tempo em progresso.'), color=colors.PRIMARY,
+                    text_align=ft.TextAlign.CENTER, italic=True),
+            ft.Divider(color=colors.SECONDARY),
+            section_title('Desenvolvimento'),
+            ft.Text('Manu Florença', color=colors.TEXT_PRIMARY),
+            ft.Text(tr('Desenvolvido com dedicação, criatividade e muitas estrelinhas.'),
+                    color=colors.TEXT_SECONDARY, size=12),
+            section_title('Privacidade'),
+            ft.Text(tr('Suas preferências e seus registros de estudo ficam armazenados localmente.'),
+                    color=colors.TEXT_SECONDARY, size=12),
+            ft.Text(tr('A política de privacidade pública e o contato de suporte serão disponibilizados antes do lançamento.'),
+                    color=colors.TEXT_SECONDARY, size=12),
+            section_title('Créditos'),
+            ft.Text('Python · Flet · SQLite · Pillow', color=colors.TEXT_SECONDARY, size=12),
         ])
 
     # ==========================
@@ -379,77 +460,7 @@ def preferences_view(
                 ),
             ]),
 
-            section_title("Privacidade"),
-
-            ft.Container(
-                bgcolor=colors.SAGE_GREEN,
-                border_radius=20,
-                padding=16,
-
-                content=ft.Row(
-                    spacing=10,
-
-                    controls=[
-
-                        ft.Icon(
-                            ft.Icons.LOCK_OUTLINE,
-                            color=colors.PRIMARY,
-                        ),
-
-                        ft.Text(
-                            tr("Suas preferências e seus "
-                            "registros de estudo ficam "
-                            "armazenados localmente."),
-
-                            size=13,
-                            expand=True,
-                            color=colors.TEXT_PRIMARY,
-                        ),
-                    ],
-                ),
-            ),
-
-            # Sobre o aplicativo
-
-            ft.Container(
-                padding=16,
-
-                content=ft.Column(
-                    spacing=6,
-
-                    horizontal_alignment=(
-                        ft.CrossAxisAlignment.CENTER
-                    ),
-
-                    controls=[
-
-                        ft.Image(
-                            src="luna/luna_default.png",
-                            width=95,
-                            height=95,
-                        ),
-
-                        ft.Text(
-                            tr("lunary."),
-                            size=24,
-                            weight=ft.FontWeight.BOLD,
-                            color=colors.PRIMARY,
-                        ),
-
-                        ft.Text(
-                            tr("Versão em desenvolvimento"),
-                            size=12,
-                            color=colors.TEXT_SECONDARY,
-                        ),
-
-                        ft.Text(
-                            tr("Transforme tempo em progresso."),
-                            size=13,
-                            color=colors.PRIMARY,
-                            text_align=ft.TextAlign.CENTER,
-                        ),
-                    ],
-                ),
-            ),
+            section_title('Sobre o Lunary'),
+            about_card(),
         ],
     )

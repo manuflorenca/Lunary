@@ -4,6 +4,7 @@
 # LUNARY_I18N_V1
 from services.i18n import tr, verbatim, language_card
 import flet as ft
+from components.empty_state import luna_empty_state
 from services.celebrations import preview_celebration
 from services.luna_accessories import dressed_src
 from services.achievements import LEVELS, get_achievements
@@ -108,8 +109,15 @@ def achievements_view(page: ft.Page, on_back):
             if group:
                 results.controls.append(title(category, 17, p.accent))
                 results.controls.extend(badge_card(b) for b in group)
+        if results.controls and count == 0 and state['status'] == 'Todas':
+            results.controls.insert(0, luna_empty_state(page, 'Suas primeiras estrelinhas',
+                'Cada sessão aproxima você de uma conquista.'))
         if not results.controls:
-            results.controls = [card([note('Nenhuma conquista neste filtro. Explore as outras categorias!')], p.lavender)]
+            results.controls = [luna_empty_state(page,
+                'Suas primeiras estrelinhas' if not count else 'Nenhuma conquista neste filtro.',
+                'Cada sessão aproxima você de uma conquista. Veja as medalhas em Todas.'
+                if not count and state['status'] == 'Concluídas' else
+                'Experimente outra categoria ou filtro.')]
 
     async def show_preview(e):
         preview_celebration(page)
