@@ -269,18 +269,12 @@ class AlertService:
                     native_sent = await self.native.show(
                         message, sound=bool(preferences["sound"] and not audio_started
                                             and sound_epoch == self._sound_epoch),
-                        vibration=bool(preferences["vibration"]))
+                        vibration=False)
                     if not native_sent:
                         errors.append("permissão de notificações do Android")
                 except Exception as error:
                     print("Erro na notificação nativa:", error)
                     errors.append("notificação Android")
-        if preferences["vibration"] and not native_sent:
-            try:
-                await self.vibrate()
-            except Exception as error:
-                print("Erro na vibração:", error)
-                errors.append("vibração")
         return errors
 
     # ==========================

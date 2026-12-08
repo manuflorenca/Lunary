@@ -37,7 +37,9 @@ class NativeAlerts:
             return False
         return await self.client.request_permissions()
 
-    def options(self, kind, sound=True, vibration=True):
+    def options(self, kind, sound=True, vibration=False):
+        # Vibracao temporariamente desativada na versao publica.
+        vibration = False
         # Canais diferentes evitam herdar o canal silencioso da versão anterior.
         channel = ftn.NotificationChannel(
             id=f"lunary_{kind}_v2_{int(sound)}{int(vibration)}",
@@ -48,7 +50,7 @@ class NativeAlerts:
         return ftn.NotificationOptions(android=ftn.AndroidOptions(
             channel=channel, silent=not (sound or vibration)))
 
-    async def show(self, message, test=False, sound=True, vibration=True):
+    async def show(self, message, test=False, sound=True, vibration=False):
         if not self.supported:
             return False
         if not await self.client.are_notifications_enabled():

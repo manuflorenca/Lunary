@@ -148,8 +148,6 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
                          alignment=ft.Alignment.CENTER,
                          visible=False,
                          content=ft.Text(tr(accessory.get('icon', '')), size=22))
-    message = ft.Text(tr(state.mood.home), color=p.text, size=13,
-                      text_align=ft.TextAlign.CENTER)
     # Escala visual do temperamento existente; não é uma segunda meta.
     heart_levels = {
         'bravinha': 0, 'triste': 1, 'carente': 2,
@@ -163,8 +161,6 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
                        alignment=ft.MainAxisAlignment.CENTER,
                        controls=heart_icons),
     )
-    message_index = 0
-    happy_until = 0.0
 
     def apply_mood():
         filled = heart_levels[state.mood.key]
@@ -174,18 +170,8 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
             heart.opacity = 1.0 if index < filled else 0.65
         mood_hearts.tooltip = tr(f'{state.mood.label} · {filled} de 5 corações')
         mascot.src = dressed_src(state.mood.asset, accessory)
-        message.value = tr(state.mood.home)
 
     apply_mood()
-
-    async def pet_luna(e):
-        nonlocal message_index, happy_until
-        phrases = state.mood.pet
-        message.value = tr(phrases[message_index % len(phrases)])
-        message_index += 1
-        happy_until = time.monotonic() + 2.8
-        # O toque muda apenas a frase; a animação do humor continua.
-        page.update()
 
     @ft.control
     class LivingHome(ft.Container):
@@ -198,7 +184,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
                 task.cancel()
 
         async def watch_scene(self):
-            nonlocal night_now, state, happy_until
+            nonlocal night_now, state
             next_check = 0.0
             try:
                 while True:
@@ -216,20 +202,15 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
                             fresh = current_mood()
                             if fresh.mood.key != state.mood.key:
                                 state = fresh
-                                if not happy_until:
-                                    apply_mood()
-                                    changed = True
+                                apply_mood()
+                                changed = True
                             else:
                                 state = fresh
                         except Exception as exc:
                             print('Luna (humor):', exc)
-                    if happy_until and now >= happy_until:
-                        happy_until = 0.0
-                        apply_mood()
-                        changed = True
                     if changed:
                         self.update()
-                    await asyncio.sleep(.25)
+                    await asyncio.sleep(1)
             except asyncio.CancelledError:
                 return
 
@@ -249,7 +230,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
     greeting = AnimatedGreeting(opacity=0, offset=ft.Offset(0, .18),
         animate_opacity=650,
         animate_offset=ft.Animation(750, ft.AnimationCurve.EASE_OUT_CUBIC),
-        content=column([title(f'Olá, {name}!', 30, p.accent),
+        content=column([title(f'Olá, {name}!', 30, '#FFFFFF' if dark else p.accent),
                         small('Mais um dia para brilhar.', p.text, 13)], 3))
 
     scene = ft.Stack(height=260, controls=[
@@ -259,7 +240,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
                      content=ft.Container(width=125, height=12, border_radius=20,
                                           bgcolor='#A797B9', opacity=.18)),
         ft.Container(left=0, right=0, top=0, bottom=0,
-                     alignment=ft.Alignment.CENTER, on_click=pet_luna,
+                     alignment=ft.Alignment.CENTER,
                      content=ft.Stack(width=250, height=250,
                                       alignment=ft.Alignment.CENTER,
                                       controls=[mascot, badge])),
@@ -270,12 +251,11 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
         scene,
         ft.Container(bgcolor=p.background, padding=ft.Padding(left=24, top=0, right=24, bottom=8),
             content=ft.Column(spacing=5, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[title('Luna', 23, p.accent), mood_hearts, message,
+                controls=[title('Luna', 23, p.accent), mood_hearts,
                           ft.Container(bgcolor=p.lavender, border_radius=20, padding=6,
                               content=ft.Row(tight=True, spacing=5, controls=[
                                   ft.Icon(ft.Icons.PETS, size=13, color=p.accent),
-                                  small(accessory['name'], p.accent, 11)])),
-                          small('Toque na Luna para interagir', p.muted, 10)])),
+                                  small(accessory['name'], p.accent, 11)]))])),
     ], 0))
 
     def metric(icon, value, label, subtitle, bg, fg):

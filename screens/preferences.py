@@ -162,68 +162,6 @@ def preferences_view(
         )
 
     # ==========================
-    # TESTAR AVISOS
-    # ==========================
-
-    async def test_alerts(e):
-
-        e.control.disabled = True
-
-        page.update()
-
-        try:
-
-            current = get_preferences()
-
-            if not any([
-                current["sound"],
-                current["vibration"],
-                current["visual_alerts"],
-            ]):
-
-                message.value = (
-                    tr("Ative pelo menos um aviso.")
-                )
-
-            else:
-
-                errors = await alerts.notify(
-                    "A Luna está passando "
-                    "para dizer oi! ♡"
-                )
-
-                if errors:
-
-                    message.value = (
-                        tr("Não foi possível testar: "
-                        + ", ".join(errors))
-                    )
-
-                else:
-
-                    message.value = (
-                        tr("Teste enviado! ♡")
-                    )
-
-            message.color = colors.PRIMARY
-
-        except Exception as error:
-
-            print("Erro no teste:", error)
-
-            message.value = (
-                tr("Não foi possível testar os avisos.")
-            )
-
-            message.color = colors.ERROR
-
-        finally:
-
-            e.control.disabled = False
-
-            page.update()
-
-    # ==========================
     # RESUMO DO POMODORO
     # ==========================
 
@@ -289,14 +227,7 @@ def preferences_view(
             e.control.disabled = True
             page.update()
             try:
-                if action == "test":
-                    await native.test()
-                    status.value = tr("Teste enviado. Confira a central de notificações.")
-                elif action == "alarm":
-                    playing = await alerts.test_sound()
-                    status.value = (tr("Reprodução avançou. Confira se ouve o alarme de 60 segundos."
-                                    if playing else "O player não confirmou avanço. Confira o volume de mídia e os logs."))
-                elif action == "save":
+                if action == "save":
                     selected = await native.schedule_daily(hour.value or "")
                     status.value = tr(f"Lembrete diário agendado para aproximadamente {selected}.")
                 else:
@@ -311,10 +242,6 @@ def preferences_view(
                 e.control.disabled = False
                 page.update()
 
-        async def test(e):
-            await perform(e, "test")
-        async def alarm(e):
-            await perform(e, "alarm")
         async def save(e):
             await perform(e, "save")
         async def cancel(e):
@@ -328,8 +255,6 @@ def preferences_view(
             hour,
             ft.TextButton(tr("Ativar lembrete diário"), on_click=save),
             ft.TextButton(tr("Cancelar lembrete"), on_click=cancel),
-            ft.TextButton(tr("Testar notificação do Android"), on_click=test),
-            ft.TextButton(tr("Testar alarme de 60 segundos"), on_click=alarm),
             status,
         ])
 
@@ -396,18 +321,6 @@ def preferences_view(
                 ),
 
                 switch_row(
-                    "vibration",
-                    "Vibração",
-                    "Em dispositivos compatíveis",
-                    ft.Icons.VIBRATION,
-                ),
-
-                ft.Divider(
-                    color=colors.SECONDARY,
-                    height=1,
-                ),
-
-                switch_row(
                     "visual_alerts",
                     "Avisos na tela",
                     "Conclusão de foco ou descanso",
@@ -426,34 +339,6 @@ def preferences_view(
                     ft.Icons.SMARTPHONE,
                 ),
             ]),
-
-            ft.Container(
-                bgcolor=colors.SECONDARY,
-                border_radius=16,
-                padding=14,
-                alignment=ft.Alignment.CENTER,
-                on_click=test_alerts,
-
-                content=ft.Row(
-                    alignment=(
-                        ft.MainAxisAlignment.CENTER
-                    ),
-
-                    controls=[
-
-                        ft.Icon(
-                            ft.Icons.VOLUME_UP,
-                            color=colors.PRIMARY,
-                        ),
-
-                        ft.Text(
-                            tr("Testar avisos"),
-                            weight=ft.FontWeight.BOLD,
-                            color=colors.PRIMARY,
-                        ),
-                    ],
-                ),
-            ),
 
             message,
 
