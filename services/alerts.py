@@ -98,6 +98,7 @@ class AlertService:
         self.sound_lock = asyncio.Lock()
         self._sound_epoch = 0
         self._playing_epoch = None
+        self._last_started_epoch = None
         self._auto_stop_task = None
 
         self.audio = fta.Audio(
@@ -180,12 +181,15 @@ class AlertService:
         except asyncio.CancelledError:
             return
 
-    async def play_sound(self, rest=False, sound_epoch=None):
+    async def play_sound(self, rest=False, sound_epoch=None, reuse=False):
         if sound_epoch is None:
             sound_epoch = self._sound_epoch
         async with self.sound_lock:
             if sound_epoch != self._sound_epoch:
                 return False
+            # A phase alarm started in the background must not restart on return.
+            if reuse and self._last_started_epoch == sound_epoch:
+                return True
             self._cancel_auto_stop()
             self._playing_epoch = None
             await self._silence_players()
@@ -201,11 +205,23 @@ class AlertService:
                     await self._silence_players()
                     return False
                 self._playing_epoch = sound_epoch
+                self._last_started_epoch = sound_epoch
                 self._auto_stop_task = asyncio.create_task(self._auto_stop())
                 return True
             except Exception:
                 await self._silence_players()
                 raise
+
+    async def play_background_alarm(self, rest, sound_epoch):
+        # The native notification is independent; WAV playback is best effort
+        # if the Android process and the Flet audio bridge are still available.
+        if not get_preferences()["sound"]:
+            return False
+        try:
+            return await self.play_sound(rest, sound_epoch, reuse=True)
+        except Exception as exc:
+            print("Alarme em segundo plano:", exc)
+            return False
 
     async def test_sound(self):
         await self.play_sound(rest=True)
@@ -254,7 +270,7 @@ class AlertService:
         # Uma notificação entregue não substitui o alarme de 60 segundos.
         if preferences["sound"]:
             try:
-                audio_started = await self.play_sound(rest, sound_epoch)
+                audio_started = await self.play_sound(rest, sound_epoch, reuse=True)
             except Exception as error:
                 print("Erro no áudio:", error)
                 errors.append("som")

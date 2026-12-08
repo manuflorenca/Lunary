@@ -340,3 +340,6 @@ CATALOG.update({
     "Não foi possível alterar os dados.": "Could not change your data.",
     "Operação inválida.": "Invalid operation.",
 })
+
+# Paginação do histórico (0.1.19).
+CATALOG.update({"Anterior": "Previous", "Próxima": "Next", "Página": "Page"})

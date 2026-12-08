@@ -1,7 +1,6 @@
 """Temperamento local, sem mudanças no banco de estudos."""
 # LUNARY_I18N_V1
 from services.i18n import tr, verbatim, language_card
-from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -9,7 +8,7 @@ from tempfile import NamedTemporaryFile
 import json
 import os
 
-from services.database import DATA_DIR, get_sessions
+from services.database import DATA_DIR, get_daily_totals
 from services.settings import get_settings
 
 PREFS = Path(DATA_DIR) / 'luna_mood.json'
@@ -128,11 +127,9 @@ def get_context():
             save_preferences(pref)
         except OSError as exc:
             print('Luna: não foi possível salvar preferências:', exc)
-    totals = defaultdict(int)
-    for row in get_sessions():
-        day = date.fromisoformat(row['study_date'])
-        totals[day] += max(0, int(row['duration']))
-    return Context(dict(totals), max(1, int(get_settings()['daily_goal_minutes']) * 60),
+    totals = {date.fromisoformat(day): int(seconds)
+              for day, seconds in get_daily_totals().items()}
+    return Context(totals, max(1, int(get_settings()['daily_goal_minutes']) * 60),
                    date.fromisoformat(pref['first_seen']), pref['gentle'])
 
 

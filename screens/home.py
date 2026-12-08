@@ -6,7 +6,6 @@
 # LUNARY_I18N_V1
 from services.i18n import tr, verbatim, language_card
 import asyncio
-import time
 from datetime import datetime
 
 import flet as ft
@@ -185,32 +184,30 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
 
         async def watch_scene(self):
             nonlocal night_now, state
-            next_check = 0.0
             try:
                 while True:
                     changed = False
-                    now = time.monotonic()
                     night = is_night()
                     if night != night_now:
                         night_now = night
                         self.gradient = sky_gradient(night)
                         sky_image.src = sky_art(night)
                         changed = True
-                    if now >= next_check:
-                        next_check = now + 5
-                        try:
-                            fresh = current_mood()
-                            if fresh.mood.key != state.mood.key:
-                                state = fresh
-                                apply_mood()
-                                changed = True
-                            else:
-                                state = fresh
-                        except Exception as exc:
-                            print('Luna (humor):', exc)
+                    try:
+                        fresh = current_mood()
+                        if fresh.mood.key != state.mood.key:
+                            state = fresh
+                            apply_mood()
+                            changed = True
+                        else:
+                            state = fresh
+                    except Exception as exc:
+                        print('Luna (humor):', exc)
                     if changed:
                         self.update()
-                    await asyncio.sleep(1)
+                    # Humor já era consultado a cada cinco segundos; evita
+                    # despertar a cada segundo apenas para consultar o céu.
+                    await asyncio.sleep(5)
             except asyncio.CancelledError:
                 return
 

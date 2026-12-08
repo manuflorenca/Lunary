@@ -136,6 +136,14 @@ def get_sessions():
     return [dict(session) for session in sessions]
 
 
+def get_daily_totals():
+    """Resume o histórico por dia para calcular o temperamento da Luna."""
+    with closing(get_connection()) as connection:
+        return dict(connection.execute(
+            "SELECT study_date, SUM(duration) FROM study_sessions GROUP BY study_date"
+        ).fetchall())
+
+
 # ==========================
 # TEMPO TOTAL DE HOJE
 # ==========================

@@ -20,7 +20,7 @@ Não remover funcionalidades sem aprovação. Preservar assets, identidade, idio
 
 - **0.1.17 — Acabamento:** Sobre, seletor de horário, estados vazios, apresentação inicial. Implementação preparada; homologação pendente.
 - **0.1.18 — Segurança dos dados:** recuperação automática de tempo interrompido (implementada para testes); backup completo v2 (implementado para testes); exclusão de dados com confirmação e redefinição seletiva (implementadas para testes).
-- **0.1.19 — Otimização:** bateria, memória, SQLite, segundo plano.
+- **0.1.19 — Otimização:** redução de consultas dos loops, paginação visual e consultas paginadas no SQLite e reconciliação de segundo plano com checkpoint no Android e aviso nativo de fase (quatro etapas implementadas para testes); medições de RAM/bateria, APK, alarmes e tela bloqueada pendentes.
 - **0.9.0 — Beta:** política de privacidade, página da Play Store, AAB assinado, testes em celulares, teste fechado, correções. Revalidar requisitos atuais (API, páginas de 16 KB, testes e licenças) nesta fase; não afirmar conformidade antecipadamente.
 - **1.0.0 — Lançamento:** revisão final, aprovação e publicação.
 - **Após lançamento:** 1.1 combinação de acessórios e coleções sazonais; 1.2 sons ambientes; 1.3 widgets; 1.4 idiomas; 2.0 sincronização.

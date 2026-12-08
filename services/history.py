@@ -3,7 +3,7 @@
 import uuid
 
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from services.database import get_connection
 
@@ -13,24 +13,22 @@ from services.database import get_connection
 # ==========================
 
 def ensure_history_schema():
-
+    """Migração aditiva; não adquire bloqueio de escrita em leituras normais."""
     with closing(get_connection()) as db, db:
+        def columns():
+            return {row[1] for row in db.execute("PRAGMA table_info(study_sessions)")}
+
+        def indexes():
+            return {row[1] for row in db.execute("PRAGMA index_list(study_sessions)")}
+
+        if "ended_at" in columns() and "idx_sessions_subject_date" in indexes():
+            return
 
         db.execute("BEGIN IMMEDIATE")
-
-        columns = {
-            row[1]
-            for row in db.execute(
-                "PRAGMA table_info(study_sessions)"
-            )
-        }
-
-        if "ended_at" not in columns:
-
-            db.execute("""
-                ALTER TABLE study_sessions
-                ADD COLUMN ended_at TEXT
-            """)
+        if "ended_at" not in columns():
+            db.execute("ALTER TABLE study_sessions ADD COLUMN ended_at TEXT")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_subject_date "
+                   "ON study_sessions(subject, study_date)")
 
 
 # ==========================
@@ -53,22 +51,81 @@ def session_end(session):
 # BUSCAR SESSÕES
 # ==========================
 
-def get_history_sessions():
-
+def get_history_sessions(start=None, end=None):
+    """Consulta legada completa, ou somente o intervalo de datas solicitado."""
     ensure_history_schema()
-
+    clauses, params = [], []
+    if start is not None:
+        clauses.append("study_date >= ?")
+        params.append(start.isoformat())
+    if end is not None:
+        clauses.append("study_date <= ?")
+        params.append(end.isoformat())
+    where = " WHERE " + " AND ".join(clauses) if clauses else ""
     with closing(get_connection()) as db:
-
-        rows = db.execute("""
-            SELECT *
-            FROM study_sessions
-
+        rows = db.execute("SELECT * FROM study_sessions" + where + """
             ORDER BY study_date DESC,
-                COALESCE(ended_at, created_at) DESC,
-                id DESC
-        """).fetchall()
-
+                COALESCE(ended_at, created_at) DESC, id DESC
+        """, params).fetchall()
         return [dict(row) for row in rows]
+
+
+def _timestamp_key(stamp):
+    # Backups antigos podem ter fusos diferentes. Não ordenar pela string ISO
+    # nem por julianday (que perde precisão abaixo de um milissegundo).
+    dt = datetime.fromisoformat(stamp).astimezone(timezone.utc)
+    delta = dt - datetime(1970, 1, 1, tzinfo=timezone.utc)
+    return (delta.days * 86400 + delta.seconds) * 1000000 + delta.microseconds
+
+
+def get_history_page(index, page_size=20, *, subject=None, filter_subject=False,
+                     period="all", specific_date=None, today=None):
+    """Uma página e resumos consistentes, sem materializar todo o histórico."""
+    if not isinstance(page_size, int) or not 1 <= page_size <= 100:
+        raise ValueError("Tamanho de página inválido")
+    today = today or date.today()
+    clauses, params = [], []
+    if filter_subject:
+        clauses.append("subject = ?")
+        params.append(subject)
+    if period in ("today", "week", "month"):
+        days = {"today": 0, "week": 6, "month": 29}[period]
+        clauses.append("study_date BETWEEN ? AND ?")
+        params.extend(((today - timedelta(days=days)).isoformat(), today.isoformat()))
+    elif period == "specific":
+        clauses.append("study_date = ?")
+        params.append(specific_date.isoformat() if specific_date is not None else None)
+    elif period != "all":
+        raise ValueError("Período inválido")
+    where = " WHERE " + " AND ".join(clauses) if clauses else ""
+    ensure_history_schema()
+    with closing(get_connection()) as db, db:
+        db.create_function("lunary_timestamp_key", 1, _timestamp_key)
+        db.execute("BEGIN")  # resumo, página e cabeçalhos usam o mesmo snapshot
+        summary = db.execute("SELECT COUNT(*), COALESCE(SUM(duration), 0) "
+                             "FROM study_sessions" + where, params).fetchone()
+        count, total = summary
+        page_count = max(1, (count + page_size - 1) // page_size)
+        index = max(0, min(int(index), page_count - 1))
+        rows = db.execute("SELECT * FROM study_sessions" + where + """
+            ORDER BY study_date DESC,
+                lunary_timestamp_key(COALESCE(NULLIF(ended_at, ''), created_at)) DESC,
+                COALESCE(ended_at, created_at) DESC, id DESC
+            LIMIT ? OFFSET ?
+        """, [*params, page_size, index * page_size]).fetchall()
+        sessions = [dict(row) for row in rows]
+        days = sorted({row["study_date"] for row in sessions})
+        daily_totals = {}
+        if days:
+            day_where = where + (" AND " if where else " WHERE ")
+            day_where += "study_date IN (" + ",".join("?" for _ in days) + ")"
+            daily_totals = dict(db.execute(
+                "SELECT study_date, SUM(duration) FROM study_sessions" + day_where
+                + " GROUP BY study_date", [*params, *days]).fetchall())
+        has_sessions = bool(count) or bool(db.execute(
+            "SELECT EXISTS(SELECT 1 FROM study_sessions)").fetchone()[0])
+    return dict(sessions=sessions, count=count, total=total, index=index,
+                page_count=page_count, daily_totals=daily_totals, has_sessions=has_sessions)
 
 
 # ==========================

@@ -46,8 +46,6 @@ def get_statistics(period="Semana"):
 
     today = date.today()
 
-    sessions = get_history_sessions()
-
     # DIA
 
     if period == "Dia":
@@ -142,6 +140,8 @@ def get_statistics(period="Semana"):
     # ==========================
     # PROCESSAR SESSÕES
     # ==========================
+
+    sessions = get_history_sessions(start, min(end, today))
 
     values = [0] * len(labels)
 

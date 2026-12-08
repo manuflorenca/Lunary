@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.19 — Segundo plano (etapa 4, em testes)
+
+- Android: checkpoint ao ocultar/reabrir, relógio monotônico que inclui suspensão quando disponível, atualizações visuais do cronômetro suspensas enquanto oculto e reconciliação no retorno. Fase limitada à duração planejada; se o processo morrer, apenas checkpoints gravados são recuperados.
+- Aviso nativo independente dos lembretes, agendado ao entrar em segundo plano para fases com prazo; cancelado no retorno e na abertura de novo processo. Usa alarme exato se autorizado, senão aproximado; respeita avisos visuais e som. Tenta reproduzir WAV de 60 segundos se o Python continuar ativo; evita reiniciar o mesmo áudio no retorno. Não garante áudio de 60 segundos com tela bloqueada.
+- Validar APK, permissões, Doze, áudio e entrega em aparelhos reais antes do Beta.
+
+## 0.1.19 — SQLite (etapa 3, em testes)
+
+- Histórico usa filtros, contagem, soma e paginação no SQLite; somente até 20 sessões e os totais dos dias visíveis chegam à interface.
+- Índice aditivo por matéria e data; leitura não inicia transação de escrita quando a migração está concluída. Ordenação por instante preserva fusos e microssegundos.
+- Estatísticas consultam apenas o período escolhido; humor da Luna recebe totais agrupados por dia. Backup e recuperação mantêm o formato e as tabelas existentes.
+- Testes de SQLite em banco temporário; medições reais e segundo plano ainda pendentes.
+
+## 0.1.19 — Memória (etapa 2, em testes)
+
+- Histórico monta até 20 cartões por página, substitui os controles ao navegar e mantém os totais e filtros de todos os registros. Totais diários não são cortados quando um dia ocupa duas páginas.
+- Referências locais da animação de abertura são liberadas depois da apresentação.
+- A consulta ainda carrega os registros do SQLite; otimização de consultas e medição real de RAM continuam pendentes.
+
+## 0.1.19 — Otimização (etapa 1, em testes)
+
+- Cronômetro aguarda o próximo segundo monotônico em vez de consultar a cada 250 ms; mantém recuperação a cada cinco segundos, pausas, conclusão e alarmes.
+- Cenário de foco consulta dia/noite a cada 30 s; Início reúne cenário e humor em uma verificação a cada 5 s. Animações WebP não são alteradas.
+- Redução teórica de despertares dos loops, não medição de bateria. Validar em Windows e Android, inclusive tela bloqueada; memória, SQLite e segundo plano seguem pendentes.
+
 ## 0.1.18 — Gerenciamento seguro dos dados (em testes)
 
 - Redefinição seletiva das configurações preserva perfil, idioma, histórico, matérias e acessório equipado.

@@ -17,6 +17,7 @@ REMINDER_BASE = 7200
 REMINDER_SLOTS = 32
 PHASE_ID = 7102
 TEST_ID = 7103
+BACKGROUND_PHASE_ID = 7104  # independente dos lembretes diários e do aviso imediato
 REMINDER_FILE = Path(DATA_DIR) / 'study_reminder.txt'
 
 
@@ -26,6 +27,7 @@ class NativeAlerts:
         self.supported = not page.web and page.platform == ft.PagePlatform.ANDROID
         self.client = None
         self._reminder_lock = asyncio.Lock()
+        self._phase_lock = asyncio.Lock()
         self._planned = {}
         self._legacy_cancelled = False
         if self.supported:
@@ -59,6 +61,40 @@ class NativeAlerts:
             title='Lunary 🌙', body=tr(message),
             options=self.options('test' if test else 'phase', sound, vibration))
         return True
+
+    async def sync_background_phase(self, deadline=None, message=None, sound=True):
+        """Best-effort native alert, independent of the Python timer loop.
+
+        No permission prompt from a lifecycle callback. Cancel the dedicated
+        ID on return to the app; never touch daily reminders.
+        """
+        if not self.supported:
+            return False
+        async with self._phase_lock:
+            try:
+                await self.client.cancel(BACKGROUND_PHASE_ID)
+                if deadline is None or not await self.client.are_notifications_enabled():
+                    return False
+                if deadline <= datetime.now().astimezone():
+                    return False
+                kwargs = dict(when=deadline, title='Lunary 🌙', body=tr(message),
+                              options=self.options('phase', sound, False))
+                try:
+                    exact = await self.client.can_schedule_exact_alarms()
+                    if exact:
+                        await self.client.schedule(BACKGROUND_PHASE_ID,
+                            schedule_mode=ftn.AndroidScheduleMode.EXACT_ALLOW_WHILE_IDLE, **kwargs)
+                        return True
+                except Exception as exc:
+                    print('Alarme exato indisponível:', exc)
+                # Same ID replaces a possibly partially scheduled exact request.
+                if deadline <= datetime.now().astimezone():
+                    return False
+                await self.client.schedule(BACKGROUND_PHASE_ID, **kwargs)
+                return True
+            except Exception as exc:
+                print('Aviso de fase em segundo plano:', exc)
+                return False
 
     def saved_time(self):
         try:
@@ -170,6 +206,9 @@ class NativeAlerts:
         if not self.supported:
             await self.sync_restored_reminder()
             return
+        # A fresh Python session never resumes a previous live timer. Remove
+        # any orphaned phase alarm after process death/reboot.
+        await self.sync_background_phase()
         while True:
             try:
                 await self.sync_restored_reminder()

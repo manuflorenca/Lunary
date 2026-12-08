@@ -100,6 +100,8 @@ async def main(page: ft.Page):
     await play_splash()
     reminder_task = page.run_task(alerts.native.watch_reminders)
     page.controls.clear()
+    # A animação de abertura não é reutilizada durante a sessão.
+    del splash, play_splash
     page.bgcolor = colors.BACKGROUND
 
     content = ft.Container(expand=True, padding=24)

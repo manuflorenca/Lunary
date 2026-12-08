@@ -7,7 +7,7 @@
 from services.i18n import tr, verbatim, language_card, LiveTranslations
 import asyncio
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import flet as ft
 from services.luna_accessories import dressed_src
@@ -15,7 +15,7 @@ from services.ambient import AmbientSounds
 from services.luna_mood import set_live_progress
 from styles.appearance import get_palette
 
-from services.timer import StudyTimer
+from services.timer import StudyTimer, suspend_inclusive_clock
 from services.pomodoro import PomodoroCycle
 from services.recovery import (
     CHECKPOINT_SECONDS, start_checkpoint, checkpoint, finish_checkpoint,
@@ -107,7 +107,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None):
     # LUNARY_SOUNDS_V1
     if ambient is None:
         ambient = AmbientSounds(page)
-    timer = StudyTimer()
+    mobile_background = alerts is not None and alerts.native.supported
+    timer = StudyTimer(clock=suspend_inclusive_clock() if mobile_background else None)
+    background = False
 
     mode = "Pomodoro"
 
@@ -354,7 +356,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None):
                     if changed:
                         self.update()
 
-                    await asyncio.sleep(1.5)
+                    # O céu muda por horário, não por quadro da animação WebP.
+                    await asyncio.sleep(30)
 
             except asyncio.CancelledError:
 
@@ -1407,9 +1410,21 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None):
             elapsed = timer.elapsed()
 
             if target is not None and elapsed >= target:
-
+                if background:
+                    # No UI operations while Android may have detached the view.
+                    # Cap the checkpoint at the planned study duration. The
+                    # phase is finalized exactly once when the user returns.
+                    if recovery_id is not None:
+                        try:
+                            checkpoint(recovery_id, target)
+                        except (sqlite3.Error, ValueError) as error:
+                            print("Erro no registro de segurança:", error)
+                    update_running(False)  # silencie o ambiente ao concluir a etapa
+                    if alerts is not None:
+                        page.run_task(alerts.play_background_alarm,
+                                      mode == "Pomodoro", alerts.sound_epoch)
+                    return
                 finish_phase("advance")
-
                 return
 
             if recovery_id is not None and elapsed - last_checkpoint >= CHECKPOINT_SECONDS:
@@ -1421,8 +1436,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None):
                     update_running(False)
                     live.set(status_text, 'value', "Não foi possível proteger o progresso. Retome para tentar novamente.")
                     set_luna("default", "Tente novamente. Seu tempo foi preservado.")
-                    render()
-                    page.update()
+                    if not background:
+                        render()
+                        page.update()
                     return
                 last_checkpoint = elapsed
 
@@ -1430,13 +1446,17 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None):
 
                 if phase_kind() in ("free", "focus"):
                     set_live_progress(elapsed, True)
-                refresh_clock()
-
-                page.update()
-
+                if not background:
+                    refresh_clock()
+                    page.update()
                 last_elapsed = elapsed
 
-            await asyncio.sleep(0.25)
+            delay = timer.next_tick_delay(elapsed)
+            if background:
+                # Não há segundos visíveis; mantenha checkpoints e o prazo.
+                delay = CHECKPOINT_SECONDS if target is None else min(
+                    CHECKPOINT_SECONDS, timer.remaining_seconds(target))
+            await asyncio.sleep(delay)
 
     # ==========================
     # INICIAR OU PAUSAR
@@ -2209,6 +2229,74 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None):
         live.refresh()
         update_subject_display()
         render()
+
+    async def handle_lifecycle(e):
+        nonlocal background, task_id
+        state = getattr(e.state, "name", "")
+        if state in ("HIDE", "PAUSE", "DETACH"):
+            if background:
+                return
+            background = True
+        elif state in ("SHOW", "RESUME", "RESTART"):
+            if not background:
+                return
+            background = False
+        else:
+            return  # INACTIVE can just be a system dialog.
+
+        # Invalidate any sleeping tick before doing work or awaiting a bridge.
+        task_id += 1
+        target = phase_limit()
+        elapsed = timer.elapsed()
+        bounded = min(elapsed, target) if target is not None else elapsed
+        if active and recovery_id is not None:
+            try:
+                checkpoint(recovery_id, bounded)
+            except (sqlite3.Error, ValueError) as error:
+                print("Erro no registro de segurança (ciclo de vida):", error)
+                # The last durable checkpoint remains recoverable; resume
+                # retries via the ordinary tick or finalization path.
+        if background:
+            deadline, message = None, None
+            if active and timer.running:
+                if target is None or elapsed < target:
+                    page.run_task(update_timer, task_id)
+                else:
+                    update_running(False)
+                    page.run_task(alerts.play_background_alarm,
+                                  mode == "Pomodoro", alerts.sound_epoch)
+                if target is not None:
+                    preferences = get_preferences()
+                    if preferences["visual_alerts"]:
+                        remaining = max(1, timer.remaining_seconds(target))
+                        deadline = datetime.now().astimezone() + timedelta(seconds=remaining)
+                        if mode == "Contínuo":
+                            message = "Foco contínuo concluído! Parabéns pelo seu estudo."
+                        elif phase_kind() == "focus":
+                            message = "Foco concluído! Hora de descansar."
+                        elif cycle is not None and cycle.index == len(cycle.phases) - 1:
+                            message = "Ciclo Pomodoro concluído!"
+                        else:
+                            message = "Descanso concluído! Vamos continuar?"
+            await alerts.native.sync_background_phase(deadline, message,
+                sound=bool(get_preferences()["sound"]) if deadline is not None else False)
+        else:
+            # Reconcile time immediately, without waiting for the old loop.
+            # Cancel the separate native notification; the normal foreground
+            # alarm remains available even if Android delayed its notification.
+            try:
+                if active and timer.running and target is not None and elapsed >= target:
+                    finish_phase("advance")
+                elif active:
+                    render()
+                    page.update()
+                    if timer.running:
+                        page.run_task(update_timer, task_id)
+            finally:
+                await alerts.native.sync_background_phase()
+
+    if mobile_background:
+        page.on_app_lifecycle_state_change = handle_lifecycle
 
     def study_active():
         return active or pending is not None or recovery_id is not None

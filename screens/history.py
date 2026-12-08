@@ -14,7 +14,7 @@ from services.statistics import duration_label
 from services.celebrations import snapshot, celebrate_new
 
 from services.history import (
-    get_history_sessions,
+    get_history_page,
     save_history_session,
     delete_history_session,
     session_end,
@@ -45,6 +45,7 @@ BACKGROUND = "#F7F4EE"
 ERROR = "#AD6262"
 
 TITLE_FONT = "Fredoka"
+HISTORY_PAGE_SIZE = 20
 
 
 # ==========================
@@ -403,6 +404,7 @@ def history_view(page: ft.Page):
     applied_subject = "all"
     applied_period = "all"
     applied_date = None
+    pagination = {"index": 0}
 
     # ==========================
     # ELEMENTOS DINÂMICOS
@@ -451,6 +453,29 @@ def history_view(page: ft.Page):
             ft.CrossAxisAlignment.STRETCH
         ),
     )
+
+    # Paginação substitui os controles, sem acumular páginas em memória.
+    # Os totais continuam abrangendo todos os registros filtrados.
+    async def move_page(delta):
+        pagination["index"] = max(0, pagination["index"] + delta)
+        render_sessions()
+        page.update()
+
+    async def previous_page(e):
+        await move_page(-1)
+
+    async def next_page(e):
+        await move_page(1)
+
+    def pagination_bar():
+        previous = ft.TextButton(tr("Anterior"), on_click=previous_page)
+        label = small_text("", size=12)
+        following = ft.TextButton(tr("Próxima"), on_click=next_page)
+        bar = ft.Row(visible=False, alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                     controls=[previous, label, following])
+        return bar, previous, label, following
+
+    pagers = (pagination_bar(), pagination_bar())
 
     editor = ft.Column(
         visible=False,
@@ -615,6 +640,7 @@ def history_view(page: ft.Page):
         applied_subject = "all"
         applied_period = "all"
         applied_date = None
+        pagination["index"] = 0
 
         subject_filter.value = "all"
         period_filter.value = "all"
@@ -656,6 +682,7 @@ def history_view(page: ft.Page):
             applied_subject = subject_filter.value
             applied_period = period_filter.value
             applied_date = chosen_date
+            pagination["index"] = 0
 
             render_sessions()
 
@@ -1695,10 +1722,6 @@ def history_view(page: ft.Page):
 
     def render_sessions():
 
-        sessions = get_history_sessions()
-
-        today = date.today()
-
         registered_subjects = list_subjects(
             active_only=False
         )
@@ -1717,63 +1740,13 @@ def history_view(page: ft.Page):
             for item in registered_subjects
         }
 
-        filtered = []
-
-        for session in sessions:
-
-            study_day = date.fromisoformat(
-                session["study_date"]
-            )
-
-            # Filtrar matéria
-
-            if applied_subject != "all":
-
-                selected_name = subject_names.get(
-                    applied_subject
-                )
-
-                if session["subject"] != selected_name:
-                    continue
-
-            # Filtrar período
-
-            if applied_period == "today":
-
-                if study_day != today:
-                    continue
-
-            elif applied_period == "week":
-
-                if not (
-                    today - timedelta(days=6)
-                    <= study_day <= today
-                ):
-                    continue
-
-            elif applied_period == "month":
-
-                if not (
-                    today - timedelta(days=29)
-                    <= study_day <= today
-                ):
-                    continue
-
-            elif applied_period == "specific":
-
-                if study_day != applied_date:
-                    continue
-
-            filtered.append(session)
-
-        # Atualizar resumo
-
-        total = sum(
-            item["duration"]
-            for item in filtered
+        data = get_history_page(
+            pagination["index"], HISTORY_PAGE_SIZE,
+            subject=subject_names.get(applied_subject),
+            filter_subject=applied_subject != "all",
+            period=applied_period, specific_date=applied_date,
         )
-
-        count = len(filtered)
+        total, count = data["total"], data["count"]
 
         total_text.value = duration_label(total)
 
@@ -1801,35 +1774,28 @@ def history_view(page: ft.Page):
             ))
         )
 
-        # Organizar sessões por data
-
-        filtered.sort(
-
-            key=lambda item: (
-
-                item["study_date"],
-
-                session_end(item),
-            ),
-
-            reverse=True,
-        )
+        daily_totals = data["daily_totals"]
+        page_count, index = data["page_count"], data["index"]
+        pagination["index"] = index
+        visible_sessions = data["sessions"]
+        for bar, previous, label, following in pagers:
+            bar.visible = page_count > 1
+            previous.disabled = index == 0
+            following.disabled = index == page_count - 1
+            label.value = f'{tr("Página")} {tr(f"{index + 1} de {page_count}")}'
 
         result = []
 
         for day, group in groupby(
 
-            filtered,
+            visible_sessions,
 
             key=lambda item: item["study_date"],
         ):
 
             daily_sessions = list(group)
 
-            daily_total = sum(
-                item["duration"]
-                for item in daily_sessions
-            )
+            daily_total = daily_totals[day]
 
             result.append(
 
@@ -1858,10 +1824,10 @@ def history_view(page: ft.Page):
                 ft.Container(height=5)
             )
 
-        if not filtered:
+        if not visible_sessions:
 
             result.append(
-                empty_state(bool(sessions))
+                empty_state(data["has_sessions"])
             )
 
         cards.controls = result
@@ -1989,7 +1955,11 @@ def history_view(page: ft.Page):
                 ],
             ),
 
+            pagers[0][0],
+
             cards,
+
+            pagers[1][0],
 
             ft.Container(height=8),
         ],
