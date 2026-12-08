@@ -18,13 +18,12 @@ from services.backup import (
     RECOVERY,
     export_backup,
     decode_backup,
-    stage_restore,
     cancel_restore,
     read_limited,
 )
 
 
-def backup_view(page: ft.Page, on_back, picker):
+def backup_view(page: ft.Page, on_back, picker, on_restore):
 
     colors = secondary_colors(page)
 
@@ -345,33 +344,17 @@ def backup_view(page: ft.Page, on_back, picker):
             return
 
         try:
-
-            stage_restore(selected_raw)
-
-            selected_raw = None
-
-            confirmation.controls = []
-
-            confirmation.visible = False
-
-            refresh_pending()
-
-            show_message(
-                "Backup preparado! "
-                "Feche e abra o Lunary novamente "
-                "para restaurar seus dados."
-            )
-
-        except (OSError, ValueError) as error:
-
-            print(error)
-
-            show_message(
-                "Não foi possível preparar "
-                "a restauração.",
-                error=True,
-            )
-
+            result = on_restore(selected_raw)
+            if result == "Backup restaurado com sucesso! ♡" or result == "Restauração incompleta. Reinicie o Lunary para concluir com segurança.":
+                # The app has refreshed or switched to its safe fallback screen.
+                selected_raw = None
+                return
+            show_message(result or "Não foi possível preparar a restauração.", error=True)
+        except (OSError, ValueError, sqlite3.Error) as error:
+            print("Erro na restauração pela interface:", error)
+            show_message(str(error) if isinstance(error, ValueError) else
+                         "Não foi possível preparar a restauração.", error=True)
+        refresh_pending()
         page.update()
 
     # ==========================
@@ -567,6 +550,15 @@ def backup_view(page: ft.Page, on_back, picker):
                                 color=colors.TEXT_SECONDARY,
                             ),
 
+                            ft.Text(
+                                tr("Backup completo: foto, idioma, tema e preferências incluídos." if "extras" in data else
+                                   "Backup antigo: foto, idioma, tema e preferências extras atuais serão mantidos."),
+                                size=12, color=colors.TEXT_SECONDARY,
+                            ),
+
+                            ft.Text(tr("Encerre qualquer estudo antes de confirmar. O Lunary atualizará suas telas após a restauração."),
+                                    size=12, color=colors.TEXT_SECONDARY),
+
                             button(
                                 "Confirmar restauração",
                                 confirm_import,
@@ -701,6 +693,12 @@ def backup_view(page: ft.Page, on_back, picker):
         "Acessório equipado da Luna",
         "Preferências do Pomodoro",
         "Configurações de avisos",
+        "Foto de perfil",
+        "Idioma e tema",
+        "Temperamento e modo gentil da Luna",
+        "Sons ambientes e volumes",
+        "Horário do lembrete diário",
+        "Progresso de estudo já salvo",
     ]
 
     included_controls = [
@@ -845,6 +843,8 @@ def backup_view(page: ft.Page, on_back, picker):
                         ),
 
                         *included_controls,
+                        ft.Text(tr("Permissões do Android precisam ser concedidas no novo aparelho. A sessão em andamento é salva como estudo interrompido até o último registro de segurança."),
+                                size=12, color=colors.TEXT_SECONDARY),
                     ],
                 ),
             ),

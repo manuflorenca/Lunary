@@ -145,13 +145,34 @@ class NativeAlerts:
                 return
             await self._apply_plan(self._clock(value))
 
+    async def sync_restored_reminder(self):
+        # Do not import platform permission state or notification identifiers.
+        from services.backup import REMINDER_SYNC
+        if self.supported:
+            async with self._reminder_lock:
+                if not REMINDER_SYNC.exists():
+                    return
+                await self.client.cancel(REMINDER_ID)
+                for ident in range(REMINDER_BASE, REMINDER_BASE + REMINDER_SLOTS):
+                    await self.client.cancel(ident)
+                self._planned = {}
+                self._legacy_cancelled = True
+                value = self.saved_time()
+                if value and await self.client.are_notifications_enabled():
+                    await self._apply_plan(self._clock(value), replace=True)
+                REMINDER_SYNC.unlink(missing_ok=True)
+        else:
+            REMINDER_SYNC.unlink(missing_ok=True)
+
     async def watch_reminders(self):
         # Sem serviço Python em segundo plano: o Android entrega os próximos
         # 30 dias previstos. A abertura do app repõe a janela e recalcula textos.
         if not self.supported:
+            await self.sync_restored_reminder()
             return
         while True:
             try:
+                await self.sync_restored_reminder()
                 await self.refresh_daily()
             except asyncio.CancelledError:
                 raise

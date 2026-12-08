@@ -1,6 +1,12 @@
 
+import base64
+import binascii
+import io
 import json
+import os
+import re
 import sqlite3
+import tempfile
 
 from contextlib import closing
 from datetime import date, datetime, timezone
@@ -25,6 +31,77 @@ FOLDER = Path(DB_PATH).parent
 PENDING = FOLDER / "backup_pending.json"
 PROCESSING = FOLDER / "backup_processing.json"
 RECOVERY = FOLDER / "backup_recovery.json"
+REMINDER_SYNC = FOLDER / "backup_reminder_sync.txt"
+FILES = ("language.txt", "appearance.txt", "luna_mood.json",
+         "ambient_sounds.json", "study_reminder.txt")
+MAX_PHOTO = 2 * 1024 * 1024
+MAX_SETTING = 64 * 1024
+
+
+def ensure_extra_schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS profile_photo (
+        id INTEGER PRIMARY KEY CHECK(id = 1), image BLOB NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS backup_restore_journal (
+        id INTEGER PRIMARY KEY CHECK(id = 1), files TEXT NOT NULL)""")
+
+
+def validate_extras(extras):
+    require(isinstance(extras, dict) and set(extras) == {"photo", *FILES})
+    photo = extras["photo"]
+    if photo is not None:
+        require(isinstance(photo, str) and len(photo) <= (MAX_PHOTO + 2) // 3 * 4)
+        image = base64.b64decode(photo, validate=True)
+        require(0 < len(image) <= MAX_PHOTO)
+        from PIL import Image
+        try:
+            with Image.open(io.BytesIO(image)) as source:
+                require(source.format == "JPEG" and source.size == (512, 512))
+                source.verify()
+            with Image.open(io.BytesIO(image)) as source:
+                source.load()
+        except (OSError, Image.DecompressionBombError) as error:
+            raise ValueError("Foto de perfil inválida.") from error
+    for name in FILES:
+        value = extras[name]
+        if value is None:
+            continue
+        require(isinstance(value, str) and len(value.encode("utf-8")) <= MAX_SETTING)
+        if name == "language.txt":
+            require(value.strip() in ("pt-BR", "en"))
+        elif name == "appearance.txt":
+            require(value.strip() in ("light", "dark"))
+        elif name == "study_reminder.txt":
+            require(bool(re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value.strip())))
+        elif name == "luna_mood.json":
+            obj = json.loads(value)
+            require(isinstance(obj, dict) and set(obj) == {"first_seen", "gentle"})
+            require(date.fromisoformat(obj["first_seen"]).isoformat() == obj["first_seen"])
+            require(type(obj["gentle"]) is bool)
+        elif name == "ambient_sounds.json":
+            obj = json.loads(value)
+            require(isinstance(obj, dict) and set(obj) == {"enabled", "tracks"})
+            require(type(obj["enabled"]) is bool and isinstance(obj["tracks"], dict))
+            require(set(obj["tracks"]) == {"rain", "night", "luna"})
+            for track in obj["tracks"].values():
+                require(isinstance(track, dict) and set(track) == {"enabled", "volume"})
+                require(type(track["enabled"]) is bool)
+                integer(track["volume"], 0, 100)
+    return extras
+
+
+def snapshot_extras(db):
+    row = db.execute("SELECT image FROM profile_photo WHERE id=1").fetchone()
+    extras = {"photo": base64.b64encode(row[0]).decode("ascii") if row else None}
+    for name in FILES:
+        try:
+            with (FOLDER / name).open("rb") as stream:
+                raw = stream.read(MAX_SETTING + 1)
+            require(len(raw) <= MAX_SETTING)
+            extras[name] = raw.decode("utf-8")
+        except FileNotFoundError:
+            extras[name] = None
+    return validate_extras(extras)
+
 
 
 # Tabelas e campos permitidos
@@ -133,7 +210,7 @@ def decode_backup(raw):
             isinstance(document, dict)
             and document.get("format") == "lunary-backup"
             and type(document.get("version")) is int
-            and document["version"] == 1
+            and document["version"] in (1, 2)
         )
 
         data = document["data"]
@@ -304,6 +381,8 @@ def decode_backup(raw):
             }
         )
 
+        if document["version"] == 2:
+            data["extras"] = validate_extras(document["extras"])
         return data
 
     except (
@@ -312,6 +391,7 @@ def decode_backup(raw):
         KeyError,
         OverflowError,
         RecursionError,
+        binascii.Error,
     ) as error:
 
         raise ValueError(
@@ -341,9 +421,21 @@ def snapshot(db):
             for row in rows
         ]
 
+    # Include only the most recent durable checkpoint, without mutating live study.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='study_recovery'").fetchone():
+        known = {row["id"] for row in data["study_sessions"]}
+        subjects = {row["id"]: row["name"] for row in data["subjects"]}
+        for row in db.execute("SELECT * FROM study_recovery WHERE duration > 0"):
+            if row["id"] not in known:
+                data["study_sessions"].append(dict(id=row["id"],
+                    subject=subjects.get(row["subject_id"], row["subject"]),
+                    duration=row["duration"], mode=row["mode"], completed=0,
+                    study_date=row["study_date"], created_at=row["ended_at"],
+                    updated_at=row["ended_at"], ended_at=row["ended_at"]))
     document = {
         "format": "lunary-backup",
-        "version": 1,
+        "version": 2,
+        "extras": snapshot_extras(db),
         "created_at": datetime.now(
             timezone.utc
         ).isoformat(),
@@ -371,6 +463,7 @@ def export_backup():
 
     with closing(get_connection()) as db, db:
 
+        ensure_extra_schema(db)
         db.execute("BEGIN")
 
         return snapshot(db)
@@ -382,11 +475,17 @@ def export_backup():
 
 def atomic_write(path, raw):
 
-    temp = path.with_suffix(".tmp")
-
-    temp.write_bytes(raw)
-
-    temp.replace(path)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".backup-", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def read_limited(path):
@@ -409,11 +508,28 @@ def read_limited(path):
 def stage_restore(raw):
 
     decode_backup(raw)
+    require(not PROCESSING.exists() and not restore_incomplete())
 
     atomic_write(
         PENDING,
         raw,
     )
+
+
+def restore_from_interface(raw, *, study_active):
+    """Apply to the same database as the UI, before asking for restart."""
+    if study_active:
+        raise ValueError("Encerre o estudo em andamento antes de restaurar.")
+    if PENDING.exists() or PROCESSING.exists() or restore_incomplete():
+        raise ValueError("Já existe uma restauração pendente. Reinicie o Lunary.")
+    # Check also the durable checkpoint, even when the UI reports idle.
+    with closing(get_connection()) as db:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='study_recovery'").fetchone():
+            if db.execute("SELECT 1 FROM study_recovery LIMIT 1").fetchone():
+                raise ValueError("Encerre o estudo em andamento antes de restaurar.")
+    stage_restore(raw)
+    print("Lunary: restaurando backup no banco", DB_PATH)
+    return apply_pending_restore()
 
 
 def cancel_restore():
@@ -427,97 +543,83 @@ def cancel_restore():
 # RESTAURAR AO REINICIAR
 # ==========================
 
+def restore_incomplete():
+    with closing(get_connection()) as db, db:
+        ensure_extra_schema(db)
+        return db.execute("SELECT 1 FROM backup_restore_journal WHERE id=1").fetchone() is not None
+
+
+def finish_restore_files():
+    """Replay idempotent file writes committed together with the database.
+
+    Keep the journal on failure; the next startup retries before showing the app.
+    """
+    with closing(get_connection()) as db, db:
+        ensure_extra_schema(db)
+        row = db.execute("SELECT files FROM backup_restore_journal WHERE id=1").fetchone()
+        if row is None:
+            return False
+        files = json.loads(row[0])
+        validate_extras(dict(files, photo=None))
+        for name in FILES:
+            path = FOLDER / name
+            if files[name] is None:
+                path.unlink(missing_ok=True)
+            else:
+                atomic_write(path, files[name].encode("utf-8"))
+        # Native Android reminder IDs belong to the destination device.
+        atomic_write(REMINDER_SYNC, b"sync")
+        PROCESSING.unlink(missing_ok=True)
+        db.execute("DELETE FROM backup_restore_journal WHERE id=1")
+        return True
+
+
 def apply_pending_restore():
-
-    if not PENDING.exists():
-
-        return None
-
     try:
-
-        # Evitar repetir automaticamente
-        # uma restauração interrompida
-
-        PENDING.replace(PROCESSING)
-
-        data = decode_backup(
-            read_limited(PROCESSING)
-        )
-
+        if finish_restore_files():
+            return "Backup restaurado com sucesso! ♡"
+        if not PENDING.exists() and not PROCESSING.exists():
+            return None
+        if PENDING.exists():
+            require(not PROCESSING.exists())
+            PENDING.replace(PROCESSING)
+        data = decode_backup(read_limited(PROCESSING))
         ensure_history_schema()
-
         with closing(get_connection()) as db, db:
-
+            ensure_extra_schema(db)
             db.execute("BEGIN IMMEDIATE")
-
-            # Preservar dados anteriores
-
-            atomic_write(
-                RECOVERY,
-                snapshot(db),
-            )
-
-            # Remover registros atuais
-
+            # Full safety copy before replacing anything (even for v1 imports).
+            atomic_write(RECOVERY, snapshot(db))
             for table in TABLES:
-
-                db.execute(
-                    f"DELETE FROM {table}"
-                )
-
-            # Restaurar registros do backup
-
+                db.execute(f"DELETE FROM {table}")
             for table, columns in TABLES.items():
-
                 fields = ", ".join(columns)
-
-                placeholders = ", ".join(
-                    "?" for _ in columns
-                )
-
-                db.executemany(
-
-                    f"""
-                    INSERT INTO {table}
-                    ({fields})
-
-                    VALUES ({placeholders})
-                    """,
-
-                    [
-                        tuple(row[column] for column in columns)
-
-                        for row in data[table]
-                    ],
-                )
-
-    except (
-        OSError,
-        ValueError,
-        sqlite3.Error,
-    ) as error:
-
-        print(
-            "Erro na restauração:",
-            error,
-        )
-
-        return (
-            "Não foi possível restaurar. "
-            "Os dados atuais foram mantidos."
-        )
-
-    try:
-
-        PROCESSING.unlink(
-            missing_ok=True
-        )
-
-    except OSError as error:
-
-        print(
-            "Erro ao limpar arquivo temporário:",
-            error,
-        )
-
-    return "Backup restaurado com sucesso! ♡"
+                placeholders = ", ".join("?" for _ in columns)
+                db.executemany(f"INSERT INTO {table} ({fields}) VALUES ({placeholders})",
+                               [tuple(row[column] for column in columns) for row in data[table]])
+            if "extras" in data:
+                extras = data["extras"]
+                db.execute("DELETE FROM profile_photo")
+                if extras["photo"] is not None:
+                    db.execute("INSERT INTO profile_photo VALUES (1, ?)",
+                               (base64.b64decode(extras["photo"], validate=True),))
+                db.execute("INSERT INTO backup_restore_journal VALUES (1, ?)",
+                           (json.dumps({name: extras[name] for name in FILES}),))
+            else:
+                # Old backups lack these values: preserve the destination's extras.
+                # Journal current files so crash handling uses the same path.
+                extras = snapshot_extras(db)
+                db.execute("INSERT INTO backup_restore_journal VALUES (1, ?)",
+                           (json.dumps({name: extras[name] for name in FILES}),))
+        finish_restore_files()
+        return "Backup restaurado com sucesso! ♡"
+    except (OSError, ValueError, sqlite3.Error) as error:
+        print("Erro na restauração:", error)
+        if restore_incomplete():
+            return "Restauração incompleta. Reinicie o Lunary para concluir com segurança."
+        # A transaction that failed before commit has not replaced the current data.
+        try:
+            PROCESSING.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return "Não foi possível restaurar. Os dados atuais foram mantidos."

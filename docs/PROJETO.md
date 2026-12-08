@@ -19,7 +19,7 @@ Não remover funcionalidades sem aprovação. Preservar assets, identidade, idio
 ## Roadmap
 
 - **0.1.17 — Acabamento:** Sobre, seletor de horário, estados vazios, apresentação inicial. Implementação preparada; homologação pendente.
-- **0.1.18 — Segurança dos dados:** recuperação de sessões interrompidas, backup completo, exclusão de dados com confirmação.
+- **0.1.18 — Segurança dos dados:** recuperação automática de tempo interrompido (implementada para testes); backup completo v2 (implementado para testes); exclusão de dados com confirmação (pendente).
 - **0.1.19 — Otimização:** bateria, memória, SQLite, segundo plano.
 - **0.9.0 — Beta:** política de privacidade, página da Play Store, AAB assinado, testes em celulares, teste fechado, correções. Revalidar requisitos atuais (API, páginas de 16 KB, testes e licenças) nesta fase; não afirmar conformidade antecipadamente.
 - **1.0.0 — Lançamento:** revisão final, aprovação e publicação.

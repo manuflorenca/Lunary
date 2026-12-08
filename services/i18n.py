@@ -282,3 +282,35 @@ CATALOG.update({
     'Acessórios e conquistas': 'Accessories and achievements',
     'Desbloqueie acessórios, medalhas e fases lunares conforme progride.': 'Unlock accessories, badges and moon phases as you progress.',
 })
+
+
+CATALOG.update({
+    "Não foi possível proteger o progresso. Retome para tentar novamente.": "Could not protect your progress. Resume to try again.",
+    "Não foi possível recuperar o estudo anterior. Reinicie o Lunary para tentar novamente.": "Could not recover your previous study. Restart Lunary to try again.",
+    "Estudo recuperado! Confira o tempo salvo no Histórico.": "Study recovered! Check the saved time in History.",
+})
+
+
+# Backup completo 0.1.18
+CATALOG.update({
+    "Backup completo: foto, idioma, tema e preferências incluídos.": "Full backup: photo, language, theme and preferences included.",
+    "Backup antigo: foto, idioma, tema e preferências extras atuais serão mantidos.": "Older backup: your current photo, language, theme and extra preferences will be kept.",
+    "Temperamento e modo gentil da Luna": "Luna's mood and gentle mode",
+    "Idioma e tema": "Language and theme",
+    "Foto de perfil": "Profile photo",
+    "Sons ambientes e volumes": "Ambient sounds and volumes",
+    "Horário do lembrete diário": "Daily reminder time",
+    "Progresso de estudo já salvo": "Saved study progress",
+    "Permissões do Android precisam ser concedidas no novo aparelho. A sessão em andamento é salva como estudo interrompido até o último registro de segurança.": "Android permissions must be granted on the new device. An ongoing session is saved as interrupted study up to the last checkpoint.",
+    "Restauração incompleta. Reinicie o Lunary para concluir com segurança.": "Restore incomplete. Restart Lunary to finish safely.",
+})
+
+# Restauração imediata 0.1.18
+CATALOG.update({
+    "Encerre o estudo em andamento antes de restaurar.": "End your current study session before restoring.",
+    "Já existe uma restauração pendente. Reinicie o Lunary.": "A restore is already pending. Restart Lunary.",
+    "Dados gravados. Feche e reabra o Lunary para carregar todas as preferências.": "Data saved. Close and reopen Lunary to load all preferences.",
+    "Feche e reabra o Lunary para concluir a restauração. Não inicie novos estudos.": "Close and reopen Lunary to finish restoring. Do not start new study sessions.",
+    "Encerre qualquer estudo antes de confirmar. Os dados serão restaurados agora; depois, reabra o Lunary.": "End any study session before confirming. Your data will be restored now; then reopen Lunary.",
+    "Encerre qualquer estudo antes de confirmar. O Lunary atualizará suas telas após a restauração.": "End any study session before confirming. Lunary will refresh its screens after restoring your data.",
+})

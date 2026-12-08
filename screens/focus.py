@@ -17,7 +17,9 @@ from styles.appearance import get_palette
 
 from services.timer import StudyTimer
 from services.pomodoro import PomodoroCycle
-from services.database import save_session
+from services.recovery import (
+    CHECKPOINT_SECONDS, start_checkpoint, checkpoint, finish_checkpoint,
+)
 from services.celebrations import snapshot, celebrate_new
 
 from services.subjects import (
@@ -81,7 +83,7 @@ def is_night_time():
 # TELA DE FOCO
 # ==========================
 
-def focus_view(page: ft.Page, on_saved=None, alerts=None):
+def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None):
     live = LiveTranslations()
 
     def cozy_title(text, size=20, color=PURPLE):
@@ -103,7 +105,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
     palette = get_palette(False)
 
     # LUNARY_SOUNDS_V1
-    ambient = AmbientSounds(page)
+    if ambient is None:
+        ambient = AmbientSounds(page)
     timer = StudyTimer()
 
     mode = "Pomodoro"
@@ -118,6 +121,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
     cycle = None
     active = False
     phase_started = False
+    recovery_id = None
     subject_id = None
     selected_subject = None
     subject_items = []
@@ -1200,6 +1204,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         nonlocal task_id
         nonlocal pending
         nonlocal continuous_finished
+        nonlocal recovery_id
 
         if not active:
             return
@@ -1229,11 +1234,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         # Salvar somente tempo de estudo
 
-        if kind in ["focus", "free"] and elapsed > 0:
+        if kind in ["focus", "free"] and recovery_id is not None:
 
             try:
-
-                name = get_subject_name(subject_id)
 
                 completed = (
                     kind == "focus"
@@ -1241,15 +1244,12 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                     and elapsed >= target
                 )
 
-                before_achievement = snapshot()
-                save_session(
-                    subject=name,
-                    duration=elapsed,
-                    mode=mode,
-                    completed=completed,
-                )
-
-                saved = True
+                # Persist even if the achievement snapshot subsequently fails.
+                checkpoint(recovery_id, elapsed)
+                if elapsed > 0:
+                    before_achievement = snapshot()
+                saved = finish_checkpoint(recovery_id, elapsed, completed)
+                recovery_id = None
 
             except (sqlite3.Error, ValueError) as error:
 
@@ -1395,6 +1395,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
     async def update_timer(current_task):
 
         last_elapsed = -1
+        last_checkpoint = timer.elapsed()
 
         while (
             active
@@ -1410,6 +1411,20 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
                 finish_phase("advance")
 
                 return
+
+            if recovery_id is not None and elapsed - last_checkpoint >= CHECKPOINT_SECONDS:
+                try:
+                    checkpoint(recovery_id, elapsed)
+                except (sqlite3.Error, ValueError) as error:
+                    print("Erro no registro de segurança:", error)
+                    timer.pause()
+                    update_running(False)
+                    live.set(status_text, 'value', "Não foi possível proteger o progresso. Retome para tentar novamente.")
+                    set_luna("default", "Tente novamente. Seu tempo foi preservado.")
+                    render()
+                    page.update()
+                    return
+                last_checkpoint = elapsed
 
             if elapsed != last_elapsed:
 
@@ -1436,6 +1451,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         nonlocal task_id
         nonlocal settings_open
         nonlocal continuous_finished
+        nonlocal recovery_id
 
         # A sessão já foi registrada na conclusão natural. Este toque só
         # reconhece o aviso, sem iniciar outro estudo ou gravar novamente.
@@ -1474,6 +1490,12 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
             task_id += 1
 
             live.set(status_text, 'value', "Etapa pausada")
+            if recovery_id is not None:
+                try:
+                    checkpoint(recovery_id, timer.elapsed())
+                except (sqlite3.Error, ValueError) as error:
+                    print("Erro no registro de segurança:", error)
+                    live.set(status_text, 'value', "Não foi possível proteger o progresso. Retome para tentar novamente.")
 
             set_luna(
                 "sleeping",
@@ -1487,6 +1509,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         # Nova sessão
 
+        new_session = not active
         if not active:
 
             if not selected_subject:
@@ -1512,6 +1535,25 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
 
         if alerts is not None:
             alerts.request_stop_sound()
+
+        # Cada etapa de foco tem um ID próprio, inclusive no Pomodoro.
+        # Descansos não são gravados como estudo.
+        if phase_kind() in ("free", "focus"):
+            try:
+                if recovery_id is None:
+                    recovery_id = start_checkpoint(subject_id, get_subject_name(subject_id), mode)
+                else:
+                    checkpoint(recovery_id, timer.elapsed())
+            except (sqlite3.Error, ValueError) as error:
+                print("Erro no registro de segurança:", error)
+                if new_session:
+                    active = False
+                    cycle = None
+                    subject_id = None
+                live.set(status_text, 'value', "Não foi possível proteger o progresso. Retome para tentar novamente.")
+                render()
+                page.update()
+                return
 
         phase_started = True
 
@@ -2168,4 +2210,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None):
         update_subject_display()
         render()
 
-    return view, refresh_subjects, set_focus_appearance, refresh_focus_language
+    def study_active():
+        return active or pending is not None or recovery_id is not None
+
+    return view, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active

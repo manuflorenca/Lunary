@@ -82,7 +82,7 @@ class ReleaseTests(unittest.IsolatedAsyncioTestCase):
 
     def test_version_and_translations(self):
         self.assertEqual(APP_VERSION, tomllib.loads((ROOT/'pyproject.toml').read_text())['project']['version'])
-        self.assertEqual(APP_VERSION, '0.1.17')
+        self.assertEqual(APP_VERSION, '0.1.18')
         i18n.LANGUAGE = 'en'
         for key in ('Escolher horário', 'Salvar novo horário', 'Sobre o Lunary', 'Livre', 'Contínuo', 'Pomodoro', 'Suas primeiras estrelinhas', 'Acessórios e conquistas'):
             if key != 'Pomodoro':

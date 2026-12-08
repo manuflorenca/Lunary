@@ -1,0 +1,144 @@
+"""Exercise the actual main() handlers with simulated Flet controls/services."""
+import ast
+from pathlib import Path
+from types import SimpleNamespace as NS
+import unittest
+from unittest.mock import Mock
+import sqlite3
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+SUCCESS = 'Backup restaurado com sucesso! ♡'
+INCOMPLETE = 'Restauração incompleta. Reinicie o Lunary para concluir com segurança.'
+
+class Control:
+    def __init__(self, *args, **kwargs):
+        self.value = args[0] if args else None
+        self.controls = []
+        self.disabled = False
+        self.__dict__.update(kwargs)
+
+class FakeFlet:
+    def __getattr__(self, name):
+        if name in ('Alignment', 'CrossAxisAlignment', 'FontWeight', 'TextAlign', 'Icons'):
+            return NS(**{k:k for k in ('CENTER','STRETCH','BOLD','CHECK_CIRCLE_OUTLINE','STORAGE','DARK_MODE_ROUNDED','PETS','SETTINGS_OUTLINED')})
+        return Control
+
+class Page:
+    def __init__(self):
+        self.controls, self.services, self.tasks, self.dialogs = [], [], [], []
+        self.window = NS()
+    def add(self, control): self.controls.append(control)
+    def update(self): pass
+    def run_task(self, callback, *args):
+        task = Mock()
+        self.tasks.append((callback.__name__, task))
+        return task
+    def show_dialog(self, dialog): self.dialogs.append(dialog)
+
+class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
+    async def setup_app(self):
+        self.page = Page()
+        self.state = NS(language='pt-BR', dark=False, completed=True, result=SUCCESS,
+                        incomplete=False, active=False, fail_focus=False)
+        self.i18n = NS(LANGUAGE='pt-BR', saved_language=lambda: self.state.language)
+        self.alerts = NS(native=NS(watch_reminders=lambda: None, supported=False),
+                         request_stop_sound=Mock(), set_running=Mock())
+        self.ambient = NS(preferences={'old':True}, set_studying=Mock())
+        self.focus_calls = []
+        def focus(page, **kwargs):
+            self.focus_calls.append(kwargs)
+            if self.state.fail_focus: raise RuntimeError('simulated focus refresh failure')
+            return Control(tag='focus'), Mock(), Mock(), Mock(), lambda: self.state.active
+        def tr(s): return ('EN:'+s) if self.i18n.LANGUAGE=='en' else s
+        def restore(raw, *, study_active):
+            if study_active: raise ValueError('Encerre o estudo em andamento antes de restaurar.')
+            return self.state.result
+        def home(page, **kwargs): return Control(tag='home', **kwargs)
+        def profile(page, **kwargs): return Control(tag='profile', controls=[Control(tag='end')])
+        def navbar(callback):
+            self.navbar = Control(destinations=[Control() for _ in range(5)], on_change=callback)
+            return self.navbar
+        def appearance(page, nav, dark): page.dark = dark
+        def backup_view(page, **kwargs):
+            self.restore_now = kwargs['on_restore']
+            return Control(tag='backup')
+        async def splash(): pass
+        def noop(*args, **kwargs): pass
+        namespace = dict(ft=FakeFlet(), sys=sys, sqlite3=sqlite3, Path=Path, __file__=str(ROOT/'main.py'),
+            tr=tr, colors=NS(BACKGROUND='cream',PRIMARY='purple'), configure_theme=noop,
+            configure_dark_theme=noop, splash_view=lambda page:(Control(),splash),
+            init_db=noop, init_subjects=noop, init_settings=noop, init_wardrobe=noop,
+            init_preferences=noop, ensure_history_schema=noop, init_recovery=noop,
+            recover_interrupted=lambda:0, apply_pending_restore=lambda:None,
+            restore_incomplete=lambda:self.state.incomplete, i18n=self.i18n,
+            load_dark_mode=lambda:self.state.dark, AlertService=lambda page:self.alerts,
+            AmbientSounds=Mock(return_value=self.ambient), read_ambient_preferences=lambda:{'restored':True},
+            focus_view=focus, create_navbar=navbar, apply_appearance=appearance,
+            home_view=home, profile_view=profile, menu_card=lambda *a:Control(),
+            is_onboarding_completed=lambda:self.state.completed, restore_from_interface=restore,
+            secondary_colors=lambda page:NS(SUCCESS='green',PRIMARY='purple'),
+            backup_view=backup_view, onboarding_view=lambda page,**kw:Control(tag='onboarding',**kw))
+        # Execute only the actual async main function, not imports or ft.run.
+        tree=ast.parse((ROOT/'main.py').read_text(encoding='utf8'))
+        node=next(n for n in tree.body if isinstance(n,ast.AsyncFunctionDef) and n.name=='main')
+        exec(compile(ast.Module(body=[node],type_ignores=[]), 'main.py','exec'),namespace)
+        await namespace['main'](self.page)
+        self.namespace=namespace
+        self.content=self.page.controls[0].content.controls[0]
+        await self.navbar.on_change(NS(control=NS(selected_index=4)))
+        await self.open_backup()
+
+    async def open_backup(self):
+        # Capture the actual callback supplied to the profile's backup menu.
+        # It is the final inserted card (the fake profile starts empty).
+        # Replace the menu builder with a callback-aware builder, then navigate again.
+        self.namespace['menu_card']=lambda *a:Control(on_click=a[-1])
+        await self.navbar.on_change(NS(control=NS(selected_index=4)))
+        card=self.content.content.controls[-2]
+        await card.on_click(None)
+
+    async def test_refreshes_in_same_window_and_reuses_services(self):
+        await self.setup_app()
+        self.state.language='en'; self.state.dark=True
+        self.assertEqual(self.restore_now(b'backup'),SUCCESS)
+        self.assertEqual(self.content.content.tag,'home')
+        self.assertTrue(self.page.dark)
+        self.assertEqual(self.navbar.destinations[0].label,'EN:Início')
+        self.assertEqual(self.ambient.preferences,{'restored':True})
+        self.assertEqual(len(self.focus_calls),2)
+        self.assertIs(self.focus_calls[0]['ambient'],self.focus_calls[1]['ambient'])
+        self.assertIs(self.focus_calls[0]['alerts'],self.focus_calls[1]['alerts'])
+        self.namespace['AmbientSounds'].assert_called_once()
+        self.assertFalse(self.page.tasks[0][1].cancel.called)
+        self.assertIn('sync_backup_reminder',[name for name,_ in self.page.tasks])
+        self.assertEqual(self.page.dialogs[-1].content.value,'EN:'+SUCCESS)
+
+    async def test_active_study_is_blocked(self):
+        await self.setup_app(); self.state.active=True
+        with self.assertRaisesRegex(ValueError,'Encerre o estudo'):
+            self.restore_now(b'backup')
+        self.assertEqual(self.content.content.tag,'backup')
+        self.assertEqual(len(self.focus_calls),1)
+
+    async def test_incomplete_restore_keeps_safe_screen(self):
+        await self.setup_app(); self.state.result=INCOMPLETE; self.state.incomplete=True
+        self.assertEqual(self.restore_now(b'backup'),INCOMPLETE)
+        self.assertTrue(self.navbar.disabled)
+        self.assertTrue(self.page.tasks[0][1].cancel.called)
+        self.assertEqual(len(self.focus_calls),1)
+
+    async def test_failed_ui_refresh_keeps_success_and_safe_fallback(self):
+        await self.setup_app(); self.state.fail_focus=True
+        self.assertEqual(self.restore_now(b'backup'),SUCCESS)
+        self.assertTrue(self.navbar.disabled)
+        self.assertTrue(self.page.tasks[0][1].cancel.called)
+        self.assertEqual(self.page.controls[0].content.content.controls[1].value,SUCCESS)
+
+    async def test_unfinished_profile_returns_to_onboarding(self):
+        await self.setup_app(); self.state.completed=False
+        self.assertEqual(self.restore_now(b'backup'),SUCCESS)
+        self.assertEqual(self.page.controls[0].tag,'onboarding')
+        self.assertFalse(self.navbar.disabled)
+
+if __name__=='__main__': unittest.main()
