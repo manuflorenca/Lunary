@@ -560,6 +560,8 @@ def finish_restore_files():
         if row is None:
             return False
         files = json.loads(row[0])
+        operation = files.pop("_operation", "restore")
+        require(operation in ("restore", "reset", "delete"))
         validate_extras(dict(files, photo=None))
         for name in FILES:
             path = FOLDER / name
@@ -570,14 +572,24 @@ def finish_restore_files():
         # Native Android reminder IDs belong to the destination device.
         atomic_write(REMINDER_SYNC, b"sync")
         PROCESSING.unlink(missing_ok=True)
+        if operation == "delete":
+            RECOVERY.unlink(missing_ok=True)
+            # Remove abandoned temporary copies created by our atomic writers.
+            for prefix in (".backup-", ".language-", ".appearance-", ".luna-", ".ambient-"):
+                for path in FOLDER.glob(prefix + "*"):
+                    if path.is_file() or path.is_symlink():
+                        path.unlink()
         db.execute("DELETE FROM backup_restore_journal WHERE id=1")
-        return True
+        return {"restore": "Backup restaurado com sucesso! ♡",
+                "reset": "Configurações padrão restauradas.",
+                "delete": "Dados locais apagados com sucesso."}[operation]
 
 
 def apply_pending_restore():
     try:
-        if finish_restore_files():
-            return "Backup restaurado com sucesso! ♡"
+        finished = finish_restore_files()
+        if finished:
+            return finished
         if not PENDING.exists() and not PROCESSING.exists():
             return None
         if PENDING.exists():

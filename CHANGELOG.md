@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.18 — Gerenciamento seguro dos dados (em testes)
+
+- Redefinição seletiva das configurações preserva perfil, idioma, histórico, matérias e acessório equipado.
+- Exclusão integral dos dados locais exige palavra de confirmação, remove cópia interna de recuperação e retorna ao onboarding; backups exportados não são apagados.
+- Bloqueio durante estudos e restaurações pendentes; transação SQLite e diário de arquivos permitem concluir a operação após interrupção. Reutiliza a atualização imediata da interface e sincronização de lembretes.
+- Testes SQLite e simulados; interface Windows e Android ainda requer validação.
+
 ## 0.1.18 — Atualização da interface após restauração (em testes)
 
 - Após confirmação bem-sucedida, recarrega idioma, tema, perfil, cronômetro e preferências de som na mesma janela, retornando ao Início (ou à apresentação inicial se ainda não concluída).

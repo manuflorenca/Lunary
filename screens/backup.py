@@ -11,6 +11,7 @@ from datetime import datetime
 from styles import colors
 
 from services.statistics import duration_label
+from services.data_management import RESET_SUCCESS, DELETE_SUCCESS, INCOMPLETE
 
 from services.backup import (
     MAX_BYTES,
@@ -23,7 +24,7 @@ from services.backup import (
 )
 
 
-def backup_view(page: ft.Page, on_back, picker, on_restore):
+def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
 
     colors = secondary_colors(page)
 
@@ -726,6 +727,103 @@ def backup_view(page: ft.Page, on_back, picker, on_restore):
         for item in included
     ]
 
+    # Separate confirmation panel. Neither opening the panel nor typing a word
+    # modifies the data; only the explicit final action calls the service.
+    manage_area = ft.Column(visible=False, spacing=12,
+                           horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+    manage_operation = None
+    manage_busy = False
+    manage_phrase = tr("APAGAR")
+    manage_input = ft.TextField(label=tr("Palavra de confirmação"),
+                                hint_text=manage_phrase, value="", visible=False)
+    manage_help = ft.Text(tr("Digite exatamente a palavra indicada para confirmar."),
+                          size=13, color=colors.TEXT_SECONDARY, visible=False)
+    manage_note = ft.Text(size=13, color=colors.TEXT_SECONDARY)
+    manage_title = ft.Text(size=18, weight=ft.FontWeight.BOLD, color=colors.TEXT_PRIMARY)
+
+    async def close_manage(e):
+        nonlocal manage_operation
+        if manage_busy:
+            return
+        manage_operation = None
+        manage_input.value = ""
+        manage_area.visible = False
+        page.update()
+
+    async def confirm_manage(e):
+        nonlocal manage_busy
+        if manage_busy or manage_operation is None:
+            return
+        value = (manage_input.value or "").strip()
+        if manage_operation == "delete" and value != manage_phrase:
+            return
+        manage_busy = True
+        manage_confirm.disabled = True
+        try:
+            result = on_manage(manage_operation, value)
+            if result in (RESET_SUCCESS, DELETE_SUCCESS, INCOMPLETE):
+                return
+            manage_note.value = tr(result or "Não foi possível alterar os dados.")
+        except (OSError, ValueError, sqlite3.Error) as error:
+            print("Lunary (gerenciamento de dados):", error)
+            manage_note.value = tr(str(error) if isinstance(error, ValueError) else
+                                   "Não foi possível alterar os dados.")
+        finally:
+            manage_busy = False
+            manage_confirm.disabled = (manage_operation == "delete" and
+                                       (manage_input.value or "").strip() != manage_phrase)
+            manage_confirm.opacity = 0.55 if manage_confirm.disabled else 1.0
+        page.update()
+
+    manage_confirm = button("Confirmar", confirm_manage)
+
+    async def manage_changed(e):
+        manage_confirm.disabled = (manage_busy or
+            (manage_input.value or "").strip() != manage_phrase)
+        manage_confirm.opacity = 0.55 if manage_confirm.disabled else 1.0
+        page.update()
+
+    manage_input.on_change = manage_changed
+
+    def open_manage(operation):
+        nonlocal manage_operation
+        if manage_busy:
+            return
+        manage_operation = operation
+        deleting = operation == "delete"
+        manage_title.value = tr("Apagar todos os dados locais?" if deleting else "Restaurar configurações padrão?")
+        manage_note.value = tr(
+            "Esta ação apaga histórico, matérias personalizadas, foto, perfil, conquistas, acessórios e a cópia de recuperação interna. Backups que você exportou não serão apagados. Exporte um backup antes, se quiser guardar sua jornada."
+            if deleting else
+            "A meta, o tema, o cronômetro, os sons, os avisos e o modo gentil voltarão ao padrão. Seu nome, foto, idioma, histórico, matérias, conquistas e acessório equipado serão preservados.")
+        manage_input.value = ""
+        manage_input.visible = deleting
+        manage_help.visible = deleting
+        manage_confirm.content.value = tr("Apagar definitivamente" if deleting else "Restaurar configurações")
+        manage_confirm.bgcolor = colors.DANGER_BG if deleting else colors.PRIMARY
+        manage_confirm.content.color = "#FFFFFF" if deleting else colors.BUTTON_TEXT
+        manage_confirm.disabled = deleting
+        manage_confirm.opacity = 0.55 if deleting else 1.0
+        manage_area.visible = True
+        page.update()
+
+    async def open_reset(e):
+        open_manage("reset")
+
+    async def open_delete(e):
+        open_manage("delete")
+
+    manage_area.controls = [manage_title, manage_note, manage_input, manage_help, manage_confirm,
+                            button("Cancelar", close_manage, colors.WHITE, colors.PRIMARY)]
+    management = ft.Container(bgcolor=colors.WHITE, border_radius=20, padding=16,
+        content=ft.Column(spacing=12, controls=[
+            ft.Text(tr("Gerenciamento de dados"), size=18, weight=ft.FontWeight.BOLD,
+                    color=colors.TEXT_PRIMARY),
+            menu_card("Restaurar configurações padrão", "Mantenha seu histórico e perfil", ft.Icons.SETTINGS_OUTLINED, open_reset),
+            menu_card("Apagar todos os dados", "Comece uma nova jornada", ft.Icons.DELETE_OUTLINE, open_delete),
+            manage_area,
+        ]))
+
     # ==========================
     # INTERFACE COMPLETA
     # ==========================
@@ -822,6 +920,8 @@ def backup_view(page: ft.Page, on_back, picker, on_restore):
             confirmation,
 
             pending_area,
+
+            management,
 
             # Informações do backup
 

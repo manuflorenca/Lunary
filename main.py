@@ -38,6 +38,7 @@ from services.preferences import init_preferences
 from services.history import ensure_history_schema
 from services.recovery import init_recovery, recover_interrupted
 from services.backup import apply_pending_restore, restore_incomplete, restore_from_interface
+from services.data_management import manage_data, RESET_SUCCESS, DELETE_SUCCESS, INCOMPLETE
 from services import i18n
 from services.alerts import AlertService
 from services.ambient import AmbientSounds, read_preferences as read_ambient_preferences
@@ -244,11 +245,30 @@ async def main(page: ft.Page):
             restore_restart_screen(result, False)
         return result
 
+    def manage_now(operation, confirmation):
+        if recovery_error:
+            raise ValueError("Não foi possível recuperar o estudo anterior. Reinicie o Lunary para tentar novamente.")
+        result = manage_data(operation, study_active=study_active(), confirmation=confirmation)
+        if result in (RESET_SUCCESS, DELETE_SUCCESS):
+            try:
+                reload_restored_ui()
+            except Exception as error:
+                print("Lunary (atualizar após gerenciamento de dados):", error)
+                restore_restart_screen(result, True)
+            else:
+                try:
+                    page.show_dialog(ft.SnackBar(content=ft.Text(tr(result)), bgcolor=colors.PRIMARY))
+                except Exception as error:
+                    print("Lunary (aviso de gerenciamento):", error)
+        elif result == INCOMPLETE or restore_incomplete():
+            restore_restart_screen(result, False)
+        return result
+
     async def open_backup(e):
         nonlocal profile_section
         profile_section = "backup"
         apply_appearance(page, navbar, dark_enabled)
-        content.content = backup_view(page, on_back=back_to_profile, picker=picker, on_restore=restore_now)
+        content.content = backup_view(page, on_back=back_to_profile, picker=picker, on_restore=restore_now, on_manage=manage_now)
         page.update()
 
     async def back_to_profile(e):

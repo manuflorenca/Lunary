@@ -314,3 +314,29 @@ CATALOG.update({
     "Encerre qualquer estudo antes de confirmar. Os dados serão restaurados agora; depois, reabra o Lunary.": "End any study session before confirming. Your data will be restored now; then reopen Lunary.",
     "Encerre qualquer estudo antes de confirmar. O Lunary atualizará suas telas após a restauração.": "End any study session before confirming. Lunary will refresh its screens after restoring your data.",
 })
+
+
+# Local data management (0.1.18).
+CATALOG.update({
+    "Gerenciamento de dados": "Manage data",
+    "Restaurar configurações padrão": "Reset settings to defaults",
+    "Mantenha seu histórico e perfil": "Keep your history and profile",
+    "Apagar todos os dados": "Erase all data",
+    "Comece uma nova jornada": "Start a new journey",
+    "Apagar todos os dados locais?": "Erase all local data?",
+    "Restaurar configurações padrão?": "Reset settings to defaults?",
+    "Palavra de confirmação": "Confirmation word",
+    "Digite exatamente a palavra indicada para confirmar.": "Type the indicated word exactly to confirm.",
+    "APAGAR": "DELETE",
+    "Apagar definitivamente": "Erase permanently",
+    "Restaurar configurações": "Reset settings",
+    "Esta ação apaga histórico, matérias personalizadas, foto, perfil, conquistas, acessórios e a cópia de recuperação interna. Backups que você exportou não serão apagados. Exporte um backup antes, se quiser guardar sua jornada.": "This erases history, custom subjects, photo, profile, achievements, accessories and the internal recovery copy. Exported backups are not erased. Export a backup first if you want to keep your journey.",
+    "A meta, o tema, o cronômetro, os sons, os avisos e o modo gentil voltarão ao padrão. Seu nome, foto, idioma, histórico, matérias, conquistas e acessório equipado serão preservados.": "Your goal, theme, timer, sounds, alerts and gentle mode return to their defaults. Your name, photo, language, history, subjects, achievements and equipped accessory will be kept.",
+    "Configurações padrão restauradas.": "Default settings restored.",
+    "Dados locais apagados com sucesso.": "Local data erased successfully.",
+    "Alteração incompleta. Reinicie o Lunary para concluir com segurança.": "Change incomplete. Restart Lunary to finish safely.",
+    "Digite a palavra de confirmação para apagar os dados.": "Enter the confirmation word to erase your data.",
+    "Encerre o estudo em andamento antes de alterar seus dados.": "End the current study session before changing your data.",
+    "Não foi possível alterar os dados.": "Could not change your data.",
+    "Operação inválida.": "Invalid operation.",
+})

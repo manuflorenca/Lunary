@@ -19,10 +19,13 @@ Não remover funcionalidades sem aprovação. Preservar assets, identidade, idio
 ## Roadmap
 
 - **0.1.17 — Acabamento:** Sobre, seletor de horário, estados vazios, apresentação inicial. Implementação preparada; homologação pendente.
-- **0.1.18 — Segurança dos dados:** recuperação automática de tempo interrompido (implementada para testes); backup completo v2 (implementado para testes); exclusão de dados com confirmação (pendente).
+- **0.1.18 — Segurança dos dados:** recuperação automática de tempo interrompido (implementada para testes); backup completo v2 (implementado para testes); exclusão de dados com confirmação e redefinição seletiva (implementadas para testes).
 - **0.1.19 — Otimização:** bateria, memória, SQLite, segundo plano.
 - **0.9.0 — Beta:** política de privacidade, página da Play Store, AAB assinado, testes em celulares, teste fechado, correções. Revalidar requisitos atuais (API, páginas de 16 KB, testes e licenças) nesta fase; não afirmar conformidade antecipadamente.
 - **1.0.0 — Lançamento:** revisão final, aprovação e publicação.
 - **Após lançamento:** 1.1 combinação de acessórios e coleções sazonais; 1.2 sons ambientes; 1.3 widgets; 1.4 idiomas; 2.0 sincronização.
 
 Marketing: "Transforme tempo em progresso. Sua jornada de estudos, uma estrelinha de cada vez." Destacar Luna como companheira; preparar banner, capturas, descrições PT/EN, vídeo e e-mail de suporte.
+
+## Gerenciamento de dados (0.1.18)
+Em Perfil → Meus dados, a redefinição preserva nome, foto, idioma, histórico, matérias e acessório equipado; restaura meta, tema, cronômetro, sons, avisos e modo gentil. A exclusão total exige APAGAR (DELETE em inglês), limpa histórico, perfil, preferências e cópia de recuperação interna, repõe matérias padrão e abre o onboarding. Backups exportados não são excluídos. As duas operações bloqueiam estudos ativos e restaurações pendentes, usam transação SQLite e o diário de arquivos existente e solicitam a sincronização de lembretes. Não constitui apagamento forense do dispositivo. Validar interface e cancelamento real dos lembretes em Android.

@@ -62,6 +62,7 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
         def appearance(page, nav, dark): page.dark = dark
         def backup_view(page, **kwargs):
             self.restore_now = kwargs['on_restore']
+            self.manage_now = kwargs['on_manage']
             return Control(tag='backup')
         async def splash(): pass
         def noop(*args, **kwargs): pass
@@ -85,6 +86,8 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
         exec(compile(ast.Module(body=[node],type_ignores=[]), 'main.py','exec'),namespace)
         await namespace['main'](self.page)
         self.namespace=namespace
+        namespace.update(RESET_SUCCESS='Configurações padrão restauradas.', DELETE_SUCCESS='Dados locais apagados com sucesso.',
+                         INCOMPLETE='Alteração incompleta. Reinicie o Lunary para concluir com segurança.')
         self.content=self.page.controls[0].content.controls[0]
         await self.navbar.on_change(NS(control=NS(selected_index=4)))
         await self.open_backup()
@@ -140,5 +143,24 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.restore_now(b'backup'),SUCCESS)
         self.assertEqual(self.page.controls[0].tag,'onboarding')
         self.assertFalse(self.navbar.disabled)
+
+    async def test_settings_reset_returns_home_without_restart(self):
+        await self.setup_app()
+        self.namespace['manage_data'] = Mock(return_value=self.namespace['RESET_SUCCESS'])
+        self.assertEqual(self.manage_now('reset', ''), self.namespace['RESET_SUCCESS'])
+        self.namespace['manage_data'].assert_called_once_with('reset', study_active=False, confirmation='')
+        self.assertEqual(self.content.content.tag, 'home')
+        self.assertEqual(len(self.focus_calls), 2)
+
+    async def test_delete_returns_to_onboarding_without_restart(self):
+        await self.setup_app()
+        def delete(operation, **kwargs):
+            self.state.completed = False
+            return self.namespace['DELETE_SUCCESS']
+        self.namespace['manage_data'] = Mock(side_effect=delete)
+        self.assertEqual(self.manage_now('delete', 'APAGAR'), self.namespace['DELETE_SUCCESS'])
+        self.assertEqual(self.page.controls[0].tag, 'onboarding')
+        self.namespace['manage_data'].assert_called_once_with('delete', study_active=False, confirmation='APAGAR')
+        self.assertIn('sync_backup_reminder', [name for name, _ in self.page.tasks])
 
 if __name__=='__main__': unittest.main()
