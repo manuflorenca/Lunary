@@ -18,6 +18,7 @@ REMINDER_SLOTS = 32
 PHASE_ID = 7102
 TEST_ID = 7103
 BACKGROUND_PHASE_ID = 7104  # independente dos lembretes diários e do aviso imediato
+STUDY_NOTIFICATION_ID = 7105  # cronômetro nativo, silencioso
 REMINDER_FILE = Path(DATA_DIR) / 'study_reminder.txt'
 
 
@@ -28,6 +29,9 @@ class NativeAlerts:
         self.client = None
         self._reminder_lock = asyncio.Lock()
         self._phase_lock = asyncio.Lock()
+        self._study_lock = asyncio.Lock()
+        self._study_revision = 0
+        self._study_permission_asked = False
         self._planned = {}
         self._legacy_cancelled = False
         if self.supported:
@@ -94,6 +98,63 @@ class NativeAlerts:
                 return True
             except Exception as exc:
                 print('Aviso de fase em segundo plano:', exc)
+                return False
+
+    def request_study_notification(self, *, running, mode="", subject="", resting=False,
+                                   elapsed=0, remaining=None):
+        """Only called at start/resume/pause/end; Android updates the clock itself."""
+        if not self.supported:
+            return
+        self._study_revision += 1
+        now = datetime.now().astimezone()
+        state = None
+        if running:
+            countdown = remaining is not None
+            timestamp = now + timedelta(seconds=max(0, remaining)) if countdown else now - timedelta(seconds=max(0, elapsed))
+            state = (mode, subject, resting, countdown, timestamp)
+        self.page.run_task(self._sync_study_notification, self._study_revision, state)
+
+    async def _sync_study_notification(self, revision, state):
+        if not self.supported:
+            return False
+        async with self._study_lock:
+            if revision != self._study_revision:
+                return False
+            try:
+                if state is None:
+                    await self.client.cancel(STUDY_NOTIFICATION_ID)
+                    return True
+                enabled = await self.client.are_notifications_enabled()
+                if not enabled and not self._study_permission_asked:
+                    self._study_permission_asked = True
+                    enabled = await self.request()
+                if revision != self._study_revision:
+                    return False
+                if not enabled:
+                    return False
+                mode, subject, resting, countdown, timestamp = state
+                remaining = (timestamp - datetime.now().astimezone()).total_seconds() if countdown else None
+                if remaining is not None and remaining <= 0:
+                    await self.client.cancel(STUDY_NOTIFICATION_ID)
+                    return False
+                channel = ftn.NotificationChannel(
+                    id="lunary_study_timer_v1", name=tr("Cronômetro de estudo"),
+                    importance=ftn.AndroidImportance.LOW, play_sound=False, enable_vibration=False,
+                )
+                options = ftn.NotificationOptions(android=ftn.AndroidOptions(
+                    channel=channel, silent=True, ongoing=True, auto_cancel=False,
+                    only_alert_once=True, show_timestamp=True, timestamp=timestamp,
+                    uses_chronometer=True, chronometer_count_down=countdown,
+                    timeout_after=timedelta(seconds=remaining) if countdown else None,
+                ))
+                title = tr("Descanso em andamento" if resting else "Estudo em andamento")
+                body = " · ".join(filter(None, (tr(mode), subject)))
+                await self.client.show(STUDY_NOTIFICATION_ID, title=title, body=body, options=options)
+                # If the session was paused/finished while the bridge was posting,
+                # the newer request will execute next under this same lock.
+                return True
+            except Exception as exc:
+                print("Lunary (cronômetro na notificação):", exc)
                 return False
 
     def saved_time(self):
@@ -209,6 +270,8 @@ class NativeAlerts:
         # A fresh Python session never resumes a previous live timer. Remove
         # any orphaned phase alarm after process death/reboot.
         await self.sync_background_phase()
+        if self._study_revision == 0:
+            await self._sync_study_notification(0, None)
         while True:
             try:
                 await self.sync_restored_reminder()

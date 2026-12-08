@@ -30,3 +30,6 @@ Marketing: "Transforme tempo em progresso. Sua jornada de estudos, uma estrelinh
 
 ## Gerenciamento de dados (0.1.18)
 Em Perfil → Meus dados, a redefinição preserva nome, foto, idioma, histórico, matérias e acessório equipado; restaura meta, tema, cronômetro, sons, avisos e modo gentil. A exclusão total exige APAGAR (DELETE em inglês), limpa histórico, perfil, preferências e cópia de recuperação interna, repõe matérias padrão e abre o onboarding. Backups exportados não são excluídos. As duas operações bloqueiam estudos ativos e restaurações pendentes, usam transação SQLite e o diário de arquivos existente e solicitam a sincronização de lembretes. Não constitui apagamento forense do dispositivo. Validar interface e cancelamento real dos lembretes em Android.
+
+## Prioridade essencial (0.1.20)
+Notificação Android de estudo usa cronômetro nativo, não uma postagem por segundo; depende da permissão, pode ser dispensada pelo Android e não garante execução após encerramento do processo. Etapas com duração expiram; Livre pode ficar visível até próxima abertura se o processo morrer. Pausa e término cancelam o aviso. Voltar navega entre abas visitadas e submenus sem recriar Foco. Humor é recalculado a partir do banco, sem exceção de felicidade no primeiro dia sem estudo. Validar APK e botão físico/gestual.

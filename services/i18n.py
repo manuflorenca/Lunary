@@ -346,3 +346,13 @@ CATALOG.update({"Anterior": "Previous", "Próxima": "Next", "Página": "Page"})
 
 # LUNARY_0120_MEDIUM
 CATALOG.update({'Pequenos passos': 'Little steps', 'Florescendo': 'Blooming', 'Órbita constante': 'Steady orbit', 'Universo de dedicação': 'Universe of dedication', 'Mestre do tempo': 'Time master', 'Exploradora do saber': 'Knowledge explorer', 'Chuva de estrelas': 'Star shower', 'Além da Lua': 'Beyond the Moon', 'Horizontes infinitos': 'Endless horizons', 'Uma jornada lunar': 'A lunar journey', '10 sessões de estudo': '10 study sessions', '25 horas estudadas': '25 hours studied', '14 dias consecutivos': '14 consecutive days', '30 dias consecutivos': '30 consecutive days', '25 focos Pomodoro completos': '25 completed Pomodoro focus sessions', '5 matérias estudadas': '5 subjects studied', '100 sessões de estudo': '100 study sessions', '250 horas estudadas': '250 hours studied', '500 horas estudadas': '500 hours studied', '1.000 horas estudadas': '1,000 hours studied', 'sessões': 'sessions', 'Instagram da desenvolvedora': 'Developer’s Instagram', 'Não foi possível abrir o Instagram. Procure por @manuflorenca.': 'Could not open Instagram. Search for @manuflorenca.'})
+
+# Lunary 0.1.20 — prioridade essencial
+CATALOG.update({
+    "Cronômetro de estudo": "Study timer",
+    "Estudo em andamento": "Study in progress",
+    "Sair do Lunary?": "Exit Lunary?",
+    "Você pode voltar quando quiser.": "You can come back anytime.",
+    "Sair": "Exit",
+    "Há um estudo em andamento. Use o botão Início do Android para minimizar o Lunary.": "A study is in progress. Use Android's Home button to minimize Lunary.",
+})

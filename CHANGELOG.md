@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.20 — Refinamento mobile (prioridade essencial, em testes)
+
+- Notificação silenciosa de cronômetro nativo Android (Livre crescente; Contínuo e Pomodoro regressivos), com ID separado, cancelada ao pausar/encerrar, e expiração nativa para etapas temporizadas. Não é serviço de primeiro plano; permissões e testes reais pendentes.
+- Botão voltar do Android usa confirmação da View e histórico das abas, sem recriar o cronômetro.
+- Luna sem estudos no primeiro dia não permanece feliz apenas pela regra de boas-vindas; humor calculado com histórico atualizado.
+
 ## 0.1.20 — Refinamento mobile (prioridade média, em testes)
 
 - Link do Instagram da desenvolvedora em Sobre o Lunary.

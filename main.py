@@ -109,6 +109,7 @@ async def main(page: ft.Page):
     statistics_period = "Semana"
     profile_section = None
     app_visible = False
+    tab_history = []
 
     def set_statistics_period(period):
         nonlocal statistics_period
@@ -182,6 +183,7 @@ async def main(page: ft.Page):
         i18n.LANGUAGE = i18n.saved_language()
         dark_enabled = load_dark_mode()
         statistics_period = "Semana"
+        tab_history.clear()
         alerts.request_stop_sound()
         alerts.set_running(False)
         ambient.preferences = read_ambient_preferences()
@@ -277,7 +279,7 @@ async def main(page: ft.Page):
         navigate(4)
 
     async def start_from_home(e):
-        navigate(1)
+        navigate(1, remember=True)
 
     # Tema salvo localmente. A troca não reinicia a sessão de foco.
     async def toggle_theme(e):
@@ -302,8 +304,15 @@ async def main(page: ft.Page):
     # Ampliaremos este conjunto à medida que migrarmos as outras telas.
     dark_ready_tabs = {0, 1, 2, 3, 4}
 
-    def navigate(index):
+    def navigate(index, remember=False):
         nonlocal current_index, profile_section
+        if remember and index != current_index:
+            if index == 0:
+                tab_history.clear()
+            elif index in tab_history:
+                del tab_history[tab_history.index(index):]
+            else:
+                tab_history.append(current_index)
         current_index = index
         profile_section = None
         content.padding = 0 if index == 0 else 24
@@ -370,13 +379,71 @@ async def main(page: ft.Page):
         # nem interfere no mixer de sons ambientes.
         if current_index == 1 and index != 1:
             alerts.request_stop_sound()
-        navigate(index)
+        navigate(index, remember=True)
 
     navbar = create_navbar(on_navigation_change)
+
+    async def android_back(e):
+        # Keep one root View and route back within the existing controls.
+        # This avoids rebuilding the running focus timer or its services.
+        view = e.control
+        if not app_visible:
+            await view.confirm_pop(True)
+            return
+        if profile_section is not None:
+            await view.confirm_pop(False)
+            navigate(4)
+            return
+        if current_index != 0:
+            await view.confirm_pop(False)
+            if current_index == 1:
+                alerts.request_stop_sound()
+            navigate(tab_history.pop() if tab_history else 0)
+            return
+        if study_active():
+            await view.confirm_pop(False)
+            page.show_dialog(ft.SnackBar(content=ft.Text(tr(
+                "Há um estudo em andamento. Use o botão Início do Android para minimizar o Lunary."
+            )), bgcolor=colors.PRIMARY))
+            return
+        # Resolve the pending platform request on either choice (or dismissal).
+        answered = False
+        async def answer(leave):
+            nonlocal answered
+            if answered:
+                return
+            answered = True
+            await view.confirm_pop(leave)
+        async def stay(event):
+            await answer(False)
+            page.pop_dialog()
+        async def leave(event):
+            nonlocal answered
+            if answered:
+                return
+            answered = True
+            # Close the dialog before allowing the underlying View to pop.
+            page.pop_dialog()
+            await view.confirm_pop(True)
+        async def dismissed(event):
+            await answer(False)
+        page.show_dialog(ft.AlertDialog(
+            modal=True, title=ft.Text(tr("Sair do Lunary?")),
+            content=ft.Text(tr("Você pode voltar quando quiser.")),
+            actions=[ft.TextButton(tr("Cancelar"), on_click=stay),
+                     ft.TextButton(tr("Sair"), on_click=leave)],
+            on_dismiss=dismissed,
+        ))
+
+    if alerts.native.supported and page.views:
+        root_view = page.views[0]
+        root_view.can_pop = False
+        root_view.on_confirm_pop = android_back
 
     def show_app():
         nonlocal current_index, profile_section, app_visible
         app_visible = True
+        tab_history.clear()
         current_index = 0
         profile_section = None
         page.controls.clear()

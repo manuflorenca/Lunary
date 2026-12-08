@@ -1138,6 +1138,22 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None):
         if alerts is not None:
 
             alerts.set_running(running)
+            if mobile_background:
+                # Keep the native notification independent of audio/phase alarms.
+                # Failure to look up a display name must not stop the timer.
+                name = ""
+                if running and subject_id is not None:
+                    try:
+                        name = get_subject_name(subject_id)
+                    except (sqlite3.Error, ValueError) as error:
+                        print("Lunary (matéria na notificação):", error)
+                target = phase_limit()
+                alerts.native.request_study_notification(
+                    running=running, mode=mode, subject=name,
+                    resting=phase_kind() in ("short", "long"),
+                    elapsed=timer.elapsed(),
+                    remaining=timer.remaining_seconds(target) if target is not None else None,
+                )
 
     def notify(message, rest=False):
 

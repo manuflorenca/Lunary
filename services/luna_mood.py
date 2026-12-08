@@ -161,8 +161,6 @@ def calculate(ctx, day, live_seconds=0, active=False):
         key = 'bravinha'
     elif absence >= 1 and last is not None and not ctx.gentle:
         key = 'triste'
-    elif last is None and day <= ctx.first_seen:
-        key = 'feliz'
     else:
         key = 'carente'
     return MoodState(MOODS[key], absence, progress)

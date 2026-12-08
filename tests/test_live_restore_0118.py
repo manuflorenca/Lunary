@@ -3,7 +3,7 @@ import ast
 from pathlib import Path
 from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, AsyncMock
 import sqlite3
 import sys
 
@@ -35,14 +35,16 @@ class Page:
         self.tasks.append((callback.__name__, task))
         return task
     def show_dialog(self, dialog): self.dialogs.append(dialog)
+    def pop_dialog(self): self.dialogs.pop()
 
 class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
-    async def setup_app(self):
+    async def setup_app(self, android=False):
         self.page = Page()
+        self.page.views = [NS(confirm_pop=AsyncMock())]
         self.state = NS(language='pt-BR', dark=False, completed=True, result=SUCCESS,
                         incomplete=False, active=False, fail_focus=False)
         self.i18n = NS(LANGUAGE='pt-BR', saved_language=lambda: self.state.language)
-        self.alerts = NS(native=NS(watch_reminders=lambda: None, supported=False),
+        self.alerts = NS(native=NS(watch_reminders=lambda: None, supported=android),
                          request_stop_sound=Mock(), set_running=Mock())
         self.ambient = NS(preferences={'old':True}, set_studying=Mock())
         self.focus_calls = []
@@ -79,6 +81,8 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
             home_view=home, profile_view=profile, menu_card=lambda *a:Control(),
             is_onboarding_completed=lambda:self.state.completed, restore_from_interface=restore,
             secondary_colors=lambda page:NS(SUCCESS='green',PRIMARY='purple'),
+            history_view=lambda page:Control(tag="history"),
+            statistics_view=lambda page,**kw:Control(tag="statistics"),
             backup_view=backup_view, onboarding_view=lambda page,**kw:Control(tag='onboarding',**kw))
         # Execute only the actual async main function, not imports or ft.run.
         tree=ast.parse((ROOT/'main.py').read_text(encoding='utf8'))
@@ -162,5 +166,36 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.page.controls[0].tag, 'onboarding')
         self.namespace['manage_data'].assert_called_once_with('delete', study_active=False, confirmation='APAGAR')
         self.assertIn('sync_backup_reminder', [name for name, _ in self.page.tasks])
+
+    async def test_android_back_from_submenu_and_tabs(self):
+        await self.setup_app(android=True)
+        view=self.page.views[0]
+        self.assertFalse(view.can_pop)
+        async def back(): await view.on_confirm_pop(NS(control=view))
+        await back(); self.assertEqual(self.content.content.tag,'profile')
+        await back(); self.assertEqual(self.content.content.tag,'home')
+        await self.navbar.on_change(NS(control=NS(selected_index=1)))
+        await self.navbar.on_change(NS(control=NS(selected_index=3)))
+        await self.navbar.on_change(NS(control=NS(selected_index=2)))
+        await back(); self.assertEqual(self.content.content.tag,'history')
+        await back(); self.assertEqual(self.content.content.tag,'focus')
+        await back(); self.assertEqual(self.content.content.tag,'home')
+        self.assertEqual(len(self.focus_calls),1)
+        self.assertEqual(view.confirm_pop.await_count,5)
+
+    async def test_android_back_home_confirmation_and_active_study(self):
+        await self.setup_app(android=True)
+        view=self.page.views[0]
+        async def back(): await view.on_confirm_pop(NS(control=view))
+        await back(); await back()
+        await back(); dialog=self.page.dialogs[-1]
+        await dialog.actions[0].on_click(None)
+        view.confirm_pop.assert_awaited_with(False)
+        await back(); dialog=self.page.dialogs[-1]
+        await dialog.actions[1].on_click(None)
+        view.confirm_pop.assert_awaited_with(True)
+        self.state.active=True
+        await back(); view.confirm_pop.assert_awaited_with(False)
+        self.assertIn('estudo em andamento',self.page.dialogs[-1].content.value)
 
 if __name__=='__main__': unittest.main()
