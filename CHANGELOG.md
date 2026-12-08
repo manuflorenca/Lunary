@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.20 — Refinamento mobile (prioridade média, em testes)
+
+- Link do Instagram da desenvolvedora em Sobre o Lunary.
+- Perfil mantém apenas o lápis para edição de nome e foto.
+- Dez novas conquistas, com variações das medalhas originais e traduções PT/EN. Recalculadas pelo histórico atual, sem migração de dados.
+- Próximas etapas: essenciais (notificação de foco, voltar Android e temperamento); altas (lembretes, animação, sons reais e backup).
+
 ## 0.1.19 — Segundo plano (etapa 4, em testes)
 
 - Android: checkpoint ao ocultar/reabrir, relógio monotônico que inclui suspensão quando disponível, atualizações visuais do cronômetro suspensas enquanto oculto e reconciliação no retorno. Fase limitada à duração planejada; se o processo morrer, apenas checkpoints gravados são recuperados.

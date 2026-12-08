@@ -13,6 +13,16 @@ BADGE_ART = {
     'Estudante dedicada': ('star', 'Estudo', 'tempo'),
     'Primeiro foco': ('first_focus', 'Foco', 'focos'),
     'Estrela lunar': ('stellar', 'Especiais', 'tempo'),
+    'Pequenos passos': ('steps_10', 'Estudo', 'sessões'),
+    'Florescendo': ('bloom_25', 'Estudo', 'tempo'),
+    'Órbita constante': ('orbit_14', 'Rotina', 'dias'),
+    'Universo de dedicação': ('universe_30', 'Rotina', 'dias'),
+    'Mestre do tempo': ('master_25', 'Foco', 'focos'),
+    'Exploradora do saber': ('explorer_5', 'Estudo', 'matérias'),
+    'Chuva de estrelas': ('shower_100', 'Estudo', 'sessões'),
+    'Além da Lua': ('beyond_250', 'Especiais', 'tempo'),
+    'Horizontes infinitos': ('horizons_500', 'Especiais', 'tempo'),
+    'Uma jornada lunar': ('journey_1000', 'Especiais', 'tempo'),
 }
 CATEGORIES = ('Todas', 'Estudo', 'Rotina', 'Foco', 'Especiais')
 

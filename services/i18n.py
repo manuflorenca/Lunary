@@ -90,7 +90,7 @@ PATTERNS = [
     (r'([0-9]+[hms](?: [0-9]+[hms])*) de ([0-9]+[hms](?: [0-9]+[hms])*)', '{0} of {1}'),
     (r'(Seg|Ter|Qua|Qui|Sex|Sáb|Dom|Jan|Fev|Mar|Abr|Mai|Jun|Jul|Ago|Set|Out|Nov|Dez)([ :·].+)', '{0}{1}'),
     (r'O total do dia não pode passar de 24h\. Restam (.+) nessa data\.', 'The daily total cannot exceed 24h. {0} remains on that date.'),
-    (r'(\d+)/(\d+) (sessão|dias|matérias|focos)', '{0}/{1} {2}'),
+    (r'(\d+)/(\d+) (sessões|sessão|dias|matérias|focos)', '{0}/{1} {2}'),
     (r'(\d+) de (\d+) (.+)', '{0} of {1} {2}'),
 ]
 _PATTERNS = [(re.compile(p), replacement) for p, replacement in PATTERNS]
@@ -343,3 +343,6 @@ CATALOG.update({
 
 # Paginação do histórico (0.1.19).
 CATALOG.update({"Anterior": "Previous", "Próxima": "Next", "Página": "Page"})
+
+# LUNARY_0120_MEDIUM
+CATALOG.update({'Pequenos passos': 'Little steps', 'Florescendo': 'Blooming', 'Órbita constante': 'Steady orbit', 'Universo de dedicação': 'Universe of dedication', 'Mestre do tempo': 'Time master', 'Exploradora do saber': 'Knowledge explorer', 'Chuva de estrelas': 'Star shower', 'Além da Lua': 'Beyond the Moon', 'Horizontes infinitos': 'Endless horizons', 'Uma jornada lunar': 'A lunar journey', '10 sessões de estudo': '10 study sessions', '25 horas estudadas': '25 hours studied', '14 dias consecutivos': '14 consecutive days', '30 dias consecutivos': '30 consecutive days', '25 focos Pomodoro completos': '25 completed Pomodoro focus sessions', '5 matérias estudadas': '5 subjects studied', '100 sessões de estudo': '100 study sessions', '250 horas estudadas': '250 hours studied', '500 horas estudadas': '500 hours studied', '1.000 horas estudadas': '1,000 hours studied', 'sessões': 'sessions', 'Instagram da desenvolvedora': 'Developer’s Instagram', 'Não foi possível abrir o Instagram. Procure por @manuflorenca.': 'Could not open Instagram. Search for @manuflorenca.'})

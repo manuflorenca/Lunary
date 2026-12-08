@@ -198,6 +198,16 @@ def calculate_achievements(sessions):
             total,
             360000,
         ),
+        ('Pequenos passos', '10 sessões de estudo', '🐾', count, 10),
+        ('Florescendo', '25 horas estudadas', '🌷', total, 90000),
+        ('Órbita constante', '14 dias consecutivos', '🪐', streak, 14),
+        ('Universo de dedicação', '30 dias consecutivos', '🌌', streak, 30),
+        ('Mestre do tempo', '25 focos Pomodoro completos', '⏳', pomodoros, 25),
+        ('Exploradora do saber', '5 matérias estudadas', '📖', subjects, 5),
+        ('Chuva de estrelas', '100 sessões de estudo', '☄️', count, 100),
+        ('Além da Lua', '250 horas estudadas', '💫', total, 900000),
+        ('Horizontes infinitos', '500 horas estudadas', '🔭', total, 1800000),
+        ('Uma jornada lunar', '1.000 horas estudadas', '🌙', total, 3600000),
     ]
 
     return {

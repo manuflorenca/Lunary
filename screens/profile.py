@@ -407,11 +407,8 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
             ft.Container(left=0, right=0, bottom=0, height=65,
                          content=ft.Image(src="brand/lunary_clouds.png", fit=ft.BoxFit.FILL, opacity=.18 if _theme_dark else .65)),
             ft.Container(left=0, right=0, top=0, height=172, alignment=ft.Alignment.CENTER,
-                on_click=edit_profile, content=ft.Stack(width=144, height=144,
-                    alignment=ft.Alignment.CENTER, controls=[portrait,
-                        ft.Container(right=2, bottom=2, width=35, height=35,
-                            bgcolor=PURPLE, border_radius=20, alignment=ft.Alignment.CENTER,
-                            content=ft.Icon(ft.Icons.CAMERA_ALT_OUTLINED, size=18, color=_button_ink()))])),
+                content=ft.Stack(width=144, height=144,
+                    alignment=ft.Alignment.CENTER, controls=[portrait])),
             ft.Container(top=5, right=5, content=ft.IconButton(
                 icon=ft.Icons.EDIT_OUTLINED, icon_color=DEEP_PURPLE,
                 tooltip=tr("Editar perfil"), on_click=edit_profile)),
@@ -422,7 +419,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
             ft.Container(padding=14, content=ft.Column(spacing=5,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
                     profile_name, note("Minha jornada de estudos", 13, PURPLE),
-                    ft.TextButton(tr("Editar perfil"), on_click=edit_profile), saved_message])),
+                    saved_message])),
         ], spacing=0))
 
     next_level = journey["next_level"]

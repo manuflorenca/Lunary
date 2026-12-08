@@ -315,6 +315,19 @@ def preferences_view(
         ])
 
     def about_card():
+        link_feedback = ft.Text('', color=colors.TEXT_SECONDARY, size=12, visible=False)
+
+        async def open_instagram(e):
+            try:
+                opened = await ft.UrlLauncher().launch_url('https://www.instagram.com/manuflorenca/')
+                if opened is False:
+                    raise RuntimeError('URL not opened')
+                link_feedback.visible = False
+            except Exception:
+                link_feedback.value = tr('Não foi possível abrir o Instagram. Procure por @manuflorenca.')
+                link_feedback.visible = True
+            page.update()
+
         return card([
             ft.Container(alignment=ft.Alignment.CENTER, content=ft.Image(
                 src='luna/luna_idle.webp', width=100, height=100, fit=ft.BoxFit.CONTAIN,
@@ -328,6 +341,9 @@ def preferences_view(
             ft.Divider(color=colors.SECONDARY),
             section_title('Desenvolvimento'),
             ft.Text('Manu Florença', color=colors.TEXT_PRIMARY),
+            ft.TextButton('@manuflorenca', icon=ft.Icons.OPEN_IN_NEW, on_click=open_instagram,
+                          tooltip=tr('Instagram da desenvolvedora')),
+            link_feedback,
             ft.Text(tr('Desenvolvido com dedicação, criatividade e muitas estrelinhas.'),
                     color=colors.TEXT_SECONDARY, size=12),
             section_title('Privacidade'),
