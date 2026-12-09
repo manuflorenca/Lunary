@@ -1,5 +1,12 @@
 # Changelog
 
+## Fase avançada de otimização (em revisão)
+
+- Menos 701.544 bytes nos recursos, preservando RGBA e tempos de animação.
+- Consultas resumidas para conquistas e humor, importação tardia do Pillow e JSON de backup compacto.
+- Mocks portáveis de relógio, análise de APK e variantes isoladas OGG, FLAC e WebP para teste.
+- Medidas do APK experimental e benchmarks em [Relatório avançado](docs/RELATORIO_OTIMIZACAO_AVANCADA.md).
+
 ## Otimização — etapa 3 experimental
 
 - Adicionado modo de teste OGG a ser preparado somente em clone separado, mais instruções PowerShell para testar no Windows e gerar APK ARM64.

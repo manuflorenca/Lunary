@@ -1,5 +1,7 @@
 # Relatório de auditoria e otimização
 
+O APK experimental publicado posteriormente e as medições da fase seguinte estão no [relatório avançado](RELATORIO_OTIMIZACAO_AVANCADA.md).
+
 ## Etapa 2 — otimizações implementadas
 
 Trabalho realizado na branch `otimizacao-pre-beta`, baseada no commit da auditoria inicial. `main` e `backup-0.1.20-pre-codex` permaneceram intactas. Não havia APK nem AAB no checkout.
