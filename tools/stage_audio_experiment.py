@@ -1,4 +1,4 @@
-"""Stage a clean OGG-only test app from the committed optimization branch."""
+"""Prepare a separate Lunary app with one audio codec and optional WebP candidates."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BRANCH = "otimizacao-pre-beta"
 
 
-def stage(destination, codec="ogg"):
+def stage(destination, codec="ogg", candidates=None):
     if destination.exists():
         raise ValueError("Choose a new destination")
     branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=ROOT, text=True).strip()
@@ -36,6 +36,11 @@ def stage(destination, codec="ogg"):
                     if codec == "ogg" and path.suffix == ".ogg":
                         (app / "assets/sounds" / path.name).write_bytes(source.read(name))
                     continue
+                if candidates and path.suffix == ".webp" and path.parts[0] == "assets":
+                    sample = candidates / path.relative_to("assets")
+                    if sample.stat().st_size < source.getinfo(name).file_size:
+                        (app / path).write_bytes(sample.read_bytes())
+                        continue
                 source.extract(name, app)
         for module, names in [("ambient", ("rain", "night", "luna")), ("alerts", ("lunary_alarm", "lunary_rest_alarm"))]:
             file = app / "services" / (module + ".py")
@@ -52,5 +57,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--codec", choices=("ogg", "flac"), default="ogg")
+    parser.add_argument("--candidates", type=Path, help="Output of rank_animations.py")
     args = parser.parse_args()
-    stage(args.destination.resolve(), args.codec)
+    stage(args.destination.resolve(), args.codec, args.candidates)
