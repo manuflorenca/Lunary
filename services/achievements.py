@@ -1,7 +1,9 @@
 
 from datetime import date, timedelta
 
-from services.database import get_sessions
+from contextlib import closing
+
+from services.database import get_connection
 
 
 # ==========================
@@ -78,6 +80,10 @@ def calculate_achievements(sessions):
         and s["completed"] == 1
     )
 
+    return _journey(total, count, streak, subjects, pomodoros)
+
+
+def _journey(total, count, streak, subjects, pomodoros):
     # Identificar nível atual
 
     level_index = max(
@@ -249,6 +255,19 @@ def calculate_achievements(sessions):
 
 def get_achievements():
 
-    return calculate_achievements(
-        get_sessions()
-    )
+    with closing(get_connection()) as db:
+        db.execute("BEGIN")
+        count, pomodoros = db.execute("""
+            SELECT COUNT(*), COUNT(CASE WHEN mode='Pomodoro' AND completed=1 THEN 1 END)
+            FROM study_sessions
+        """).fetchone()
+        # Os totais e datas pertencem ao mesmo snapshot que os contadores.
+        daily = db.execute("SELECT study_date, SUM(duration) FROM study_sessions GROUP BY study_date")
+        days = []
+        total = 0
+        for day, duration in daily:
+            days.append(date.fromisoformat(day))
+            total += duration
+        subjects = {row[0].strip().casefold() for row in
+                    db.execute("SELECT DISTINCT subject FROM study_sessions")}
+    return _journey(total, count, longest_streak(days), len(subjects), pomodoros)
