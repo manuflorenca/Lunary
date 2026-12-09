@@ -1,5 +1,12 @@
 # Changelog
 
+## Otimização — etapa 2
+
+- Recompressão sem perdas de 45 PNGs, preservando pixel a pixel, com economia de 284.347 bytes nos assets.
+- Protótipos OGG de áudio separados dos recursos usados pelo app, sem substituir WAVs.
+- Adicionado analisador de APK/AAB e documentação PowerShell para builds e inspeção Android.
+- Suíte aprovada com 109 testes. Builds e reprodução em aparelhos reais permanecem pendentes.
+
 ## Auditoria de otimização — etapa inicial
 
 - Registrado diagnóstico e métricas do checkout em `docs/RELATORIO_OTIMIZACAO.md`.
