@@ -19,7 +19,7 @@ New-Item -ItemType Directory -Force -Path $assetDir | Out-Null
 Get-ChildItem -Path $prototypeDir -Filter '*.ogg' | Copy-Item -Destination $assetDir -Force
 
 $ambientPath = Join-Path $repo 'services\ambient.py'
-$ambient = Get-Content -Raw $ambientPath
+$ambient = Get-Content -Raw -Encoding UTF8 $ambientPath
 foreach ($name in @('rain', 'night', 'luna')) {
     if (-not $ambient.Contains("`"$name.wav`"") -and
         -not $ambient.Contains("`"experimental/$name.ogg`"")) {
@@ -30,7 +30,7 @@ foreach ($name in @('rain', 'night', 'luna')) {
 [System.IO.File]::WriteAllText($ambientPath, $ambient, [System.Text.UTF8Encoding]::new($false))
 
 $alertsPath = Join-Path $repo 'services\alerts.py'
-$alerts = Get-Content -Raw $alertsPath
+$alerts = Get-Content -Raw -Encoding UTF8 $alertsPath
 if (-not $alerts.Contains('sounds/lunary_alarm.wav') -and
     -not $alerts.Contains('sounds/experimental/lunary_alarm.ogg')) {
     throw 'Could not find the expected focus alarm source.'
