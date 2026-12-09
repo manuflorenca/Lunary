@@ -35,6 +35,7 @@ def run():
             ("estatísticas/gráfico", statistics.get_statistics),
             ("conquistas/início", achievements.get_achievements),
             ("totais diários", database.get_daily_totals),
+            ("resumo humor", lambda: database.get_mood_totals(date.today())),
             ("backup", backup.export_backup),
         ]:
             start = perf_counter()

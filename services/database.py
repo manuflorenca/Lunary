@@ -136,6 +136,20 @@ def get_sessions():
     return [dict(session) for session in sessions]
 
 
+def get_mood_totals(day):
+    """Somente hoje e o último dia estudado são relevantes ao humor atual."""
+    with closing(get_connection()) as db:
+        prior, seconds = db.execute("""
+            SELECT (SELECT MAX(study_date) FROM study_sessions WHERE study_date < ?),
+                   (SELECT COALESCE(SUM(duration), 0) FROM study_sessions WHERE study_date = ?)
+        """, (day.isoformat(), day.isoformat())).fetchone()
+    totals = {day.isoformat(): seconds}
+    if prior is not None:
+        # calculate só consulta se o dia anterior teve tempo positivo.
+        totals[prior] = 1
+    return totals
+
+
 def get_daily_totals():
     """Resume o histórico por dia para calcular o temperamento da Luna."""
     with closing(get_connection()) as connection:
