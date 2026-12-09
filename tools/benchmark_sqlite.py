@@ -45,6 +45,7 @@ def run():
                 continue
             print(size, name, round((perf_counter()-start)*1000, 2), flush=True)
             if name == "backup":
+                print(size, "backup_bytes", len(result))
                 start = perf_counter()
                 backup.stage_restore(result)
                 backup.apply_pending_restore()

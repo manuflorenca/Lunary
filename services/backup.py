@@ -445,7 +445,7 @@ def snapshot(db):
     raw = json.dumps(
         document,
         ensure_ascii=False,
-        indent=2,
+        separators=(",", ":"),
     ).encode("utf-8")
 
     decode_backup(raw)
