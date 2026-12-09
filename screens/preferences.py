@@ -12,6 +12,8 @@ import sqlite3
 import flet as ft
 from datetime import time
 from services.version import APP_VERSION
+from services import i18n
+from services.privacy import privacy_controls
 
 from styles import colors
 
@@ -349,8 +351,7 @@ def preferences_view(
             section_title('Privacidade'),
             ft.Text(tr('Suas preferências e seus registros de estudo ficam armazenados localmente.'),
                     color=colors.TEXT_SECONDARY, size=12),
-            ft.Text(tr('A política de privacidade pública e o contato de suporte serão disponibilizados antes do lançamento.'),
-                    color=colors.TEXT_SECONDARY, size=12),
+            *privacy_controls(ft, page, colors, i18n.LANGUAGE),
             section_title('Créditos'),
             ft.Text('Python · Flet · SQLite · Pillow', color=colors.TEXT_SECONDARY, size=12),
         ])
