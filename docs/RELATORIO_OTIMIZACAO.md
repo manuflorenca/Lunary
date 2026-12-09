@@ -9,7 +9,7 @@ Foi aplicada recompressão PNG sem perdas a 45 imagens. Dimensões, modo de cor 
 ## Diagnóstico inicial
 
 - `pyproject.toml` declara quatro dependências diretas: Flet, Flet Audio, Flet Notifications e Pillow. As três extensões Flet estão fixadas na mesma versão do Flet.
-- `requirements.txt` contém 56 linhas de dependências fixadas, aparentemente incluindo ferramentas de desenvolvimento e dependências transitivas. O fluxo de compilação deve ser confirmado antes de alterar esse arquivo, pois a configuração de empacotamento está em `pyproject.toml`.
+- `requirements.txt` contém 56 linhas fixadas que incluem ferramentas CLI/build e runtimes desktop/web além das dependências transitivas. O pacote de produção é definido pelos quatro itens de `project.dependencies` em `pyproject.toml`.
 - `assets` ocupa 37.183.067 bytes (aproximadamente 35,5 MiB) em 115 arquivos. A pasta `assets/accessories` ocupa 21.964.058 bytes, `assets/sounds` 7.347.546 bytes e `assets/luna` 4.428.564 bytes. Há também 25 medalhas/conquistas, 7 arquivos de marca e 2 arquivos de fonte/licença.
 - Não foram encontrados arquivos de assets idênticos por SHA-256. A repetição entre acessórios é estrutural, com arquivos correspondentes a vários estados da mascote, e não duplicação binária simples.
 - Os cinco WAV são mono, 22.050 Hz, 16 bits. Durações: `luna.wav` 23,7 s, dois alarmes 60 s, `night.wav` 11 s e `rain.wav` 11,9 s. Conversão de formato exige validação no Flet Audio em Android e Windows e comparação auditiva dos loops.
@@ -23,6 +23,7 @@ Foi aplicada recompressão PNG sem perdas a 45 imagens. Dimensões, modo de cor 
 - `tools/analyze_android_artifact.py` analisa entradas, tamanhos por pasta e segmentos ELF `PT_LOAD` das bibliotecas `.so` em APK/AAB.
 - `tests/test_android_artifact.py` testa os principais caminhos do analisador.
 - `docs/ANDROID_BUILD_WINDOWS.md` registra comandos PowerShell de build e análise.
+- `docs/ASSET_INVENTORY.csv` registra formato, dimensões, quadros, modo, transparência e tamanhos antes/depois para os 73 arquivos em `assets/accessories` e `assets/luna`.
 - `docs/RELATORIO_OTIMIZACAO.md` e `CHANGELOG.md` documentam os resultados.
 
 ## Recursos, dependências e arquitetura
@@ -31,7 +32,7 @@ Nenhum asset foi removido. A recompressão alterou a codificação de 45 PNGs, p
 
 Os protótipos OGG mantêm as durações WAV. Tamanhos WAV → OGG: `luna.wav` 1.045.294 → 16.740 bytes, alarme 2.646.044 → 58.635 bytes, alarme de descanso 2.646.044 → 71.806 bytes, `night.wav` 485.144 → 65.552 bytes e `rain.wav` 525.020 → 70.302 bytes. O conjunto protótipo ocupa 283.035 bytes de áudio contra 7.347.546 bytes, 96,1% menos em tamanho. São arquivos com perdas e a medição não atesta qualidade auditiva nem compatibilidade com Flet Audio. Os WAV originais continuam em produção.
 
-O Flet CLI 1.1.4 foi instalado apenas em `/tmp` para inspeção. Ele declara Flutter 3.47.9, resolve dependências de runtime de `project.dependencies` em `pyproject.toml` e oferece `tool.flet.app.exclude`/`include` e flags equivalentes. `requirements.txt` continua com versões fixadas do ambiente de instalação. Não foram criadas exclusões porque nenhum caminho de produção foi comprovado desnecessário e nenhuma dependência foi removida.
+O Flet CLI 1.1.4 foi instalado apenas em `/tmp` para inspeção. Ele declara Flutter 3.47.9 e oferece `tool.flet.app.exclude`/`include` e flags equivalentes. O pacote `flet` requer `httpx`, `oauthlib`, `repath` e `msgpack` além das integrações opcionais CLI, Web e desktop. O pacote CLI requer `flet`, `flet-platform-assets`, `watchdog`, `packaging`, `qrcode`, `cookiecutter` e suas transitivas. As extensões `flet-audio`, `flet-notifications` e Pillow seguem declaradas diretamente pelo app. `requirements.txt` contém 56 pins, inclusive CLI/build, runtimes desktop/web e dependências transitivas. A CLI resolve as dependências de runtime do `project.dependencies` em `pyproject.toml`; manter essa lista de instalação não as empacota automaticamente como dependências do app. Não foram removidas linhas sem conhecer o fluxo local de desenvolvimento/CI e não foram criadas exclusões de arquivos de produção sem prova de que são dispensáveis.
 
 As animações com acessórios foram inspecionadas e possuem 6 a 17 quadros. Não foram fundidas com uma animação base compartilhada, pois o novo método pode alterar alinhamento, transparência e fluidez e não há renderização de dispositivo para validar.
 
