@@ -1,5 +1,12 @@
 # Changelog
 
+## Otimização — etapa 3 experimental
+
+- Adicionado modo de teste OGG a ser preparado somente em clone separado, mais instruções PowerShell para testar no Windows e gerar APK ARM64.
+- Dois protótipos WebP q90 com medições de transparência, duração e erro de cor, e protótipo visual de camadas Luna/acessório.
+- Excluídos `docs`, `tests`, `tools` e `experiments` do pacote Flet por configuração suportada; `assets` segue incluído.
+- Corrigida a soma inicial dos assets e adicionados testes para a exclusão de distribuição.
+
 ## Otimização — etapa 2
 
 - Recompressão sem perdas de 45 PNGs, preservando pixel a pixel, com economia de 284.347 bytes nos assets.
