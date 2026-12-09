@@ -1,5 +1,10 @@
 # Changelog
 
+## Auditoria de otimização — etapa inicial
+
+- Registrado diagnóstico e métricas do checkout em `docs/RELATORIO_OTIMIZACAO.md`.
+- Suíte automatizada aprovada com dados temporários; builds Android, medições em dispositivo e otimizações de mídia/dependências seguem pendentes de validação.
+
 ## 0.1.20 — Prioridade alta (parte 1, em testes)
 
 - Lembrete Android sugerido às 19h na primeira abertura após onboarding/atualização, com permissão do sistema e respeito a escolhas posteriores.
