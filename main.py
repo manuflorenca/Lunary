@@ -41,6 +41,7 @@ from services.backup import apply_pending_restore, restore_incomplete, restore_f
 from services.data_management import manage_data, RESET_SUCCESS, DELETE_SUCCESS, INCOMPLETE
 from services import i18n
 from services.alerts import AlertService
+from services.ads import StudyAds
 from services.ambient import AmbientSounds, read_preferences as read_ambient_preferences
 from services.settings import init_settings, is_onboarding_completed
 
@@ -127,9 +128,11 @@ async def main(page: ft.Page):
                 content.content = wardrobe_view(page, on_back=back_to_profile)
                 page.update()
 
+    study_ads = StudyAds(page)
     ambient = AmbientSounds(page)
     focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active = focus_view(
         page, on_saved=refresh_study_data, alerts=alerts, ambient=ambient,
+            ads=study_ads, focus_visible=lambda: app_visible and current_index == 1,
     )
 
     # Seções do perfil: assinaturas originais preservadas.
@@ -190,6 +193,7 @@ async def main(page: ft.Page):
         ambient.set_studying(False)
         focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active = focus_view(
             page, on_saved=refresh_study_data, alerts=alerts, ambient=ambient,
+            ads=study_ads, focus_visible=lambda: app_visible and current_index == 1,
         )
         for destination, label in zip(navbar.destinations, ("Início", "Foco", "Dados", "Histórico", "Perfil")):
             destination.label = tr(label)

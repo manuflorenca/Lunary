@@ -76,6 +76,7 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
             recover_interrupted=lambda:0, apply_pending_restore=lambda:None,
             restore_incomplete=lambda:self.state.incomplete, i18n=self.i18n,
             load_dark_mode=lambda:self.state.dark, AlertService=lambda page:self.alerts,
+            StudyAds=Mock(return_value=NS(supported=False, allowed=False)),
             AmbientSounds=Mock(return_value=self.ambient), read_ambient_preferences=lambda:{'restored':True},
             focus_view=focus, create_navbar=navbar, apply_appearance=appearance,
             home_view=home, profile_view=profile, menu_card=lambda *a:Control(),
@@ -117,6 +118,8 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.focus_calls[0]['ambient'],self.focus_calls[1]['ambient'])
         self.assertIs(self.focus_calls[0]['alerts'],self.focus_calls[1]['alerts'])
         self.namespace['AmbientSounds'].assert_called_once()
+        self.namespace['StudyAds'].assert_called_once()
+        self.assertIs(self.focus_calls[0]['ads'], self.focus_calls[1]['ads'])
         self.assertFalse(self.page.tasks[0][1].cancel.called)
         self.assertIn('sync_backup_reminder',[name for name,_ in self.page.tasks])
         self.assertEqual(self.page.dialogs[-1].content.value,'EN:'+SUCCESS)

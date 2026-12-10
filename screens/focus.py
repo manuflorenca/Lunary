@@ -83,7 +83,7 @@ def is_night_time():
 # TELA DE FOCO
 # ==========================
 
-def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None):
+def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None, focus_visible=None):
     live = LiveTranslations()
 
     def cozy_title(text, size=20, color=PURPLE):
@@ -897,7 +897,83 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None):
     # ATUALIZAR INTERFACE
     # ==========================
 
+    banner_slot = ft.Container(
+        visible=False,
+        alignment=ft.Alignment.CENTER,
+    )
+
+    preparing_ads = False
+    banner_failed = False
+
+    def ads_idle():
+        return (
+            ads is not None
+            and ads.supported
+            and focus_visible is not None
+            and focus_visible()
+            and not active
+            and pending is None
+            and not continuous_finished
+            and not background
+            and (page.width or 0) >= 368
+        )
+
+    async def banner_error(e):
+        nonlocal banner_failed
+
+        if banner_slot.content is e.control:
+            banner_failed = True
+            sync_banner()
+            if focus_visible():
+                page.update()
+
+    async def prepare_test_ads(e):
+        nonlocal preparing_ads, banner_failed
+
+        if preparing_ads or not ads_idle():
+            return
+
+        preparing_ads = True
+        banner_failed = False
+        sync_banner()
+        page.update()
+
+        try:
+            await ads.prepare(can_present=ads_idle)
+        finally:
+            preparing_ads = False
+            sync_banner()
+
+            if focus_visible():
+                page.update()
+
+    ad_test_button = ft.TextButton(
+        "AdMob - Teste / Test",
+        on_click=prepare_test_ads,
+    )
+
+    def sync_banner():
+        if not ads_idle() or banner_failed:
+            banner_slot.visible = False
+            banner_slot.content = None
+            return
+
+        if not ads.allowed:
+            ad_test_button.disabled = preparing_ads
+            banner_slot.content = ad_test_button
+        elif banner_slot.content is None or banner_slot.content is ad_test_button:
+            try:
+                banner_slot.content = ads.new_banner(
+                    on_error=banner_error,
+                )
+            except Exception:
+                banner_slot.content = None
+
+        banner_slot.visible = banner_slot.content is not None
+
     def render():
+        sync_banner()
+
 
         kind = phase_kind()
 
@@ -2166,6 +2242,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None):
             settings_card,
 
             ft.Container(height=8),
+
+            banner_slot,
+
+            ft.Container(height=16),
         ],
     )
 
