@@ -1,4 +1,6 @@
 import logging
+from datetime import date
+from time import monotonic
 import flet as ft
 
 logger = logging.getLogger(__name__)
@@ -13,6 +15,13 @@ class StudyAds:
         self.page = page
         self.allowed = False
         self.consent = None
+        self.interstitial = None
+        self.interstitial_loaded = False
+        self.interstitial_showing = False
+        self.last_ad = float("-inf")
+        self.last_load = float("-inf")
+        self.ads_today = 0
+        self.ad_day = date.today()
 
         self.supported = (
             not page.web
@@ -72,3 +81,97 @@ class StudyAds:
             unit_id=TEST_INTERSTITIAL_ID,
             **events,
         )
+
+
+    def discard_interstitial(self, ad):
+        if self.interstitial is not ad:
+            return
+
+        self.interstitial = None
+        self.interstitial_loaded = False
+        self.interstitial_showing = False
+
+        try:
+            if ad in self.page.services:
+                self.page.services.remove(ad)
+                self.page.update()
+        except Exception:
+            logger.exception("AdMob cleanup failed")
+
+    def preload_interstitial(self):
+        if not self.supported or not self.allowed:
+            return
+
+        if self.interstitial is not None:
+            return
+
+        if monotonic() - self.last_load < 30:
+            return
+
+        self.last_load = monotonic()
+
+        async def loaded(e):
+            if self.interstitial is e.control:
+                self.interstitial_loaded = True
+                print("AdMob: interstitial loaded")
+
+        async def error(e):
+            print("AdMob: interstitial error", e.data)
+            self.discard_interstitial(e.control)
+
+        async def closed(e):
+            print("AdMob: interstitial closed")
+            self.discard_interstitial(e.control)
+
+        try:
+            ad = self.new_interstitial(
+                on_load=loaded,
+                on_error=error,
+                on_close=closed,
+            )
+
+            self.interstitial = ad
+            self.page.services.append(ad)
+            self.page.update()
+
+        except Exception:
+            self.discard_interstitial(self.interstitial)
+            logger.exception("AdMob preload failed")
+
+    def can_offer_interstitial(self, seconds):
+        if self.ad_day != date.today():
+            self.ad_day = date.today()
+            self.ads_today = 0
+
+        return (
+            self.supported
+            and self.allowed
+            and self.interstitial_loaded
+            and not self.interstitial_showing
+            and self.interstitial is not None
+            and seconds >= 60
+            and monotonic() - self.last_ad >= 900
+            and self.ads_today < 5
+        )
+
+    async def show_interstitial(self, seconds, can_present):
+        if not can_present():
+            return False
+
+        if not self.can_offer_interstitial(seconds):
+            return False
+
+        ad = self.interstitial
+
+        self.interstitial_loaded = False
+        self.interstitial_showing = True
+        self.last_ad = monotonic()
+        self.ads_today += 1
+
+        try:
+            await ad.show()
+            return True
+        except Exception:
+            self.discard_interstitial(ad)
+            logger.exception("AdMob show failed")
+            return False

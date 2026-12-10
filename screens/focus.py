@@ -133,6 +133,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     settings_open = False
     continuous_finished = False
 
+    ad_session_seconds = 0
+    ad_completion_seconds = 0
+
     expression = "default"
     motion_tick = 0
     last_night = None
@@ -914,6 +917,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             and not active
             and pending is None
             and not continuous_finished
+            and not ad_completion_seconds
             and not background
             and (page.width or 0) >= 368
         )
@@ -940,6 +944,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         try:
             await ads.prepare(can_present=ads_idle)
+            if ads_idle() and ads.allowed:
+                ads.preload_interstitial()
         finally:
             preparing_ads = False
             sync_banner()
@@ -951,6 +957,35 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         "AdMob - Teste / Test",
         on_click=prepare_test_ads,
     )
+
+    def can_present_ad():
+        return (
+            ads is not None
+            and ads.supported
+            and ads.allowed
+            and focus_visible is not None
+            and focus_visible()
+            and not active
+            and pending is None
+            and recovery_id is None
+            and not background
+            and not preparing_ads
+        )
+
+    async def present_completed_ad(seconds):
+        if seconds <= 0 or not can_present_ad():
+            return
+
+        if not ads.can_offer_interstitial(seconds):
+            return
+
+        try:
+            if alerts is not None:
+                await alerts.stop_sound()
+
+            await ads.show_interstitial(seconds, can_present_ad)
+        except Exception as error:
+            print("AdMob:", error)
 
     def sync_banner():
         if not ads_idle() or banner_failed:
@@ -1137,7 +1172,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             label = "Tentar salvar novamente"
             icon = ft.Icons.REFRESH
 
-        elif mode == "Contínuo" and continuous_finished:
+        elif continuous_finished or ad_completion_seconds:
 
             label = "Concluir sessão"
             icon = ft.Icons.CHECK
@@ -1176,7 +1211,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         start_icon.name = icon
 
         start_button.disabled = (
-            not active and not selected_subject and not continuous_finished
+            not active and not selected_subject and not continuous_finished and not ad_completion_seconds
         )
 
         start_button.bgcolor = (
@@ -1247,6 +1282,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     # ==========================
 
     async def change_mode(new_mode):
+        nonlocal ad_completion_seconds
 
         nonlocal mode
         nonlocal settings_open
@@ -1258,6 +1294,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         if alerts is not None:
             alerts.request_stop_sound()
 
+        ad_completion_seconds = 0
         continuous_finished = False
         mode = new_mode
         settings_open = False
@@ -1291,6 +1328,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     # ==========================
 
     def finish_phase(action="advance"):
+        nonlocal ad_session_seconds
+        nonlocal ad_completion_seconds
 
         nonlocal active
         nonlocal cycle
@@ -1363,6 +1402,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 page.update()
 
                 return
+
+        if saved:
+            ad_session_seconds += elapsed
 
         pending = None
 
@@ -1447,7 +1489,18 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                     "Vamos continuar quando quiser.",
                 )
 
+        finished_ad_seconds = 0
+
         if not active:
+            finished_ad_seconds = ad_session_seconds
+            ad_session_seconds = 0
+
+            if (
+                action == "advance"
+                and can_present_ad()
+                and ads.can_offer_interstitial(finished_ad_seconds)
+            ):
+                ad_completion_seconds = finished_ad_seconds
 
             refresh_subjects()
 
@@ -1480,8 +1533,15 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                     "Descanso concluído! Vamos continuar?", rest=True
                 )
 
+        celebrated = False
+
         if saved:
-            celebrate_new(page, before_achievement)
+            celebrated = celebrate_new(page, before_achievement)
+
+        if action == "end" and not celebrated:
+            return finished_ad_seconds
+
+        return 0
 
     # ==========================
     # LOOP DO CRONÔMETRO
@@ -1555,6 +1615,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     # ==========================
 
     async def toggle_timer(e):
+        nonlocal ad_session_seconds
+        nonlocal ad_completion_seconds
 
         nonlocal active
         nonlocal cycle
@@ -1567,7 +1629,12 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         # A sessão já foi registrada na conclusão natural. Este toque só
         # reconhece o aviso, sem iniciar outro estudo ou gravar novamente.
-        if mode == "Contínuo" and continuous_finished:
+        if ads is not None and getattr(ads, "interstitial_showing", False):
+            return
+
+        if continuous_finished or ad_completion_seconds:
+            seconds = ad_completion_seconds
+            ad_completion_seconds = 0
             continuous_finished = False
             if alerts is not None:
                 alerts.request_stop_sound()
@@ -1575,6 +1642,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             set_luna("default", "Vamos focar juntinhos?")
             render()
             page.update()
+            await present_completed_ad(seconds)
             return
 
         if pending is not None:
@@ -1623,6 +1691,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         new_session = not active
         if not active:
+            ad_session_seconds = 0
+            ad_completion_seconds = 0
+
+            if ads is not None and ads.supported and ads.allowed:
+                ads.preload_interstitial()
 
             if not selected_subject:
                 return
@@ -1711,7 +1784,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
             if alerts is not None:
                 alerts.request_stop_sound()
-            finish_phase("end")
+            seconds = finish_phase("end")
+            if seconds:
+                await present_completed_ad(seconds)
 
     async def skip_break(e):
 
