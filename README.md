@@ -304,6 +304,8 @@ projeto é o Windows.
 
 ## 🔒 Privacidade e armazenamento
 
+[Leia nossa Política de Privacidade](https://manuflorenca.github.io/Lunary/privacy.html)
+
 O Lunary adota uma abordagem offline-first.
 
 Os registros de estudo, configurações, conquistas e
