@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 import json
 import os
 
-from services.database import DATA_DIR, get_daily_totals
+from services.database import DATA_DIR, get_daily_totals, get_mood_totals
 from services.settings import get_settings
 
 PREFS = Path(DATA_DIR) / 'luna_mood.json'
@@ -119,16 +119,16 @@ class Context:
     gentle: bool = False
 
 
-def get_context():
-    today = date.today()
+def get_context(current_day=None):
+    today = current_day or date.today()
     pref = read_preferences(today)
     if not PREFS.exists():
         try:
             save_preferences(pref)
         except OSError as exc:
             print('Luna: não foi possível salvar preferências:', exc)
-    totals = {date.fromisoformat(day): int(seconds)
-              for day, seconds in get_daily_totals().items()}
+    history = get_mood_totals(current_day) if current_day else get_daily_totals()
+    totals = {date.fromisoformat(day): int(seconds) for day, seconds in history.items()}
     return Context(totals, max(1, int(get_settings()['daily_goal_minutes']) * 60),
                    date.fromisoformat(pref['first_seen']), pref['gentle'])
 
@@ -182,7 +182,7 @@ def set_live_progress(seconds=0, active=False):
 def current_mood(include_live=True):
     today = date.today()
     live = include_live and _live_active and _live_day == today
-    return calculate(get_context(), today, _live_seconds if live else 0, live)
+    return calculate(get_context(today), today, _live_seconds if live else 0, live)
 
 
 def notification_for(state, day):

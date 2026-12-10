@@ -102,7 +102,7 @@ class AlertService:
         self._auto_stop_task = None
 
         self.audio = fta.Audio(
-            src="sounds/lunary_alarm.wav",
+            src="sounds/lunary_alarm.ogg",
             autoplay=False,
             volume=0.65,
             release_mode=fta.ReleaseMode.RELEASE,
@@ -110,7 +110,7 @@ class AlertService:
         )
 
         page.services.append(self.audio)
-        self.rest_audio = fta.Audio(src="sounds/lunary_rest_alarm.wav", autoplay=False,
+        self.rest_audio = fta.Audio(src="sounds/lunary_rest_alarm.ogg", autoplay=False,
                                    volume=0.85, release_mode=fta.ReleaseMode.RELEASE,
                                    context=fta.AudioContext(focus=fta.AudioFocus.MIX_WITH_OTHERS))
         page.services.append(self.rest_audio)

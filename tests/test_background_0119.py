@@ -19,14 +19,21 @@ def get_node(file, name):
 class ClockTests(unittest.TestCase):
     def test_boottime_clock_includes_suspend(self):
         with patch('services.timer.time.CLOCK_BOOTTIME', 7, create=True), \
-             patch('services.timer.time.clock_gettime', side_effect=[10,10,70,70]):
+             patch('services.timer.time.clock_gettime', create=True, side_effect=[10,10,70,70]):
             timer=StudyTimer(suspend_inclusive_clock()); timer.start()
             self.assertEqual(timer.elapsed(), 60)
             self.assertEqual(timer.remaining_seconds(90),30)
 
+    def test_missing_clock_api_uses_monotonic(self):
+        for symbols in ({}, {"clock_gettime": Mock()}, {"CLOCK_BOOTTIME": 7}):
+            with self.subTest(symbols=symbols):
+                clock = NS(monotonic=lambda: 37, **symbols)
+                with patch("services.timer.time", clock):
+                    self.assertIs(suspend_inclusive_clock(), clock.monotonic)
+
     def test_unavailable_clock_falls_back(self):
         with patch('services.timer.time.CLOCK_BOOTTIME', 7, create=True), \
-             patch('services.timer.time.clock_gettime', side_effect=OSError), \
+             patch('services.timer.time.clock_gettime', create=True, side_effect=OSError), \
              patch('services.timer.time.monotonic', return_value=17):
             self.assertEqual(suspend_inclusive_clock()(),17)
 

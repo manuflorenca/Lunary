@@ -16,6 +16,13 @@ product = "Lunary"
 company = "Lunary"
 copyright = "Copyright 2026 Lunary"
 
+[tool.flet.app]
+exclude = [
+    "docs", "tests", "tools", "experiments", "README.md", "CHANGELOG.md",
+    "screens/atualizar_darkmode_telas.py", "screens/atualizar_darkmode_secundarias.py",
+    "screens/atualizar_darkmode_foco.py",
+]
+
 [tool.flet.android]
 adaptive_icon_background = "#3A1B3F"
 min_sdk_version = 24

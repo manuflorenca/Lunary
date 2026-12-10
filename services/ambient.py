@@ -14,9 +14,9 @@ from services.database import DATA_DIR
 from styles.appearance import get_palette
 
 SOUNDS = (
-    ("rain", "Chuva na janela", "Chuva suave e constante", "rain.wav", "CLOUD_QUEUE", 45),
-    ("night", "Noite estrelada", "Brisa e pequenos grilos", "night.wav", "DARK_MODE_ROUNDED", 25),
-    ("luna", "Companhia da Luna", "Latidos suaves (efeito experimental)", "luna.wav", "PETS", 8),
+    ("rain", "Chuva na janela", "Chuva suave e constante", "rain.ogg", "CLOUD_QUEUE", 45),
+    ("night", "Noite estrelada", "Brisa e pequenos grilos", "night.ogg", "DARK_MODE_ROUNDED", 25),
+    ("luna", "Companhia da Luna", "Latidos suaves (efeito experimental)", "luna.ogg", "PETS", 8),
 )
 PATH = Path(DATA_DIR) / "ambient_sounds.json"
 

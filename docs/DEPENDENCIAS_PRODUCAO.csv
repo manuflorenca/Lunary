@@ -1,0 +1,17 @@
+pacote,versao,bytes_instalados_linux,dependencias_ativas_linux
+flet,1.1.4,4340709,oauthlib httpx repath msgpack
+oauthlib,4.0.1,1090848,
+httpx,0.29.0,635142,anyio certifi httpcore idna
+anyio,4.16.0,1311702,idna typing_extensions
+idna,3.20,518058,
+typing-extensions,4.16.0,349549,
+certifi,2026.11.20,237497,
+httpcore,1.0.9,626475,certifi h11
+h11,0.16.0,185619,
+repath,0.9.0,20308,six
+six,1.17.0,79518,
+msgpack,1.2.4,1688702,
+flet-audio,1.1.4,63920,flet
+flet-notifications,1.1.4,387234,flet tzdata
+tzdata,2026.6,588790,
+pillow,13.0.0,21810335,

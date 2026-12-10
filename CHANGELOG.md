@@ -1,5 +1,31 @@
 # Changelog
 
+## Fase avançada de otimização (em revisão)
+
+- Menos 701.544 bytes nos recursos, preservando RGBA e tempos de animação.
+- Consultas resumidas para conquistas e humor, importação tardia do Pillow e JSON de backup compacto.
+- Mocks portáveis de relógio, análise de APK e variantes isoladas OGG, FLAC e WebP para teste.
+- Medidas do APK experimental e benchmarks em [Relatório avançado](docs/RELATORIO_OTIMIZACAO_AVANCADA.md).
+
+## Otimização — etapa 3 experimental
+
+- Adicionado modo de teste OGG a ser preparado somente em clone separado, mais instruções PowerShell para testar no Windows e gerar APK ARM64.
+- Dois protótipos WebP q90 com medições de transparência, duração e erro de cor, e protótipo visual de camadas Luna/acessório.
+- Excluídos `docs`, `tests`, `tools` e `experiments` do pacote Flet por configuração suportada; `assets` segue incluído.
+- Corrigida a soma inicial dos assets e adicionados testes para a exclusão de distribuição.
+
+## Otimização — etapa 2
+
+- Recompressão sem perdas de 45 PNGs, preservando pixel a pixel, com economia de 284.347 bytes nos assets.
+- Protótipos OGG de áudio separados dos recursos usados pelo app, sem substituir WAVs.
+- Adicionado analisador de APK/AAB e documentação PowerShell para builds e inspeção Android.
+- Suíte aprovada com 109 testes. Builds e reprodução em aparelhos reais permanecem pendentes.
+
+## Auditoria de otimização — etapa inicial
+
+- Registrado diagnóstico e métricas do checkout em `docs/RELATORIO_OTIMIZACAO.md`.
+- Suíte automatizada aprovada com dados temporários; builds Android, medições em dispositivo e otimizações de mídia/dependências seguem pendentes de validação.
+
 ## 0.1.20 — Prioridade alta (parte 1, em testes)
 
 - Lembrete Android sugerido às 19h na primeira abertura após onboarding/atualização, com permissão do sistema e respeito a escolhas posteriores.

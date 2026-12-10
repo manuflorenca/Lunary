@@ -8,7 +8,6 @@ from pathlib import Path
 
 import flet as ft
 from services.achievement_art import badge_image
-from PIL import Image, ImageOps, UnidentifiedImageError
 
 from components.animated_luna import animated_luna
 from services.settings import (
@@ -117,6 +116,8 @@ def save_profile(name, photo):
 
 
 def prepare_photo(raw):
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
     if not raw or len(raw) > PHOTO_LIMIT:
         raise ValueError("Escolha uma imagem de até 15 MB.")
     try:
