@@ -1,5 +1,6 @@
 """Privacy policy for installed Lunary apps. Keep the HTML copy in sync."""
-UPDATED = '2026-12-08'
+UPDATED = '2026-12-09'
+SUPPORT_EMAIL = 'dev.manuflorenca@gmail.com'
 CONTACT_URL = 'https://www.instagram.com/manuflorenca/'
 SECTIONS = {'pt-BR': [('Responsável e finalidade',
             'O Lunary é um aplicativo de organização de estudos desenvolvido por Manu Florença. Esta '
@@ -36,8 +37,8 @@ SECTIONS = {'pt-BR': [('Responsável e finalidade',
             'estejam em serviços de backup externos. Você pode solicitar esclarecimentos e exercer os '
             'direitos aplicáveis à proteção de dados pelo contato abaixo.'),
            ('Contato e alterações',
-            'Para dúvidas sobre privacidade, entre em contato por mensagem privada no Instagram '
-            '@manuflorenca. Não envie fotos, backups ou outros dados pessoais em comentários públicos. '
+            'Para dúvidas sobre privacidade, entre em contato pelo e-mail dev.manuflorenca@gmail.com ou por mensagem privada no Instagram @manuflorenca. '
+            'Não envie fotos, backups ou outros dados pessoais em comentários públicos. '
             'Esta política pode ser atualizada quando o aplicativo mudar; a versão atual será '
             'disponibilizada no aplicativo e na página pública.')],
  'en': [('Developer and purpose',
@@ -70,7 +71,8 @@ SECTIONS = {'pt-BR': [('Responsável e finalidade',
          'remove copies you exported or that are stored by external backup services. You may request '
          'clarification and exercise applicable data protection rights through the contact below.'),
         ('Contact and changes',
-         'For privacy questions, contact @manuflorenca via private message on Instagram. Do not send '
+         'For privacy questions, contact dev.manuflorenca@gmail.com by email or @manuflorenca via private message on Instagram. '
+         'Do not send '
          'photos, backups or other personal data in public comments. This policy may be updated as the '
          'app changes; the current version will be available in the app and on the public page.')]}
 

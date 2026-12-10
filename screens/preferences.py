@@ -13,7 +13,7 @@ import flet as ft
 from datetime import time
 from services.version import APP_VERSION
 from services import i18n
-from services.privacy import privacy_controls
+from services.privacy import privacy_controls, SUPPORT_EMAIL
 
 from styles import colors
 
@@ -346,6 +346,10 @@ def preferences_view(
             ft.TextButton('@manuflorenca', icon=ft.Icons.OPEN_IN_NEW, on_click=open_instagram,
                           tooltip=tr('Instagram da desenvolvedora')),
             link_feedback,
+            ft.Text(
+                ('Support: ' if i18n.LANGUAGE == 'en' else 'Suporte: ') + SUPPORT_EMAIL,
+                color=colors.TEXT_SECONDARY, size=12,
+            ),
             ft.Text(tr('Desenvolvido com dedicação, criatividade e muitas estrelinhas.'),
                     color=colors.TEXT_SECONDARY, size=12),
             section_title('Privacidade'),

@@ -395,6 +395,8 @@ Feedbacks são bem-vindos!
 Desenvolvido por
 [Manu Florença](https://github.com/manuflorenca).
 
+**Contato e suporte:** [dev.manuflorenca@gmail.com](mailto:dev.manuflorenca@gmail.com)
+
 Este projeto representa uma jornada de aprendizado
 em desenvolvimento de software, design de interfaces,
 bancos de dados e criação de aplicativos.
