@@ -13,17 +13,37 @@ Seu pequeno universo de estudos.
 ![Flet](https://img.shields.io/badge/Flet-A994BB?style=for-the-badge&logo=flutter&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-91AD8A?style=for-the-badge&logo=sqlite&logoColor=white)
 
-![Status](https://img.shields.io/badge/Status-Em%20desenvolvimento-E8A7A2?style=flat-square)
-![Android](https://img.shields.io/badge/Android-Planejado-756587?style=flat-square)
+![Status](https://img.shields.io/badge/Status-Beta%200.9.0-E8A7A2?style=flat-square)
+![Android](https://img.shields.io/badge/Android-Disponivel-756587?style=flat-square)
 ![Offline](https://img.shields.io/badge/Offline%20First-D9E4D5?style=flat-square&labelColor=756587)
 
 [Sobre](#-sobre-o-projeto) •
 [Funcionalidades](#-funcionalidades) •
 [Tecnologias](#-tecnologias) •
-[Instalação](#-como-executar) •
+[Download](#-download) • [Instalação](#-como-executar) •
 [Roadmap](#-roadmap)
 
 </div>
+
+---
+
+## 📲 Download
+
+### Lunary 0.9.0 — Beta Oficial
+
+[![Baixar Lunary](https://img.shields.io/badge/Baixar_Lunary-Android-756587?style=for-the-badge&logo=android&logoColor=white)](https://github.com/manuflorenca/Lunary/releases/download/v0.9.0-beta/lunary.apk)
+
+- Android 7.0 ou superior.
+- Processadores ARM64.
+- APK de aproximadamente 89,56 MiB.
+- Assinatura digital de produção.
+- 114 testes automatizados aprovados.
+
+Baixe o APK, abra o arquivo e autorize a instalação dessa fonte caso necessário.
+
+**Atenção:** usuários de versões experimentais devem guardar um backup válido antes de migrar para a Beta, devido à nova assinatura digital.
+
+[Histórico de versões](https://github.com/manuflorenca/Lunary/releases)
 
 ---
 
@@ -42,9 +62,7 @@ e uma identidade visual inspirada na estética cozy.
 Mais do que contabilizar horas, o Lunary busca valorizar
 cada pequeno progresso ao longo da jornada de aprendizado.
 
-O aplicativo está sendo desenvolvido com foco em uma
-experiência intuitiva, funcionamento offline e futura
-disponibilização para dispositivos Android.
+O Lunary está disponível em sua primeira Beta pública para Android, com funcionamento offline e foco em uma experiência acolhedora.
 
 ---
 
@@ -360,15 +378,13 @@ do projeto e os resultados dos testes.
 
 ## 📌 Status do projeto
 
-O Lunary está em desenvolvimento ativo.
+O Lunary está em sua primeira Beta pública, versão 0.9.0.
 
-Atualmente, suas principais funcionalidades estão
-implementadas, e o projeto passa por uma etapa de
-refinamento visual, melhorias de experiência e preparação
-para futuros testes em dispositivos Android.
+O aplicativo passou por duas etapas de otimização, testes automatizados e validação em dispositivo Android.
 
-Ainda não existe uma versão pública disponível para
-download na Google Play.
+A publicação na Google Play está em preparação.
+
+Feedbacks são bem-vindos!
 
 ---
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.0 — Beta Oficial
+
+- Primeira versão Beta pública para Android.
+- Assinatura digital oficial de produção.
+- APK ARM64 de aproximadamente 89,56 MiB.
+- Imagens e animações otimizadas sem perdas.
+- Integração definitiva dos áudios OGG.
+- Otimização das consultas SQLite.
+- Melhorias de processamento e memória.
+- Cálculo mais eficiente das conquistas e do humor da Luna.
+- Backup JSON mais compacto.
+- 114 testes automatizados aprovados.
+- Validação manual em dispositivo Android.
+
+
 ## Fase avançada de otimização (em revisão)
 
 - Menos 701.544 bytes nos recursos, preservando RGBA e tempos de animação.
