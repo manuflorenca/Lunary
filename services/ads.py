@@ -21,6 +21,7 @@ class StudyAds:
         self.page = page
         self.allowed = False
         self.consent = None
+        self.ad_status = "Waiting for consent"
         self.interstitial = None
         self.interstitial_loaded = False
         self.interstitial_showing = False
@@ -115,14 +116,17 @@ class StudyAds:
             return
 
         self.last_load = monotonic()
+        self.ad_status = "Loading interstitial"
 
         async def loaded(e):
             if self.interstitial is e.control:
                 self.interstitial_loaded = True
+                self.ad_status = "Interstitial ready"
                 print("AdMob: interstitial loaded")
 
         async def error(e):
-            print("AdMob: interstitial error", e.data)
+            self.ad_status = "Load error: " + str(getattr(e, "data", "unknown"))
+            print(self.ad_status)
             self.discard_interstitial(e.control)
 
         async def closed(e):
@@ -144,6 +148,7 @@ class StudyAds:
 
         except Exception:
             self.discard_interstitial(self.interstitial)
+            self.ad_status = "Preload failed"
             logger.exception("AdMob preload failed")
 
     def can_offer_interstitial(self, seconds):
@@ -158,7 +163,10 @@ class StudyAds:
             and not self.interstitial_showing
             and self.interstitial is not None
             and seconds > MIN_SESSION_SECONDS
-            and monotonic() - self.last_ad >= MIN_AD_INTERVAL_SECONDS
+            and (
+                TEST_INTERSTITIAL_ID == "ca-app-pub-3940256099942544/1033173712"
+                or monotonic() - self.last_ad >= MIN_AD_INTERVAL_SECONDS
+            )
             and (MAX_DAILY_ADS is None or self.ads_today < MAX_DAILY_ADS)
         )
 
@@ -177,9 +185,11 @@ class StudyAds:
         self.ads_today += 1
 
         try:
+            self.ad_status = "Showing interstitial"
             await ad.show()
             return True
         except Exception:
             self.discard_interstitial(ad)
+            self.ad_status = "Show failed"
             logger.exception("AdMob show failed")
             return False

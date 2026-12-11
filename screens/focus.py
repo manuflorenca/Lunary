@@ -908,6 +908,14 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
     preparing_ads = False
     banner_failed = False
+    banner_retry_at = 0
+
+    ad_debug = ft.Text(
+        "AdMob Test 4",
+        size=10,
+        text_align=ft.TextAlign.CENTER,
+        color="#81728C",
+    )
 
     def ads_idle():
         return (
@@ -920,44 +928,18 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             and not continuous_finished
             and not ad_completion_seconds
             and not background
-            and (page.width or 0) >= 368
         )
 
     async def banner_error(e):
-        nonlocal banner_failed
+        nonlocal banner_failed, banner_retry_at
 
         if banner_slot.content is e.control:
             banner_failed = True
-            sync_banner()
-            if focus_visible():
-                page.update()
-
-    async def prepare_test_ads(e):
-        nonlocal preparing_ads, banner_failed
-
-        if preparing_ads or not ads_idle():
-            return
-
-        preparing_ads = True
-        banner_failed = False
-        sync_banner()
-        page.update()
-
-        try:
-            await ads.prepare(can_present=ads_idle)
-            if ads_idle() and ads.allowed:
-                ads.preload_interstitial()
-        finally:
-            preparing_ads = False
+            banner_retry_at = asyncio.get_running_loop().time() + 30
             sync_banner()
 
             if focus_visible():
                 page.update()
-
-    ad_test_button = ft.TextButton(
-        "AdMob - Teste / Test",
-        on_click=prepare_test_ads,
-    )
 
     def can_present_ad():
         return (
@@ -987,7 +969,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         try:
             if alerts is not None:
-                await alerts.stop_sound()
+                try:
+                    await alerts.stop_sound()
+                except Exception as error:
+                    print("AdMob alarm:", error)
 
             await ads.show_interstitial(seconds, can_present_ad)
         except Exception as error:
@@ -1004,27 +989,73 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         )
 
     def sync_banner():
-        if not banner_visible():
+        nonlocal banner_failed, banner_retry_at
+
+        if not banner_visible() or not ads.allowed:
+            banner_slot.visible = False
+            return
+
+        if banner_failed:
             banner_slot.visible = False
             banner_slot.content = None
             return
 
-        if not ads.allowed or banner_failed:
-            if not ads_idle():
-                banner_slot.visible = False
-                banner_slot.content = None
-                return
-            ad_test_button.disabled = preparing_ads
-            banner_slot.content = ad_test_button
-        elif banner_slot.content is None or banner_slot.content is ad_test_button:
+        if banner_slot.content is None:
             try:
-                banner_slot.content = ads.new_banner(
-                    on_error=banner_error,
-                )
-            except Exception:
-                banner_slot.content = None
+                banner_slot.content = ads.new_banner(on_error=banner_error)
+            except Exception as error:
+                banner_failed = True
+                banner_retry_at = asyncio.get_running_loop().time() + 30
+                print("AdMob banner:", error)
 
         banner_slot.visible = banner_slot.content is not None
+
+    async def automatic_ads():
+        nonlocal preparing_ads, banner_failed
+
+        attempted = False
+
+        try:
+            while focus_visible is not None and focus_visible():
+                if not background:
+                    if not ads.allowed and not attempted and ads_idle():
+                        attempted = True
+                        preparing_ads = True
+                        try:
+                            await ads.prepare(can_present=ads_idle)
+                        finally:
+                            preparing_ads = False
+
+                    if ads.allowed:
+                        if banner_failed and asyncio.get_running_loop().time() >= banner_retry_at:
+                            banner_failed = False
+                        ads.preload_interstitial()
+
+                    if not focus_visible():
+                        return
+
+                    old_content = banner_slot.content
+                    old_visible = banner_slot.visible
+                    sync_banner()
+                    status = (
+                        "AdMob: " + ads.ad_status if ads.allowed
+                        else "AdMob: consent pending or unavailable"
+                    )
+                    changed = (
+                        ad_debug.value != status
+                        or old_content is not banner_slot.content
+                        or old_visible != banner_slot.visible
+                    )
+                    ad_debug.value = status
+                    if changed:
+                        page.update()
+                await asyncio.sleep(1)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            print("AdMob automatic:", error)
+        finally:
+            preparing_ads = False
 
     def render():
         sync_banner()
@@ -2351,11 +2382,23 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     # Cores fixas da interface, preservadas para restaurar o modo claro.
     # O ponto de cor da matéria não é modificado pelo tema.
     if ads is not None and ads.supported:
-        view = ft.Column(
+
+        @ft.control
+        class AdsFocusView(ft.Column):
+
+            def did_mount(self):
+                self._ads_task = self.page.run_task(automatic_ads)
+
+            def will_unmount(self):
+                task = getattr(self, "_ads_task", None)
+                if task is not None:
+                    task.cancel()
+
+        view = AdsFocusView(
             expand=True,
             spacing=0,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-            controls=[view, banner_slot],
+            controls=[view, ad_debug, banner_slot],
         )
 
     dark_palette = get_palette(True)
