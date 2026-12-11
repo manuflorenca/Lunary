@@ -1,13 +1,10 @@
 import logging
-from datetime import date
 from time import monotonic
 import flet as ft
 
-from services.ads_policy import (
-    MIN_SESSION_SECONDS,
-    MIN_AD_INTERVAL_SECONDS,
-    MAX_DAILY_ADS,
-)
+from services.ads_policy import MIN_SESSION_SECONDS
+from services.ad_budget import AdBudget
+from services.database import DATA_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -25,10 +22,8 @@ class StudyAds:
         self.interstitial = None
         self.interstitial_loaded = False
         self.interstitial_showing = False
-        self.last_ad = float("-inf")
         self.last_load = float("-inf")
-        self.ads_today = 0
-        self.ad_day = date.today()
+        self.budget = AdBudget(DATA_DIR / "ad_budget.db")
 
         self.supported = (
             not page.web
@@ -152,10 +147,6 @@ class StudyAds:
             logger.exception("AdMob preload failed")
 
     def can_offer_interstitial(self, seconds):
-        if self.ad_day != date.today():
-            self.ad_day = date.today()
-            self.ads_today = 0
-
         return (
             self.supported
             and self.allowed
@@ -163,8 +154,7 @@ class StudyAds:
             and not self.interstitial_showing
             and self.interstitial is not None
             and seconds > MIN_SESSION_SECONDS
-            and monotonic() - self.last_ad >= MIN_AD_INTERVAL_SECONDS
-            and (MAX_DAILY_ADS is None or self.ads_today < MAX_DAILY_ADS)
+            and self.budget.available()
         )
 
     async def show_interstitial(self, seconds, can_present):
@@ -174,12 +164,13 @@ class StudyAds:
         if not self.can_offer_interstitial(seconds):
             return False
 
+        if not self.budget.reserve():
+            return False
+
         ad = self.interstitial
 
         self.interstitial_loaded = False
         self.interstitial_showing = True
-        self.last_ad = monotonic()
-        self.ads_today += 1
 
         try:
             self.ad_status = "Showing interstitial"

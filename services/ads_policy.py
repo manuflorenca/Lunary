@@ -22,6 +22,12 @@ def can_show_interstitial(
         and consent_granted
         and ad_loaded
         and session_seconds > MIN_SESSION_SECONDS
-        and seconds_since_last_ad >= MIN_AD_INTERVAL_SECONDS
+        and frequency_allowed(ads_today, seconds_since_last_ad)
+    )
+
+
+def frequency_allowed(ads_today, seconds_since_last_ad):
+    return (
+        seconds_since_last_ad >= MIN_AD_INTERVAL_SECONDS
         and (MAX_DAILY_ADS is None or ads_today < MAX_DAILY_ADS)
     )
