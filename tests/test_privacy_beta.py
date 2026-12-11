@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class PrivacyTests(TestCase):
     def test_bilingual_policy(self):
-        self.assertEqual(len(policy_for('pt-BR')), 7)
-        self.assertEqual(len(policy_for('en')), 7)
+        self.assertEqual(len(policy_for('pt-BR')), 8)
+        self.assertEqual(len(policy_for('en')), 8)
         self.assertNotEqual(policy_for('pt-BR'), policy_for('en'))
         self.assertEqual(policy_for('unknown'), policy_for('pt-BR'))
 
@@ -37,7 +37,7 @@ class PrivacyTests(TestCase):
             self.assertFalse(details.visible)
             button.on_click(None)
             self.assertTrue(details.visible)
-            self.assertEqual(len(details.controls),15)
+            self.assertEqual(len(details.controls),17)
             button.on_click(None)
             self.assertFalse(details.visible)
         self.assertEqual(len(updates),4)
