@@ -163,10 +163,7 @@ class StudyAds:
             and not self.interstitial_showing
             and self.interstitial is not None
             and seconds > MIN_SESSION_SECONDS
-            and (
-                TEST_INTERSTITIAL_ID == "ca-app-pub-3940256099942544/1033173712"
-                or monotonic() - self.last_ad >= MIN_AD_INTERVAL_SECONDS
-            )
+            and monotonic() - self.last_ad >= MIN_AD_INTERVAL_SECONDS
             and (MAX_DAILY_ADS is None or self.ads_today < MAX_DAILY_ADS)
         )
 

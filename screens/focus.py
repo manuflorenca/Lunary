@@ -910,13 +910,6 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     banner_failed = False
     banner_retry_at = 0
 
-    ad_debug = ft.Text(
-        "AdMob Test 4",
-        size=10,
-        text_align=ft.TextAlign.CENTER,
-        color="#81728C",
-    )
-
     def ads_idle():
         return (
             ads is not None
@@ -961,9 +954,6 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         if not ads.can_offer_interstitial(seconds):
             if not ads.interstitial_loaded:
-                page.show_dialog(ft.SnackBar(
-                    content=ft.Text("AdMob Test: interstitial not ready")
-                ))
                 ads.preload_interstitial()
             return
 
@@ -1037,16 +1027,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                     old_content = banner_slot.content
                     old_visible = banner_slot.visible
                     sync_banner()
-                    status = (
-                        "AdMob: " + ads.ad_status if ads.allowed
-                        else "AdMob: consent pending or unavailable"
-                    )
                     changed = (
-                        ad_debug.value != status
-                        or old_content is not banner_slot.content
+                        old_content is not banner_slot.content
                         or old_visible != banner_slot.visible
                     )
-                    ad_debug.value = status
                     if changed:
                         page.update()
                 await asyncio.sleep(1)
@@ -1549,7 +1533,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             if (
                 action == "advance"
                 and can_present_ad()
-                and finished_ad_seconds > 0
+                and ads.can_offer_interstitial(finished_ad_seconds)
             ):
                 ad_completion_seconds = finished_ad_seconds
 
@@ -1591,7 +1575,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         if action == "end":
             if celebrated:
-                if finished_ad_seconds > 0 and can_present_ad():
+                if can_present_ad() and ads.can_offer_interstitial(finished_ad_seconds):
                     ad_completion_seconds = finished_ad_seconds
                     render()
                     page.update()
@@ -2398,7 +2382,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             expand=True,
             spacing=0,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-            controls=[view, ad_debug, banner_slot],
+            controls=[view, banner_slot],
         )
 
     dark_palette = get_palette(True)
