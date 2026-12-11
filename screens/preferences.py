@@ -28,6 +28,8 @@ def preferences_view(
     on_back,
     alerts,
     on_language_changed=None,
+    ads=None,
+    can_edit_ads=None,
 ):
 
     colors = secondary_colors(page)
@@ -316,6 +318,90 @@ def preferences_view(
                     color=colors.TEXT_SECONDARY, size=12),
         ])
 
+    def ad_privacy_card():
+        english = i18n.LANGUAGE == "en"
+
+        def label(pt, en):
+            return en if english else pt
+
+        status = ft.Text(
+            "",
+            size=12,
+            color=colors.TEXT_SECONDARY,
+        )
+
+        async def open_options(e):
+            if can_edit_ads is None or not can_edit_ads():
+                status.value = label(
+                    "Encerre o estudo antes de alterar estas op\u00e7\u00f5es.",
+                    "Finish your study session before changing these options.",
+                )
+                page.update()
+                return
+
+            button.disabled = True
+            page.update()
+
+            try:
+                result = await ads.privacy_options(can_edit_ads)
+
+                messages = {
+                    "updated": label(
+                        "Prefer\u00eancias atualizadas.",
+                        "Preferences updated.",
+                    ),
+                    "not_required": label(
+                        "Nenhum formul\u00e1rio adicional necess\u00e1rio.",
+                        "No additional privacy form is required.",
+                    ),
+                    "busy": label(
+                        "Encerre a sess\u00e3o e tente novamente.",
+                        "Finish your session and try again.",
+                    ),
+                }
+
+                status.value = messages.get(
+                    result,
+                    label(
+                        "Op\u00e7\u00f5es indispon\u00edveis. Tente novamente com internet.",
+                        "Options unavailable. Try again when online.",
+                    ),
+                )
+
+            finally:
+                button.disabled = False
+                page.update()
+
+        button = ft.TextButton(
+            label(
+                "Gerenciar op\u00e7\u00f5es de privacidade",
+                "Manage privacy options",
+            ),
+            on_click=open_options,
+        )
+
+        return card([
+            ft.Text(
+                label(
+                    "Privacidade dos an\u00fancios",
+                    "Advertising privacy",
+                ),
+                size=18,
+                weight=ft.FontWeight.BOLD,
+                color=colors.TEXT_PRIMARY,
+            ),
+            ft.Text(
+                label(
+                    "Gerencie suas prefer\u00eancias de publicidade e consentimento.",
+                    "Manage your advertising and consent preferences.",
+                ),
+                size=12,
+                color=colors.TEXT_SECONDARY,
+            ),
+            button,
+            status,
+        ])
+
     def about_card():
         link_feedback = ft.Text('', color=colors.TEXT_SECONDARY, size=12, visible=False)
 
@@ -482,6 +568,7 @@ def preferences_view(
             ]),
 
             section_title('Sobre o Lunary'),
+            *([ad_privacy_card()] if ads is not None and ads.supported else []),
             about_card(),
         ],
     )

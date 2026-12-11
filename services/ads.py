@@ -1,4 +1,5 @@
 import logging
+import asyncio
 from time import monotonic
 import flet as ft
 
@@ -18,6 +19,10 @@ class StudyAds:
         self.page = page
         self.allowed = False
         self.consent = None
+        self.consent_lock = asyncio.Lock()
+        self.consent_updated = False
+        self.consent_ready = False
+        self.privacy_revision = 0
         self.ad_status = "Waiting for consent"
         self.interstitial = None
         self.interstitial_loaded = False
@@ -30,35 +35,102 @@ class StudyAds:
             and page.platform == ft.PagePlatform.ANDROID
         )
 
-    async def prepare(self, can_present=None):
-        self.allowed = False
+    async def _update_consent_info(self):
+        if self.consent_updated:
+            return
 
+        import flet_ads as ads
+
+        if self.consent is None:
+            self.consent = ads.ConsentManager()
+            self.page.services.append(self.consent)
+            self.page.update()
+
+        await self.consent.request_consent_info_update()
+        self.consent_updated = True
+
+    async def refresh_consent_info(self):
         if not self.supported:
             return False
 
-        try:
-            import flet_ads as ads
-
-            if self.consent is None:
-                self.consent = ads.ConsentManager()
-                self.page.services.append(self.consent)
-                self.page.update()
-
-            await self.consent.request_consent_info_update()
-            if can_present is not None and not can_present():
+        async with self.consent_lock:
+            try:
+                await self._update_consent_info()
+                return True
+            except Exception:
+                logger.exception("Consent update failed")
                 return False
 
-            await self.consent.load_and_show_consent_form_if_required()
+    async def prepare(self, can_present=None):
+        if not self.supported:
+            return False
 
-            self.allowed = bool(
-                await self.consent.can_request_ads()
-            )
+        async with self.consent_lock:
+            if self.consent_ready:
+                return self.allowed
 
-        except Exception:
-            logger.exception("AdMob unavailable")
             self.allowed = False
 
-        return self.allowed
+            try:
+                if can_present is not None and not can_present():
+                    return False
+
+                await self._update_consent_info()
+
+                if can_present is not None and not can_present():
+                    return False
+
+                await self.consent.load_and_show_consent_form_if_required()
+                self.allowed = bool(await self.consent.can_request_ads())
+                self.consent_ready = True
+
+            except Exception:
+                logger.exception("AdMob consent unavailable")
+                self.allowed = False
+
+            return self.allowed
+
+    async def privacy_options(self, can_present):
+        if not self.supported:
+            return "unavailable"
+
+        async with self.consent_lock:
+            try:
+                if not can_present() or self.interstitial_showing:
+                    return "busy"
+
+                await self._update_consent_info()
+
+                status = await self.consent.get_privacy_options_requirement_status()
+
+                if status.name == "NOT_REQUIRED":
+                    return "not_required"
+
+                if status.name != "REQUIRED":
+                    return "unavailable"
+
+                if not can_present():
+                    return "busy"
+
+                self.allowed = False
+                self.consent_ready = False
+                self.privacy_revision += 1
+
+                if self.interstitial is not None:
+                    self.discard_interstitial(self.interstitial)
+
+                await self.consent.show_privacy_options_form()
+
+                self.allowed = bool(await self.consent.can_request_ads())
+                self.consent_ready = True
+
+                return "updated"
+
+            except Exception:
+                self.allowed = False
+                self.consent_ready = False
+                logger.exception("AdMob privacy options failed")
+                return "error"
 
     def new_banner(self, **events):
         if not self.supported or not self.allowed:

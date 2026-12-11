@@ -909,6 +909,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     preparing_ads = False
     banner_failed = False
     banner_retry_at = 0
+    banner_revision = None
 
     def ads_idle():
         return (
@@ -979,10 +980,20 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         )
 
     def sync_banner():
-        nonlocal banner_failed, banner_retry_at
+        nonlocal banner_failed, banner_retry_at, banner_revision
+
+        if ads is not None and ads.supported:
+            if banner_revision != ads.privacy_revision:
+                banner_revision = ads.privacy_revision
+                banner_slot.content = None
+                banner_failed = False
 
         if not banner_visible() or not ads.allowed:
             banner_slot.visible = False
+
+            if ads is not None and not ads.allowed:
+                banner_slot.content = None
+
             return
 
         if banner_failed:

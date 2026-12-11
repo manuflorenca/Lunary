@@ -164,11 +164,22 @@ async def main(page: ft.Page):
         content.content = wardrobe_view(page, on_back=back_to_profile)
         page.update()
 
+    def can_edit_ad_privacy():
+        return (
+            app_visible
+            and profile_section == "preferences"
+            and not study_active()
+        )
+
     async def open_preferences(e):
         nonlocal profile_section
         profile_section = "preferences"
         apply_appearance(page, navbar, dark_enabled)
-        content.content = preferences_view(page, on_back=back_to_profile, alerts=alerts, on_language_changed=refresh_language)
+        content.content = preferences_view(
+            page, on_back=back_to_profile, alerts=alerts,
+            on_language_changed=refresh_language,
+            ads=study_ads, can_edit_ads=can_edit_ad_privacy,
+        )
         page.update()
 
     async def sync_backup_reminder():
@@ -367,8 +378,11 @@ async def main(page: ft.Page):
         if app_visible:
             if profile_section == "preferences":
                 # Mantém as Configurações abertas e o cronômetro existente.
-                content.content = preferences_view(page, on_back=back_to_profile, alerts=alerts,
-                                                   on_language_changed=refresh_language)
+                content.content = preferences_view(
+                    page, on_back=back_to_profile, alerts=alerts,
+                    on_language_changed=refresh_language,
+                    ads=study_ads, can_edit_ads=can_edit_ad_privacy,
+                )
             else:
                 navigate(current_index)
         page.update()
@@ -477,6 +491,9 @@ async def main(page: ft.Page):
         # Solicita permissão apenas depois de mostrar a interface principal.
         if alerts.native.supported:
             page.run_task(configure_default_reminder)
+
+        if study_ads.supported:
+            page.run_task(study_ads.refresh_consent_info)
 
     if is_onboarding_completed():
         show_app()
