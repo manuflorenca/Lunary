@@ -903,6 +903,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     banner_slot = ft.Container(
         visible=False,
         alignment=ft.Alignment.CENTER,
+        padding=ft.Padding(left=0, right=0, top=16, bottom=16),
     )
 
     preparing_ads = False
@@ -977,6 +978,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             return
 
         if not ads.can_offer_interstitial(seconds):
+            if not ads.interstitial_loaded:
+                page.show_dialog(ft.SnackBar(
+                    content=ft.Text("AdMob Test: interstitial not ready")
+                ))
+                ads.preload_interstitial()
             return
 
         try:
@@ -987,13 +993,27 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         except Exception as error:
             print("AdMob:", error)
 
+    def banner_visible():
+        return (
+            ads is not None
+            and ads.supported
+            and focus_visible is not None
+            and focus_visible()
+            and not background
+            and (page.width or 0) >= 368
+        )
+
     def sync_banner():
-        if not ads_idle() or banner_failed:
+        if not banner_visible():
             banner_slot.visible = False
             banner_slot.content = None
             return
 
-        if not ads.allowed:
+        if not ads.allowed or banner_failed:
+            if not ads_idle():
+                banner_slot.visible = False
+                banner_slot.content = None
+                return
             ad_test_button.disabled = preparing_ads
             banner_slot.content = ad_test_button
         elif banner_slot.content is None or banner_slot.content is ad_test_button:
@@ -1498,7 +1518,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             if (
                 action == "advance"
                 and can_present_ad()
-                and ads.can_offer_interstitial(finished_ad_seconds)
+                and finished_ad_seconds > 0
             ):
                 ad_completion_seconds = finished_ad_seconds
 
@@ -1538,7 +1558,13 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         if saved:
             celebrated = celebrate_new(page, before_achievement)
 
-        if action == "end" and not celebrated:
+        if action == "end":
+            if celebrated:
+                if finished_ad_seconds > 0 and can_present_ad():
+                    ad_completion_seconds = finished_ad_seconds
+                    render()
+                    page.update()
+                return 0
             return finished_ad_seconds
 
         return 0
@@ -2318,14 +2344,20 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
             ft.Container(height=8),
 
-            banner_slot,
-
             ft.Container(height=16),
         ],
     )
 
     # Cores fixas da interface, preservadas para restaurar o modo claro.
     # O ponto de cor da matéria não é modificado pelo tema.
+    if ads is not None and ads.supported:
+        view = ft.Column(
+            expand=True,
+            spacing=0,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            controls=[view, banner_slot],
+        )
+
     dark_palette = get_palette(True)
     fixed_colors = {
         "#756587": dark_palette.accent,

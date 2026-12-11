@@ -3,6 +3,12 @@ from datetime import date
 from time import monotonic
 import flet as ft
 
+from services.ads_policy import (
+    MIN_SESSION_SECONDS,
+    MIN_AD_INTERVAL_SECONDS,
+    MAX_DAILY_ADS,
+)
+
 logger = logging.getLogger(__name__)
 
 TEST_BANNER_ID = "ca-app-pub-3940256099942544/6300978111"
@@ -122,6 +128,8 @@ class StudyAds:
         async def closed(e):
             print("AdMob: interstitial closed")
             self.discard_interstitial(e.control)
+            self.last_load = float("-inf")
+            self.preload_interstitial()
 
         try:
             ad = self.new_interstitial(
@@ -149,9 +157,9 @@ class StudyAds:
             and self.interstitial_loaded
             and not self.interstitial_showing
             and self.interstitial is not None
-            and seconds >= 60
-            and monotonic() - self.last_ad >= 900
-            and self.ads_today < 5
+            and seconds > MIN_SESSION_SECONDS
+            and monotonic() - self.last_ad >= MIN_AD_INTERVAL_SECONDS
+            and (MAX_DAILY_ADS is None or self.ads_today < MAX_DAILY_ADS)
         )
 
     async def show_interstitial(self, seconds, can_present):
