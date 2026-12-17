@@ -44,14 +44,14 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
         self.state = NS(language='pt-BR', dark=False, completed=True, result=SUCCESS,
                         incomplete=False, active=False, fail_focus=False)
         self.i18n = NS(LANGUAGE='pt-BR', saved_language=lambda: self.state.language)
-        self.alerts = NS(native=NS(watch_reminders=lambda: None, supported=android),
+        self.alerts = NS(native=NS(request_phase=Mock(), request_study_notification=Mock(), watch_reminders=lambda: None, supported=android),
                          request_stop_sound=Mock(), set_running=Mock())
         self.ambient = NS(preferences={'old':True}, set_studying=Mock())
         self.focus_calls = []
         def focus(page, **kwargs):
             self.focus_calls.append(kwargs)
             if self.state.fail_focus: raise RuntimeError('simulated focus refresh failure')
-            return Control(tag='focus'), Mock(), Mock(), Mock(), lambda: self.state.active
+            return Control(tag='focus'), Mock(), Mock(), Mock(), lambda: self.state.active, lambda: None
         def tr(s): return ('EN:'+s) if self.i18n.LANGUAGE=='en' else s
         def restore(raw, *, study_active):
             if study_active: raise ValueError('Encerre o estudo em andamento antes de restaurar.')

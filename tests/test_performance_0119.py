@@ -59,7 +59,7 @@ class TimerTests(unittest.TestCase):
             self.now += 12.0 if delayed and len(calls['sleeps']) == 1 else seconds
             if cancel:
                 ns['task_id'] += 1
-        ns = dict(active=True, background=False, timer=self.timer, task_id=1, recovery_id='id' if study else None,
+        ns = dict(active=True, focus_visible=None, clock=SimpleNamespace(update=lambda: calls["updates"].append(1)), background=False, timer=self.timer, task_id=1, recovery_id='id' if study else None,
                   phase_limit=lambda: limit, finish_phase=calls['finished'].append,
                   CHECKPOINT_SECONDS=5, checkpoint=lambda key, seconds: calls['checkpoints'].append(seconds),
                   phase_kind=lambda: 'focus' if study else 'short',

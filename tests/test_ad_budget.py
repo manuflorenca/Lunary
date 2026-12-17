@@ -21,11 +21,11 @@ class AdBudgetTests(unittest.TestCase):
 
     def test_cooldown(self):
         self.budget.reserve(self.now)
-        self.assertFalse(self.budget.reserve(self.now + 179))
+        self.assertFalse(self.budget.reserve(self.now + 899))
 
     def test_cooldown_finished(self):
         self.budget.reserve(self.now)
-        self.assertTrue(self.budget.reserve(self.now + 180))
+        self.assertTrue(self.budget.reserve(self.now + 900))
 
     def test_restart_preserves_cooldown(self):
         self.budget.reserve(self.now)
@@ -33,17 +33,17 @@ class AdBudgetTests(unittest.TestCase):
         self.assertFalse(reopened.available(self.now + 10))
 
     def test_daily_limit(self):
-        for i in range(10):
+        for i in range(5):
             self.assertTrue(
-                self.budget.reserve(self.now + i * 180)
+                self.budget.reserve(self.now + i * 900)
             )
 
         reopened = AdBudget(self.path)
-        self.assertFalse(reopened.available(self.now + 3600))
+        self.assertFalse(reopened.available(self.now + 5400))
 
     def test_next_day(self):
-        for i in range(10):
-            self.budget.reserve(self.now + i * 180)
+        for i in range(5):
+            self.budget.reserve(self.now + i * 900)
 
         tomorrow = datetime(2026, 1, 2, 12).timestamp()
         self.assertTrue(self.budget.reserve(tomorrow))

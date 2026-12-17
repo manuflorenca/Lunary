@@ -1,6 +1,6 @@
-MIN_SESSION_SECONDS = 0
-MIN_AD_INTERVAL_SECONDS = 180
-MAX_DAILY_ADS = 10
+MIN_SESSION_SECONDS = 300
+MIN_AD_INTERVAL_SECONDS = 900
+MAX_DAILY_ADS = 5
 
 
 def can_show_interstitial(
@@ -21,7 +21,7 @@ def can_show_interstitial(
         and app_foreground
         and consent_granted
         and ad_loaded
-        and session_seconds > MIN_SESSION_SECONDS
+        and session_seconds >= MIN_SESSION_SECONDS
         and frequency_allowed(ads_today, seconds_since_last_ad)
     )
 

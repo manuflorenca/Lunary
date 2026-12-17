@@ -142,6 +142,10 @@ class AlertService:
                     print("Alarme (pause):", fallback)
 
     @property
+    def alarm_busy(self):
+        return self._playing_epoch is not None or self.sound_lock.locked()
+
+    @property
     def sound_epoch(self):
         return self._sound_epoch
 
@@ -259,16 +263,18 @@ class AlertService:
     # AVISOS CONFIGURADOS
     # ==========================
 
-    async def notify(self, message, rest=False, sound_epoch=None):
+    async def notify(self, message, rest=False, sound_epoch=None, scheduled=False, native_sound=False):
         if sound_epoch is None:
             sound_epoch = self._sound_epoch
+        if sound_epoch != self._sound_epoch:
+            return []
         message = tr(message)
         preferences = get_preferences()
         errors = []
         native_sent = False
         audio_started = False
         # Uma notificação entregue não substitui o alarme de 60 segundos.
-        if preferences["sound"]:
+        if preferences["sound"] and not native_sound:
             try:
                 audio_started = await self.play_sound(rest, sound_epoch, reuse=True)
             except Exception as error:
@@ -280,7 +286,7 @@ class AlertService:
             except Exception as error:
                 print("Erro no aviso visual:", error)
                 errors.append("aviso visual")
-            if self.native.supported:
+            if self.native.supported and not scheduled and sound_epoch == self._sound_epoch:
                 try:
                     native_sent = await self.native.show(
                         message, sound=bool(preferences["sound"] and not audio_started

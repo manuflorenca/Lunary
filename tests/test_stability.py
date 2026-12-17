@@ -1,0 +1,302 @@
+import asyncio
+from datetime import datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace as NS
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import AsyncMock, Mock, patch
+
+from services.native_alerts import NativeAlerts, BACKGROUND_PHASE_ID, STUDY_NOTIFICATION_ID
+from services import database, preferences, subjects, recovery, wardrobe, settings, history
+from services.timer import StudyTimer
+from screens.focus import focus_view
+from screens.home import study_slot
+from styles.appearance import get_palette
+
+
+class AndroidTests(IsolatedAsyncioTestCase):
+    def setUp(self):
+        n = self.n = NativeAlerts(NS(web=True, run_task=Mock(), show_dialog=Mock()))
+        n.supported = True
+        n.client = AsyncMock()
+        n.client.are_notifications_enabled.return_value = True
+        n.client.can_schedule_exact_alarms.return_value = True
+        self.deadline = datetime.now().astimezone() + timedelta(seconds=120)
+
+    async def test_stop_while_checking_permission(self):
+        async def exact():
+            self.n.request_phase()
+            return True
+        self.n.client.can_schedule_exact_alarms.side_effect = exact
+        self.assertFalse(await self.n.sync_background_phase(self.deadline, "Pomodoro"))
+        fn, *args = self.n.page.run_task.call_args.args
+        await fn(*args)
+        self.n.client.schedule.assert_not_awaited()
+        self.n.client.cancel.assert_awaited_with(BACKGROUND_PHASE_ID)
+
+    async def test_channels_and_tap(self):
+        import flet_notifications as ftn
+        self.n.open_focus = Mock()
+        await self.n._tap(NS(id=7101))
+        self.n.open_focus.assert_not_called()
+        await self.n._tap(NS(id=STUDY_NOTIFICATION_ID))
+        self.n.open_focus.assert_called_once()
+        self.n.client.get_channels.return_value = [NS(id="lunary_phase_v2_10",
+            importance=ftn.AndroidImportance.HIGH, play_sound=False)]
+        self.assertIn("silenciado", await self.n.channel_issue())
+        self.n.client.get_channels.return_value = [NS(id="lunary_study_timer_v1",
+            importance=ftn.AndroidImportance.NONE)]
+        self.assertIn("bloqueado", await self.n.channel_issue())
+
+    async def test_replace_same_phase_without_gap(self):
+        n = self.n
+        self.assertTrue(await n.sync_background_phase(self.deadline, "A", False))
+        self.assertTrue(await n.sync_background_phase(self.deadline, "A", True))
+        n.client.cancel.assert_awaited_once_with(BACKGROUND_PHASE_ID)
+        self.assertTrue(n.phase_sound)
+        await n.sync_background_phase()
+        self.assertFalse(n.phase_armed)
+        self.assertFalse(n.phase_sound)
+
+    async def test_permission_granted_after_start(self):
+        n = self.n
+        n.refresh_session = Mock()
+        n.client.are_notifications_enabled.return_value = False
+        n.client.request_permissions.return_value = True
+        n.request_study_notification(running=True, mode="Pomodoro", remaining=1500)
+        fn, *args = n.page.run_task.call_args.args
+        await fn(*args)
+        n.refresh_session.assert_called_once()
+        n.client.request_permissions.assert_awaited_once()
+
+    async def test_scheduled_completion_keeps_single_sound(self):
+        from services.alerts import AlertService
+        service = NS(_sound_epoch=4, play_sound=AsyncMock(), show_message=Mock(), native=self.n)
+        with patch("services.alerts.get_preferences", return_value={"sound": 1, "visual_alerts": 1}):
+            await AlertService.notify(service, "done", sound_epoch=4, scheduled=True, native_sound=True)
+            self.n.client.show.assert_not_awaited()
+            service.play_sound.assert_not_awaited()
+            service.show_message.assert_called_once()
+            await AlertService.notify(service, "done", sound_epoch=4, scheduled=True, native_sound=False)
+            service.play_sound.assert_awaited_once()
+            self.n.client.show.assert_not_awaited()
+
+    async def test_reordered_deadlines(self):
+        self.n.request_phase(self.deadline, "first")
+        old, *args = self.n.page.run_task.call_args.args
+        await self.n.sync_background_phase(self.deadline + timedelta(seconds=15), "second")
+        self.assertFalse(await old(*args))
+        self.n.client.schedule.assert_awaited_once()
+        self.assertEqual(self.n.client.schedule.call_args.kwargs["body"], "second")
+
+    async def test_study_replacement_during_post(self):
+        n = self.n
+        n.request_study_notification(running=True, subject="A", mode="Contínuo", remaining=45)
+        post, *args = n.page.run_task.call_args.args
+        async def replace(*a, **kw):
+            n.request_study_notification(running=True, subject="B", mode="Livre", elapsed=9)
+        n.client.show.side_effect = replace
+        await post(*args)
+        n.client.show.side_effect = None
+        post, *args = n.page.run_task.call_args.args
+        await post(*args)
+        self.assertEqual(n.client.show.call_args.args, (STUDY_NOTIFICATION_ID,))
+        self.assertIn("B", n.client.show.call_args.kwargs["body"])
+        self.assertFalse(n.client.show.call_args.kwargs["options"].android.chronometer_count_down)
+
+
+def actions(control):
+    if getattr(control, "on_click", None):
+        yield control.on_click
+    for child in getattr(control, "controls", []):
+        yield from actions(child)
+    if getattr(control, "content", None):
+        yield from actions(control.content)
+
+
+class SessionTests(IsolatedAsyncioTestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        db = patch.object(database, "DB_PATH", Path(tmp.name) / "fixture.db")
+        db.start()
+        self.addCleanup(db.stop)
+        for init in (database.init_db, subjects.init_subjects, preferences.init_preferences,
+                     settings.init_settings, wardrobe.init_wardrobe, history.ensure_history_schema,
+                     recovery.init_recovery):
+            init()
+        self.page = NS(fonts={}, update=Mock(), run_task=Mock(), show_dialog=Mock())
+        self.now = 0
+        self.timer = StudyTimer(lambda: self.now)
+        with patch("screens.focus.StudyTimer", return_value=self.timer) as constructor:
+            view, self.refresh, _, _, self.active, self.state = focus_view(self.page, ambient=Mock())
+            constructor.assert_called_once()
+        self.click = {a.__name__: a for a in actions(view) if hasattr(a, "__name__")}
+        for name in ("snapshot", "celebrate_new"):
+            stub = patch("screens.focus." + name, return_value=False)
+            stub.start()
+            self.addCleanup(stub.stop)
+
+    async def test_mobile_start_lock_resume_and_pause(self):
+        native = NS(supported=True, request_study_notification=Mock(), request_phase=Mock(return_value=None),
+                    phase_sound=False, phase_armed=False)
+        alerts = Mock(native=native)
+        with patch("screens.focus.StudyTimer", return_value=self.timer):
+            view, _, _, _, _, read = focus_view(self.page, ambient=Mock(), alerts=alerts)
+        toggle = next(a for a in actions(view) if getattr(a, "__name__", "") == "toggle_timer")
+        await toggle(None)
+        self.assertEqual(native.request_phase.call_count, 1)
+        self.assertFalse(native.request_phase.call_args.args[2])
+        target = read().target
+        self.now += 8
+        await self.page.on_app_lifecycle_state_change(NS(state=NS(name="HIDE")))
+        self.assertTrue(native.request_phase.call_args.args[2])
+        self.now += 21
+        await self.page.on_app_lifecycle_state_change(NS(state=NS(name="RESUME")))
+        self.assertEqual(read().seconds, target - 29)
+        await toggle(None)
+        native.request_phase.assert_called_with()
+        self.assertFalse(native.request_study_notification.call_args.kwargs["running"])
+        self.now += 10
+        await toggle(None)
+        self.assertEqual(native.request_study_notification.call_args.kwargs["remaining"], target - 29)
+        self.assertEqual(read().seconds, target - 29)
+
+    async def test_continuous_snapshot_and_single_save(self):
+        self.assertIsNone(self.state())
+        await self.click["select_continuous"](None)
+        await self.click["toggle_timer"](None)
+        self.now = 12
+        self.refresh()
+        state = self.state()
+        self.assertEqual(state.seconds, state.target - 12)
+        await self.click["select_free"](None)
+        self.assertEqual(self.state().mode, "Contínuo")
+        await self.click["toggle_timer"](None)
+        self.now += 20
+        self.assertEqual(self.state().status, "Pausado")
+        self.assertEqual(self.state().seconds, state.seconds)
+        await self.click["toggle_timer"](None)
+        self.now += state.seconds
+        await self.click["stop_timer"](None)
+        self.assertEqual(self.state().seconds, 0)
+        await self.click["toggle_timer"](None)
+        self.assertIsNone(self.state())
+        self.assertFalse(self.timer.running)
+        self.assertEqual(database.get_total_duration(), state.target)
+        self.assertEqual(recovery.recover_interrupted(), 0)
+
+    async def test_free_home_and_manual_end(self):
+        await self.click["select_free"](None)
+        await self.click["toggle_timer"](None)
+        self.now = 31
+        go = Mock()
+        for dark in (True, False):
+            bind = Mock()
+            slot = study_slot(None, self.state(), go, get_palette(dark), bind)
+            self.assertFalse(slot.content.content.controls[4].visible)
+            slot.content.content.controls[-1].on_click(None)
+            self.assertEqual(self.state().seconds, 31)
+        self.assertEqual(go.call_count, 2)
+        self.assertEqual(database.get_total_duration(), 0)
+        await self.click["stop_timer"](None)
+        self.assertIsNone(self.state())
+        self.assertEqual(database.get_total_duration(), 31)
+
+    async def test_card_updates_and_disappears_without_another_timer(self):
+        bind, start = Mock(), Mock()
+        slot = study_slot(start, None, Mock(), get_palette(False), bind)
+        refresh = bind.call_args.args[0]
+        self.assertIs(slot.content, start)
+        await self.click["toggle_timer"](None)
+        self.now += 9
+        refresh(self.state())
+        self.assertTrue(slot.content.content.controls[4].visible)
+        self.assertIn(self.timer.format_time(self.state().seconds),
+                      slot.content.content.controls[3].value)
+        await self.click["stop_timer"](None)
+        refresh(self.state())
+        self.assertIs(slot.content, start)
+
+    async def test_scene_unmount_cancels_and_accessory_is_refreshed(self):
+        from screens.home import AnimatedGreeting
+        task = Mock()
+        greeting = AnimatedGreeting()
+        greeting._task = task
+        greeting.will_unmount()
+        task.cancel.assert_called_once()
+        with patch("screens.focus.get_wardrobe", return_value={"equipped_item": {"id":"hat"}}) as get:
+            with patch("screens.focus.dressed_src", return_value="hat.webp") as dressed:
+                _, _, appearance, *_ = focus_view(self.page, ambient=Mock())
+                appearance(True)
+                self.assertEqual(dressed.call_args.args[1]["id"], "hat")
+                self.assertEqual(get.call_count, 2)
+
+    async def test_break_does_not_add_time(self):
+        await self.click["toggle_timer"](None)
+        self.now = self.state().target
+        await self.click["toggle_timer"](None)
+        self.assertEqual(self.state().status, "Iniciar descanso")
+        await self.click["toggle_timer"](None)
+        self.assertEqual(self.state().status, "Descansando")
+        expected = self.now
+        self.now += 5
+        await self.click["stop_timer"](None)
+        self.assertEqual(database.get_total_duration(), expected)
+
+
+class MixerTests(IsolatedAsyncioTestCase):
+    def setUp(self):
+        from services.ambient import AmbientSounds
+        page = NS(services=[], run_task=Mock())
+        with patch("services.ambient.fta.Audio", side_effect=lambda **kw: NS(
+                **kw, play=AsyncMock(), release=AsyncMock(), update=Mock())):
+            self.mixer = AmbientSounds(page)
+        self.assertEqual(len(page.services), 3)
+        self.rain = self.mixer.players["rain"]
+        self.mixer.preferences["enabled"] = True
+        self.mixer.preferences["tracks"]["rain"].update(enabled=True, volume=45)
+        self.mixer.set_studying(True)
+
+    async def test_volume_and_concurrent_sync(self):
+        await asyncio.gather(self.mixer.sync(), self.mixer.sync())
+        self.mixer.preferences["tracks"]["rain"]["volume"] = 60
+        self.mixer.preferences["tracks"]["night"].update(enabled=True, volume=20)
+        await self.mixer.sync()
+        self.assertAlmostEqual(self.rain.volume, .39)
+        self.rain.play.assert_awaited_once()
+        self.mixer.players["night"].play.assert_awaited_once()
+        self.mixer.set_studying(False)
+        await self.mixer.sync()
+        self.rain.release.assert_awaited_once()
+        self.assertFalse(self.mixer.playing)
+
+    async def test_pause_during_load(self):
+        self.rain.play.side_effect = lambda: self.mixer.set_studying(False)
+        await self.mixer.sync()
+        self.assertNotIn("rain", self.mixer.playing)
+        self.assertEqual(self.rain.volume, 0)
+        self.rain.release.assert_awaited_once()
+
+
+class LunaTests(IsolatedAsyncioTestCase):
+    def test_all_frame_streams_and_accessories(self):
+        from PIL import Image
+        from services.luna_accessories import WEARABLE_IDS, BOW_SOURCES, dressed_src
+        root = Path(__file__).resolve().parents[1] / "assets"
+        frames = 0
+        for name in BOW_SOURCES:
+            for key in WEARABLE_IDS | {"original"}:
+                path = root / dressed_src("luna/" + name, {"id": key})
+                self.assertTrue(path.is_file(), path)
+                if path.suffix == ".webp":
+                    with Image.open(path) as image:
+                        self.assertIn(image.size, [(480,480), (313,313), (318,318), (315,311)])
+                        self.assertEqual(image.info["loop"], 0)
+                        for frame in range(image.n_frames):
+                            image.seek(frame)
+                            image.load()
+                            self.assertGreater(image.info["duration"], 0)
+                            self.assertIn("A", image.getbands())
+                            frames += 1
+        self.assertEqual(frames, 714)

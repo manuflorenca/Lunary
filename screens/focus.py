@@ -11,11 +11,12 @@ from datetime import datetime, timedelta
 
 import flet as ft
 from services.luna_accessories import dressed_src
+from services.wardrobe import get_wardrobe
 from services.ambient import AmbientSounds
 from services.luna_mood import set_live_progress
 from styles.appearance import get_palette
 
-from services.timer import StudyTimer, suspend_inclusive_clock
+from services.timer import FocusState, StudyTimer, suspend_inclusive_clock
 from services.pomodoro import PomodoroCycle
 from services.recovery import (
     CHECKPOINT_SECONDS, start_checkpoint, checkpoint, finish_checkpoint,
@@ -83,7 +84,7 @@ def is_night_time():
 # TELA DE FOCO
 # ==========================
 
-def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None, focus_visible=None):
+def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None, focus_visible=None, on_tick=None):
     live = LiveTranslations()
 
     def cozy_title(text, size=20, color=PURPLE):
@@ -109,6 +110,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         ambient = AmbientSounds(page)
     mobile_background = alerts is not None and alerts.native.supported
     timer = StudyTimer(clock=suspend_inclusive_clock() if mobile_background else None)
+    ads_foreground = True
     background = False
 
     mode = "Pomodoro"
@@ -151,8 +153,16 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         "celebrating": "luna/luna_celebrating_animated.webp",
     }
 
+    def read_accessory():
+        try:
+            return get_wardrobe()["equipped_item"]
+        except (sqlite3.Error, KeyError, ValueError):
+            return {"id": "original"}
+
+    # Only the selected accessory, refreshed on every return from the wardrobe.
+    accessory = read_accessory()
     luna_image = ft.Image(
-        src=dressed_src(expressions["default"]),
+        src=dressed_src(expressions["default"], accessory),
         width=LUNA_SIZE,
         height=LUNA_SIZE,
         fit=ft.BoxFit.CONTAIN,
@@ -200,10 +210,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         expression = new_expression
         motion_tick = 0
 
-        luna_image.src = dressed_src(expressions.get(
-            expression,
-            expressions["default"],
-        ))
+        src = dressed_src(expressions.get(expression, expressions["default"]), accessory)
+        if luna_image.src != src:
+            luna_image.src = src
 
         # tamanhos diferentes por pose
         size_map = {
@@ -354,7 +363,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
                 while True:
 
-                    changed = apply_sky()
+                    changed = not background and apply_sky()
 
                     if changed:
                         self.update()
@@ -784,6 +793,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         nonlocal selected_subject
 
         if active:
+            refresh_clock()
             return
 
         subject_items = list_subjects(
@@ -863,6 +873,25 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     # ATUALIZAR CONTAGEM
     # ==========================
 
+    def get_focus_state():
+        if not (active or continuous_finished or ad_completion_seconds or pending):
+            return None
+        target = phase_limit()
+        elapsed = timer.elapsed()
+        if pending:
+            status = "Tentar salvar novamente"
+        elif not active:
+            status = "Concluir sessão"
+            elapsed = target or ad_completion_seconds
+        elif not timer.running and phase_started:
+            status = "Pausado"
+        elif phase_kind() in ("short", "long"):
+            status = "Descansando" if timer.running else "Iniciar descanso"
+        else:
+            status = "Estudando" if timer.running else "Iniciar próximo foco"
+        seconds = elapsed if target is None else max(0, target - elapsed)
+        return FocusState(subject_display.value, mode, status, seconds, target)
+
     def refresh_clock():
 
         target = phase_limit()
@@ -919,9 +948,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             and focus_visible()
             and not active
             and pending is None
+            and recovery_id is None
+            and not getattr(alerts, "alarm_busy", False)
             and not continuous_finished
             and not ad_completion_seconds
-            and not background
+            and ads_foreground and not background
         )
 
     async def banner_error(e):
@@ -945,7 +976,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             and not active
             and pending is None
             and recovery_id is None
-            and not background
+            and ads_foreground and not background
+            and not getattr(alerts, "alarm_busy", False)
             and not preparing_ads
         )
 
@@ -959,13 +991,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             return
 
         try:
-            if alerts is not None:
-                try:
-                    await alerts.stop_sound()
-                except Exception as error:
-                    print("AdMob alarm:", error)
-
-            await ads.show_interstitial(seconds, can_present_ad)
+            generation = task_id
+            await ads.show_interstitial(seconds, lambda: generation == task_id and can_present_ad())
         except Exception as error:
             print("AdMob:", error)
 
@@ -975,7 +1002,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             and ads.supported
             and focus_visible is not None
             and focus_visible()
-            and not background
+            and ads_foreground and not background
+            and not active
+            and pending is None and recovery_id is None
+            and (page.height or 0) >= 600
             and (page.width or 0) >= 368
         )
 
@@ -1014,13 +1044,13 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     async def automatic_ads():
         nonlocal preparing_ads, banner_failed
 
-        attempted = False
+        retry_at = 0
 
         try:
             while focus_visible is not None and focus_visible():
-                if not background:
-                    if not ads.allowed and not attempted and ads_idle():
-                        attempted = True
+                if ads_foreground and not background:
+                    if not ads.consent_ready and asyncio.get_running_loop().time() >= retry_at and ads_idle():
+                        retry_at = asyncio.get_running_loop().time() + 60
                         preparing_ads = True
                         try:
                             await ads.prepare(can_present=ads_idle)
@@ -1062,19 +1092,19 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         if kind == "short":
 
-            background = palette.green
+            card_color = palette.green
             accent = palette.green_text
             track = "#40584B" if dark_enabled else "#C0D1BA"
 
         elif kind == "long":
 
-            background = palette.gold_surface
+            card_color = palette.gold_surface
             accent = palette.gold_text
             track = palette.gold_track if dark_enabled else "#E7D5AB"
 
         else:
 
-            background = palette.lavender
+            card_color = palette.lavender
             accent = palette.accent
             track = palette.track if dark_enabled else "#D1C2DF"
 
@@ -1088,7 +1118,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             if is_break
             else "Um pequeno passo de cada vez.")
 
-        focus_card.bgcolor = background
+        focus_card.bgcolor = card_color
 
         apply_sky()
 
@@ -1170,6 +1200,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             else ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED
         )
 
+        hint = ("Encerre a sessão para trocar o modo ou a matéria." if active else
+                "Escolha uma matéria para começar. Cadastre ou restaure uma no Perfil." if not selected_subject else "")
+        live.set(mode_hint, "value", hint)
+        mode_hint.visible = bool(hint)
+        mode_hint.color = palette.muted
         free_button.disabled = active
         pomodoro_button.disabled = active
         continuous_button.disabled = active
@@ -1183,6 +1218,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         ]:
 
+            control.border = ft.Border.all(2, palette.text if selected else palette.lavender)
             control.bgcolor = (
                 palette.accent if selected else palette.lavender
             )
@@ -1220,7 +1256,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         elif continuous_finished or ad_completion_seconds:
 
-            label = "Concluir sessão"
+            label = "Concluir sessão" if not continuous_finished else "Confirmar conclusão"
             icon = ft.Icons.CHECK
 
         elif timer.running:
@@ -1269,6 +1305,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         start_label.color = palette.button_text
         start_icon.color = palette.button_text
 
+        if on_tick and not background:
+            on_tick(get_focus_state(), False)
         finish_button.visible = active
 
         finish_button.disabled = pending is not None
@@ -1285,32 +1323,57 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     # AVISOS E TELA LIGADA
     # ==========================
 
-    def update_running(running):
+    def completion_text():
+        if mode == "Contínuo":
+            return "Foco contínuo concluído! Parabéns pelo seu estudo."
+        if phase_kind() == "focus":
+            return "Foco concluído! Hora de descansar."
+        if cycle is not None and cycle.index == len(cycle.phases) - 1:
+            return "Ciclo Pomodoro concluído!"
+        return "Descanso concluído! Vamos continuar?"
 
-        # Pausas, descansos e encerramentos silenciam o mixer.
+    def sync_session():
+        running = active and timer.running and pending is None
+        target = phase_limit()
+        remaining = timer.remaining_seconds(target) if target is not None else None
+        if running and remaining == 0:
+            return  # Completion already owns this deadline.
+        native = alerts.native
+        try:
+            prefs = get_preferences()
+            if running and remaining is not None and prefs["visual_alerts"]:
+                phase_job = native.request_phase(datetime.now().astimezone() + timedelta(seconds=remaining),
+                                     completion_text(), background and bool(prefs["sound"]))
+            else:
+                phase_job = native.request_phase()
+        except sqlite3.Error:
+            phase_job = native.request_phase()
+        name = ""
+        if running and subject_id is not None:
+            try:
+                name = get_subject_name(subject_id)
+            except (sqlite3.Error, ValueError):
+                pass
+        kind = phase_kind()
+        label = mode
+        if kind in ("short", "long"):
+            label = tr(mode) + " · " + tr("Descanso curto" if kind == "short" else "Descanso longo")
+        native.request_study_notification(
+            running=running, mode=label, subject=name, resting=kind in ("short", "long"),
+            elapsed=timer.elapsed(), remaining=remaining)
+        return phase_job
+
+    def update_running(running, completed=False):
         studying = running and phase_kind() in ("free", "focus")
         ambient.set_studying(studying)
         set_live_progress(timer.elapsed() if studying else 0, studying)
-
         if alerts is not None:
-
             alerts.set_running(running)
             if mobile_background:
-                # Keep the native notification independent of audio/phase alarms.
-                # Failure to look up a display name must not stop the timer.
-                name = ""
-                if running and subject_id is not None:
-                    try:
-                        name = get_subject_name(subject_id)
-                    except (sqlite3.Error, ValueError) as error:
-                        print("Lunary (matéria na notificação):", error)
-                target = phase_limit()
-                alerts.native.request_study_notification(
-                    running=running, mode=mode, subject=name,
-                    resting=phase_kind() in ("short", "long"),
-                    elapsed=timer.elapsed(),
-                    remaining=timer.remaining_seconds(target) if target is not None else None,
-                )
+                if completed:
+                    alerts.native.request_study_notification(running=False)
+                else:
+                    sync_session()
 
     def notify(message, rest=False):
 
@@ -1321,6 +1384,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 message,
                 rest,
                 alerts.sound_epoch,
+                alerts.native.phase_armed,
+                alerts.native.phase_sound,
             )
 
     # ==========================
@@ -1391,8 +1456,6 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         timer.pause()
 
-        update_running(False)
-
         task_id += 1
 
         kind = phase_kind()
@@ -1409,6 +1472,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             and elapsed >= target
         )
 
+        update_running(False, completed=natural_finish)
         saved = False
         before_achievement = None
 
@@ -1623,8 +1687,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                             checkpoint(recovery_id, target)
                         except (sqlite3.Error, ValueError) as error:
                             print("Erro no registro de segurança:", error)
-                    update_running(False)  # silencie o ambiente ao concluir a etapa
-                    if alerts is not None:
+                    update_running(False, completed=True)  # silencie o ambiente ao concluir a etapa
+                    if alerts is not None and not alerts.native.phase_sound:
                         page.run_task(alerts.play_background_alarm,
                                       mode == "Pomodoro", alerts.sound_epoch)
                     return
@@ -1651,8 +1715,15 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 if phase_kind() in ("free", "focus"):
                     set_live_progress(elapsed, True)
                 if not background:
-                    refresh_clock()
-                    page.update()
+                    try:
+                        if focus_visible is None or focus_visible():
+                            refresh_clock()
+                            clock.update()
+                        elif on_tick:
+                            on_tick(get_focus_state(), True)
+                    except RuntimeError:
+                        # A removed control must not terminate checkpointing.
+                        pass
                 last_elapsed = elapsed
 
             delay = timer.next_tick_delay(elapsed)
@@ -1831,14 +1902,16 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     # ==========================
 
     async def stop_timer(e):
-
-        if pending is None:
-
-            if alerts is not None:
-                alerts.request_stop_sound()
-            seconds = finish_phase("end")
-            if seconds:
-                await present_completed_ad(seconds)
+        if not active or pending is not None:
+            return
+        if mode == "Contínuo" and timer.running and timer.remaining_seconds(phase_limit()) == 0:
+            finish_phase("advance")
+            return
+        if alerts is not None:
+            alerts.request_stop_sound()
+        seconds = finish_phase("end")
+        if seconds:
+            await present_completed_ad(seconds)
 
     async def skip_break(e):
 
@@ -1869,7 +1942,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
     free_button = ft.Container(
         expand=True,
-        padding=11,
+        padding=ft.Padding.symmetric(vertical=11, horizontal=2),
         border_radius=18,
         bgcolor=LAVENDER,
         alignment=ft.Alignment.CENTER,
@@ -1879,7 +1952,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
     pomodoro_button = ft.Container(
         expand=True,
-        padding=11,
+        padding=ft.Padding.symmetric(vertical=11, horizontal=2),
         border_radius=18,
         bgcolor=PURPLE,
         alignment=ft.Alignment.CENTER,
@@ -1889,11 +1962,12 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
     continuous_label = cozy_title("Contínuo", size=13)
     continuous_button = ft.Container(
-        expand=True, padding=9, border_radius=18,
+        expand=True, padding=ft.Padding.symmetric(vertical=11, horizontal=2), border_radius=18,
         bgcolor=LAVENDER, alignment=ft.Alignment.CENTER,
         content=continuous_label, on_click=select_continuous,
     )
 
+    mode_hint = ft.Text(size=12, text_align=ft.TextAlign.CENTER)
     mode_selector = ft.Container(
         bgcolor=LAVENDER,
         border_radius=24,
@@ -2078,6 +2152,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         visible=False, bgcolor="#FFF5DE", border_radius=24, padding=14,
         content=ft.Column(spacing=8, controls=[
             cozy_title("Foco contínuo", size=19, color=GOLD_TEXT),
+            live.make(ft.Text, "value", live.source(
+                "Estude sem intervalos automáticos. Pause, continue ou encerre quando quiser."),
+                size=13, color=GOLD_TEXT),
             ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
                 live.make(ft.Text, 'value', live.source("Duração do estudo"), color=GOLD_TEXT, size=13), continuous_value]),
             ft.Row(spacing=5, wrap=True, controls=[
@@ -2344,6 +2421,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             ),
 
             mode_selector,
+            mode_hint,
 
             subject_selector,
 
@@ -2448,8 +2526,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     remember_colors(view)
 
     def set_focus_appearance(dark):
-        nonlocal dark_enabled, palette
-        luna_image.src = dressed_src(expressions.get(expression, expressions["default"]))
+        nonlocal dark_enabled, palette, accessory
+        accessory = read_accessory()
+        src = dressed_src(expressions.get(expression, expressions["default"]), accessory)
+        if luna_image.src != src:
+            luna_image.src = src
         dark = bool(dark)
         if dark == dark_enabled:
             return
@@ -2472,8 +2553,12 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         render()
 
     async def handle_lifecycle(e):
-        nonlocal background, task_id
+        nonlocal background, task_id, ads_foreground
         state = getattr(e.state, "name", "")
+        if state in ("INACTIVE", "HIDE", "PAUSE", "DETACH"):
+            ads_foreground = False
+        elif state == "RESUME":
+            ads_foreground = True
         if state in ("HIDE", "PAUSE", "DETACH"):
             if background:
                 return
@@ -2497,49 +2582,31 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 print("Erro no registro de segurança (ciclo de vida):", error)
                 # The last durable checkpoint remains recoverable; resume
                 # retries via the ordinary tick or finalization path.
-        if background:
-            deadline, message = None, None
-            if active and timer.running:
-                if target is None or elapsed < target:
-                    page.run_task(update_timer, task_id)
-                else:
-                    update_running(False)
-                    page.run_task(alerts.play_background_alarm,
-                                  mode == "Pomodoro", alerts.sound_epoch)
-                if target is not None:
-                    preferences = get_preferences()
-                    if preferences["visual_alerts"]:
-                        remaining = max(1, timer.remaining_seconds(target))
-                        deadline = datetime.now().astimezone() + timedelta(seconds=remaining)
-                        if mode == "Contínuo":
-                            message = "Foco contínuo concluído! Parabéns pelo seu estudo."
-                        elif phase_kind() == "focus":
-                            message = "Foco concluído! Hora de descansar."
-                        elif cycle is not None and cycle.index == len(cycle.phases) - 1:
-                            message = "Ciclo Pomodoro concluído!"
-                        else:
-                            message = "Descanso concluído! Vamos continuar?"
-            await alerts.native.sync_background_phase(deadline, message,
-                sound=bool(get_preferences()["sound"]) if deadline is not None else False)
-        else:
-            # Reconcile time immediately, without waiting for the old loop.
-            # Cancel the separate native notification; the normal foreground
-            # alarm remains available even if Android delayed its notification.
-            try:
-                if active and timer.running and target is not None and elapsed >= target:
-                    finish_phase("advance")
-                elif active:
-                    render()
-                    page.update()
-                    if timer.running:
-                        page.run_task(update_timer, task_id)
-            finally:
-                await alerts.native.sync_background_phase()
+        if active and timer.running and target is not None and elapsed >= target:
+            if background:
+                update_running(False, completed=True)
+                if not alerts.native.phase_sound:
+                    page.run_task(alerts.play_background_alarm, mode == "Pomodoro", alerts.sound_epoch)
+            else:
+                finish_phase("advance")
+            return
+        if active:
+            phase_job = sync_session()
+            if not background:
+                render()
+                page.update()
+            if timer.running:
+                page.run_task(update_timer, task_id)
+            if background and phase_job is not None:
+                # Flet run_task returns a concurrent.futures.Future. The clock was
+                # already armed on start, even if Android suspends this callback.
+                await asyncio.shield(asyncio.wrap_future(phase_job))
 
     if mobile_background:
+        alerts.native.refresh_session = sync_session
         page.on_app_lifecycle_state_change = handle_lifecycle
 
     def study_active():
         return active or pending is not None or recovery_id is not None
 
-    return view, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active
+    return view, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active, get_focus_state

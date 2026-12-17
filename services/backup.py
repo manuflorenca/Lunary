@@ -528,7 +528,6 @@ def restore_from_interface(raw, *, study_active):
             if db.execute("SELECT 1 FROM study_recovery LIMIT 1").fetchone():
                 raise ValueError("Encerre o estudo em andamento antes de restaurar.")
     stage_restore(raw)
-    print("Lunary: restaurando backup no banco", DB_PATH)
     return apply_pending_restore()
 
 
@@ -625,8 +624,8 @@ def apply_pending_restore():
                            (json.dumps({name: extras[name] for name in FILES}),))
         finish_restore_files()
         return "Backup restaurado com sucesso! ♡"
-    except (OSError, ValueError, sqlite3.Error) as error:
-        print("Erro na restauração:", error)
+    except (OSError, ValueError, sqlite3.Error):
+        print("Lunary: falha na restauração local.")
         if restore_incomplete():
             return "Restauração incompleta. Reinicie o Lunary para concluir com segurança."
         # A transaction that failed before commit has not replaced the current data.

@@ -7,10 +7,11 @@ from services.ads_policy import MIN_SESSION_SECONDS
 from services.ad_budget import AdBudget
 from services.database import DATA_DIR
 
-logger = logging.getLogger(__name__)
+from services import ad_config
+from services.ad_config import PROFILE, BANNER_ID, INTERSTITIAL_ID
 
-TEST_BANNER_ID = "ca-app-pub-3940256099942544/6300978111"
-TEST_INTERSTITIAL_ID = "ca-app-pub-3940256099942544/1033173712"
+
+logger = logging.getLogger(__name__)
 
 
 class StudyAds:
@@ -31,7 +32,7 @@ class StudyAds:
         self.budget = AdBudget(DATA_DIR / "ad_budget.db")
 
         self.supported = (
-            not page.web
+            PROFILE in ("test", "production") and not page.web
             and page.platform == ft.PagePlatform.ANDROID
         )
 
@@ -46,7 +47,10 @@ class StudyAds:
             self.page.services.append(self.consent)
             self.page.update()
 
-        await self.consent.request_consent_info_update()
+        params = getattr(ad_config, "ump_params", None)
+        await asyncio.wait_for(
+            self.consent.request_consent_info_update(params() if params else None), 12
+        )
         self.consent_updated = True
 
     async def refresh_consent_info(self):
@@ -81,14 +85,21 @@ class StudyAds:
                     return False
 
                 await self.consent.load_and_show_consent_form_if_required()
-                self.allowed = bool(await self.consent.can_request_ads())
+                self.allowed = bool(await asyncio.wait_for(self.consent.can_request_ads(), 8))
                 self.consent_ready = True
 
             except Exception:
                 logger.exception("AdMob consent unavailable")
-                self.allowed = False
+                self.invalidate()
 
             return self.allowed
+
+    def invalidate(self):
+        self.allowed = False
+        self.consent_ready = False
+        self.privacy_revision += 1
+        if self.interstitial is not None:
+            self.discard_interstitial(self.interstitial)
 
     async def privacy_options(self, can_present):
         if not self.supported:
@@ -112,47 +123,40 @@ class StudyAds:
                 if not can_present():
                     return "busy"
 
-                self.allowed = False
-                self.consent_ready = False
-                self.privacy_revision += 1
-
-                if self.interstitial is not None:
-                    self.discard_interstitial(self.interstitial)
-
+                self.invalidate()
                 await self.consent.show_privacy_options_form()
 
-                self.allowed = bool(await self.consent.can_request_ads())
+                self.allowed = bool(await asyncio.wait_for(self.consent.can_request_ads(), 8))
                 self.consent_ready = True
 
                 return "updated"
 
             except Exception:
-                self.allowed = False
-                self.consent_ready = False
+                self.invalidate()
                 logger.exception("AdMob privacy options failed")
                 return "error"
 
     def new_banner(self, **events):
-        if not self.supported or not self.allowed:
+        if not self.supported or not self.allowed or not self.consent_ready:
             return None
 
         import flet_ads as ads
 
         return ads.BannerAd(
-            unit_id=TEST_BANNER_ID,
+            unit_id=BANNER_ID,
             width=320,
             height=50,
             **events,
         )
 
     def new_interstitial(self, **events):
-        if not self.supported or not self.allowed:
+        if not self.supported or not self.allowed or not self.consent_ready:
             return None
 
         import flet_ads as ads
 
         return ads.InterstitialAd(
-            unit_id=TEST_INTERSTITIAL_ID,
+            unit_id=INTERSTITIAL_ID,
             **events,
         )
 
@@ -173,7 +177,7 @@ class StudyAds:
             logger.exception("AdMob cleanup failed")
 
     def preload_interstitial(self):
-        if not self.supported or not self.allowed:
+        if not self.supported or not self.allowed or not self.consent_ready:
             return
 
         if self.interstitial is not None:
@@ -222,10 +226,11 @@ class StudyAds:
         return (
             self.supported
             and self.allowed
+            and self.consent_ready
             and self.interstitial_loaded
             and not self.interstitial_showing
             and self.interstitial is not None
-            and seconds > MIN_SESSION_SECONDS
+            and seconds >= MIN_SESSION_SECONDS
             and self.budget.available()
         )
 
@@ -236,7 +241,21 @@ class StudyAds:
         if not self.can_offer_interstitial(seconds):
             return False
 
-        if not self.budget.reserve():
+        revision = self.privacy_revision
+        if self.consent_lock.locked() or not self.consent_ready:
+            return False
+        try:
+            permitted = await asyncio.wait_for(self.consent.can_request_ads(), timeout=1)
+        except Exception:
+            permitted = False
+        if revision != self.privacy_revision:
+            return False
+        if not permitted:
+            self.invalidate()
+            return False
+        if self.consent_lock.locked() or not can_present() or not self.can_offer_interstitial(seconds):
+            return False
+        if not self.budget.reserve() or not can_present() or not self.allowed:
             return False
 
         ad = self.interstitial

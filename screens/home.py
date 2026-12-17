@@ -15,6 +15,7 @@ from services.luna_mood import current_mood
 
 from services.database import get_today_duration, get_streak
 from services.settings import get_settings
+from services.timer import StudyTimer
 from services.statistics import duration_label
 from services.wardrobe import get_wardrobe
 from services.achievements import get_achievements
@@ -72,7 +73,42 @@ class AnimatedGreeting(ft.Container):
             return
 
 
-def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
+def study_slot(start, state, on_start, palette, bind_home):
+    slot = ft.Container(content=start)
+    subject = ft.Text(color=palette.text, weight=ft.FontWeight.BOLD, size=16)
+    phase = ft.Text(color=palette.muted, size=13)
+    time = ft.Text(color=palette.accent, size=22, font_family="Fredoka")
+    bar = ft.ProgressBar(color=palette.progress, bgcolor=palette.track)
+    card = ft.Container(bgcolor=palette.surface, border_radius=24, padding=16,
+        content=ft.Column(spacing=7, controls=[
+            ft.Text(tr("Estudo em andamento"), color=palette.accent, weight=ft.FontWeight.BOLD),
+            subject, phase, time, bar,
+            ft.TextButton(tr("Voltar ao estudo"), icon=ft.Icons.PLAY_ARROW_ROUNDED, on_click=on_start),
+        ]))
+
+    def refresh(current, tick=False):
+        if current is None:
+            slot.content = start
+        else:
+            slot.content = card
+            subject.value = current.subject
+            phase.value = tr(current.mode) + " · " + tr(current.status)
+            suffix = "restantes" if current.target else "estudados"
+            time.value = StudyTimer.format_time(current.seconds) + " " + tr(suffix)
+            bar.visible = bool(current.target)
+            if current.target:
+                bar.value = 1 - current.seconds / current.target
+        if tick:
+            slot.update()
+
+    refresh(state)
+    if bind_home:
+        bind_home(refresh)
+    return slot
+
+
+def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, state=None, bind_home=None):
+    initial_focus = state
     p = get_palette(dark)
     fonts = dict(page.fonts or {})
     fonts['Fredoka'] = 'fonts/Fredoka.ttf'
@@ -274,6 +310,8 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None):
         content=ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=8,
                        controls=[ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color=p.button_text, size=24),
                                  title('Começar a estudar', 18, p.button_text)]))
+
+    start = study_slot(start, initial_focus, on_start, p, bind_home)
 
     goal_card = card([
         ft.Row(controls=[ft.Icon(ft.Icons.STAR_ROUNDED, color=p.gold_text, size=26),

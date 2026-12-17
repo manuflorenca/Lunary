@@ -128,11 +128,21 @@ async def main(page: ft.Page):
                 content.content = wardrobe_view(page, on_back=back_to_profile)
                 page.update()
 
+    home_update = None
+
+    def bind_home(callback):
+        nonlocal home_update
+        home_update = callback
+
+    def refresh_home_clock(state, tick):
+        if current_index == 0 and home_update is not None:
+            home_update(state, tick)
+
     study_ads = StudyAds(page)
     ambient = AmbientSounds(page)
-    focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active = focus_view(
+    focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active, get_focus_state = focus_view(
         page, on_saved=refresh_study_data, alerts=alerts, ambient=ambient,
-            ads=study_ads, focus_visible=lambda: app_visible and current_index == 1,
+            ads=study_ads, on_tick=refresh_home_clock, focus_visible=lambda: app_visible and current_index == 1,
     )
 
     # Seções do perfil: assinaturas originais preservadas.
@@ -191,7 +201,7 @@ async def main(page: ft.Page):
 
     def reload_restored_ui():
         nonlocal dark_enabled, focus_screen, refresh_subjects, set_focus_appearance
-        nonlocal refresh_focus_language, study_active, statistics_period, app_visible
+        nonlocal refresh_focus_language, study_active, get_focus_state, statistics_period, app_visible
         # Restore is only allowed with an idle study. Reuse all audio services,
         # but rebuild the focus controls, which cache timers and subject choices.
         i18n.LANGUAGE = i18n.saved_language()
@@ -202,9 +212,9 @@ async def main(page: ft.Page):
         alerts.set_running(False)
         ambient.preferences = read_ambient_preferences()
         ambient.set_studying(False)
-        focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active = focus_view(
+        focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active, get_focus_state = focus_view(
             page, on_saved=refresh_study_data, alerts=alerts, ambient=ambient,
-            ads=study_ads, focus_visible=lambda: app_visible and current_index == 1,
+            ads=study_ads, on_tick=refresh_home_clock, focus_visible=lambda: app_visible and current_index == 1,
         )
         for destination, label in zip(navbar.destinations, ("Início", "Foco", "Dados", "Histórico", "Perfil")):
             destination.label = tr(label)
@@ -312,7 +322,7 @@ async def main(page: ft.Page):
             navigate(0)
 
     def build_home():
-        return home_view(page, on_start=start_from_home,
+        return home_view(page, on_start=start_from_home, state=get_focus_state(), bind_home=bind_home,
                          dark=dark_enabled, on_toggle_theme=toggle_theme)
 
     # Nesta etapa, apenas as telas já adaptadas recebem a paleta noturna.
@@ -328,6 +338,7 @@ async def main(page: ft.Page):
                 del tab_history[tab_history.index(index):]
             else:
                 tab_history.append(current_index)
+        bind_home(None)
         current_index = index
         profile_section = None
         content.padding = 0 if index == 0 else 24
@@ -399,6 +410,11 @@ async def main(page: ft.Page):
             alerts.request_stop_sound()
         navigate(index, remember=True)
 
+    def open_running_focus():
+        if app_visible and current_index != 1 and get_focus_state() is not None:
+            navigate(1, remember=True)
+
+    alerts.native.open_focus = open_running_focus
     navbar = create_navbar(on_navigation_change)
 
     async def android_back(e):
@@ -490,6 +506,8 @@ async def main(page: ft.Page):
         page.update()
         # Solicita permissão apenas depois de mostrar a interface principal.
         if alerts.native.supported:
+            alerts.native.request_phase()
+            alerts.native.request_study_notification(running=False)
             page.run_task(configure_default_reminder)
 
         if study_ads.supported:

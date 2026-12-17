@@ -33,19 +33,61 @@ class NativeAlerts:
         self._reminder_lock = asyncio.Lock()
         self._reminder_generation = 0
         self._phase_lock = asyncio.Lock()
+        self._phase_revision = 0
+        self._armed_deadline = None
+        self.phase_armed = False
+        self.phase_sound = False
+        self.refresh_session = None
+        self.open_focus = None
+        self._permission_lock = asyncio.Lock()
+        self._warned = set()
         self._study_lock = asyncio.Lock()
         self._study_revision = 0
         self._study_permission_asked = False
         self._planned = {}
         self._legacy_cancelled = False
         if self.supported:
-            self.client = ftn.Notifications()
+            self.client = ftn.Notifications(on_tap=self._tap)
             page.services.append(self.client)
+
+    async def _tap(self, event):
+        if event.id in (STUDY_NOTIFICATION_ID, BACKGROUND_PHASE_ID, PHASE_ID) and self.open_focus:
+            self.open_focus()
+
+    async def channel_issue(self):
+        if not await self.client.are_notifications_enabled():
+            return "Notificações desativadas. Revise os avisos nas configurações do Lunary."
+        for channel in await self.client.get_channels():
+            if channel.id in ("lunary_study_timer_v1", "lunary_phase_v2_00", "lunary_phase_v2_10"):
+                if channel.importance == ftn.AndroidImportance.NONE:
+                    return "Um canal do cronômetro está bloqueado no Android."
+                if channel.id == "lunary_phase_v2_10" and not channel.play_sound:
+                    return "O canal de conclusão está silenciado no Android."
+        return ""
 
     async def request(self):
         if not self.supported:
             return False
-        return await self.client.request_permissions()
+        async with self._permission_lock:
+            self._study_permission_asked = True
+            return (await self.client.are_notifications_enabled()
+                    or await self.client.request_permissions())
+
+    def warn_once(self, message):
+        if message not in self._warned:
+            self._warned.add(message)
+            try:
+                self.page.show_dialog(ft.SnackBar(content=ft.Text(tr(message))))
+            except Exception:
+                pass  # The page may already be suspended.
+
+    def request_phase(self, deadline=None, message=None, sound=False):
+        # Allocate the revision before the task can be reordered by the event loop.
+        if not self.supported:
+            return
+        self._phase_revision += 1
+        return self.page.run_task(self.sync_background_phase, deadline, message, sound,
+                           self._phase_revision)
 
     def options(self, kind, sound=True, vibration=False):
         # Vibracao temporariamente desativada na versao publica.
@@ -70,43 +112,63 @@ class NativeAlerts:
             options=self.options('test' if test else 'phase', sound, vibration))
         return True
 
-    async def sync_background_phase(self, deadline=None, message=None, sound=True):
-        """Best-effort native alert, independent of the Python timer loop.
-
-        No permission prompt from a lifecycle callback. Cancel the dedicated
-        ID on return to the app; never touch daily reminders.
-        """
+    async def sync_background_phase(self, deadline=None, message=None, sound=True, revision=None):
+        """One OS alarm per phase, never a daily reminder or a timer tick."""
         if not self.supported:
             return False
+        if revision is None:
+            revision = self._phase_revision + 1
+            self._phase_revision = revision
         async with self._phase_lock:
+            if revision != self._phase_revision:
+                return False
             try:
-                await self.client.cancel(BACKGROUND_PHASE_ID)
                 if deadline is None or not await self.client.are_notifications_enabled():
+                    await self.client.cancel(BACKGROUND_PHASE_ID)
+                    self.phase_armed = self.phase_sound = False
                     return False
+                # Keep the old alarm while changing sound for the same deadline.
+                # A new phase must clear the previous alarm even if scheduling fails.
+                if (not self.phase_armed or self._armed_deadline is None or
+                        abs((deadline - self._armed_deadline).total_seconds()) > 0.5):
+                    await self.client.cancel(BACKGROUND_PHASE_ID)
+                    self.phase_armed = self.phase_sound = False
                 if deadline <= datetime.now().astimezone():
                     return False
                 kwargs = dict(when=deadline, title='Lunary 🌙', body=tr(message),
                               options=self.options('phase', sound, False))
                 try:
                     exact = await self.client.can_schedule_exact_alarms()
+                    if revision != self._phase_revision:
+                        return False
+                    if deadline <= datetime.now().astimezone():
+                        return False
                     if exact:
                         await self.client.schedule(BACKGROUND_PHASE_ID,
                             schedule_mode=ftn.AndroidScheduleMode.EXACT_ALLOW_WHILE_IDLE, **kwargs)
+                        self._armed_deadline = deadline
+                        self.phase_armed, self.phase_sound = True, sound
                         return True
                 except Exception as exc:
                     print('Alarme exato indisponível:', exc)
                 # Same ID replaces a possibly partially scheduled exact request.
                 if deadline <= datetime.now().astimezone():
                     return False
+                if revision != self._phase_revision:
+                    return False
                 await self.client.schedule(BACKGROUND_PHASE_ID, **kwargs)
+                self._armed_deadline = deadline
+                self.phase_armed, self.phase_sound = True, sound
+                self.warn_once("O Android pode atrasar avisos. Confira Alarmes e lembretes nas configurações do Lunary.")
                 return True
             except Exception as exc:
-                print('Aviso de fase em segundo plano:', exc)
+                self.warn_once("Não foi possível atualizar o aviso. Confira as notificações do Android.")
+                print("Aviso de fase indisponível:", type(exc).__name__)
                 return False
 
     def request_study_notification(self, *, running, mode="", subject="", resting=False,
                                    elapsed=0, remaining=None):
-        """Only called at start/resume/pause/end; Android updates the clock itself."""
+        """Only transitions and permission changes. Android updates the clock itself."""
         if not self.supported:
             return
         self._study_revision += 1
@@ -132,6 +194,10 @@ class NativeAlerts:
                 if not enabled and not self._study_permission_asked:
                     self._study_permission_asked = True
                     enabled = await self.request()
+                    if enabled and revision == self._study_revision and self.refresh_session:
+                        self.refresh_session()
+                if not enabled:
+                    self.warn_once("Notificações desativadas. Revise os avisos nas configurações do Lunary.")
                 if revision != self._study_revision:
                     return False
                 if not enabled:

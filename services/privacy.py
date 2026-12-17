@@ -1,5 +1,5 @@
 """Privacy policy for installed Lunary apps. Keep the HTML copy in sync."""
-UPDATED = '2026-12-11'
+UPDATED = '2026-12-14'
 SUPPORT_EMAIL = 'dev.manuflorenca@gmail.com'
 CONTACT_URL = 'https://www.instagram.com/manuflorenca/'
 SECTIONS = {'pt-BR': [('Responsável e finalidade',
@@ -15,9 +15,7 @@ SECTIONS = {'pt-BR': [('Responsável e finalidade',
            ('Armazenamento e compartilhamento',
             'O Lunary mantém esses registros no armazenamento local, em um banco SQLite e '
             'arquivos de configuração. Não possui serviço próprio de sincronização em nuvem, '
-            'cadastro online ou envio de histórico à desenvolvedora. Recursos de backup ou '
-            'transferência do sistema operacional podem copiar dados conforme as suas '
-            'configurações. Links externos, como o Instagram, são abertos por sua escolha e '
+            'cadastro online ou envio de histórico à desenvolvedora. No Android, solicitamos a exclusão dos dados do backup automático e da transferência entre dispositivos. A aplicação dessas regras depende do sistema e do fabricante. O estudo funciona offline. Apagar dados locais não apaga informações já tratadas pelo Google ou seus parceiros. Links externos, como o Instagram, são abertos por sua escolha e '
             'seguem as políticas dos respectivos serviços.'),
            ('Publicidade e consentimento',
             'As versões Android com monetização utilizam o Google AdMob para exibir banners e '
@@ -78,8 +76,7 @@ SECTIONS = {'pt-BR': [('Responsável e finalidade',
         ('Storage and sharing',
          'Lunary keeps these records locally in a SQLite database and configuration files. It '
          'has no own cloud synchronization service, online registration or transmission of '
-         'study history to the developer. Operating system backup or transfer features may '
-         'copy data according to your settings. External links, such as Instagram, are opened '
+         'study history to the developer. On Android we request exclusion from automatic backup and device transfer. Enforcement depends on the system and manufacturer. Studying works offline. Clearing local data does not erase information already processed by Google or its partners. External links, such as Instagram, are opened '
          'at your choice and are governed by the respective services’ policies.'),
         ('Advertising and consent',
          'Monetized Android versions use Google AdMob to display banner and interstitial '

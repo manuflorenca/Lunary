@@ -7,7 +7,6 @@ dependencies = [
     "flet==1.1.4",
     "flet-audio==1.1.4",
     "flet-notifications==1.1.4",
-    "flet-ads==1.1.4",
     "Pillow==13.0.0"
 ]
 
@@ -22,14 +21,20 @@ exclude = [
     "docs", "tests", "tools", "experiments", "README.md", "CHANGELOG.md",
     "screens/atualizar_darkmode_telas.py", "screens/atualizar_darkmode_secundarias.py",
     "screens/atualizar_darkmode_foco.py",
+    "android-res", "backups", "lunary_backup_2026-12-04_15-06-10.json",
+
 ]
 
 [tool.flet.android]
 adaptive_icon_background = "#3A1B3F"
 min_sdk_version = 24
 target_sdk_version = 36
+res_dir = "android-res"
+
+[tool.flet.android.manifest_application]
+allowBackup = false
+fullBackupContent = false
+dataExtractionRules = "@xml/lunary_data_extraction_rules"
+
 [tool.flet.android.permission]
 "android.permission.SCHEDULE_EXACT_ALARM" = true
-
-[tool.flet.android.meta_data]
-"com.google.android.gms.ads.APPLICATION_ID" = "ca-app-pub-3940256099942544~3347511713"

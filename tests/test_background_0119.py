@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def get_node(file, name):
     return next(n for n in ast.walk(ast.parse((ROOT/file).read_text(encoding='utf8')))
-                if isinstance(n, ast.AsyncFunctionDef) and n.name == name)
+                if isinstance(n, (ast.AsyncFunctionDef, ast.FunctionDef)) and n.name == name)
 
 class ClockTests(unittest.TestCase):
     def test_boottime_clock_includes_suspend(self):
@@ -42,16 +42,17 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         now=[100.0]; timer=StudyTimer(lambda:now[0]); timer.start(); now[0]+=elapsed
         if not running: timer.pause()
         calls=NS(checkpoint=Mock(), finish=Mock(), render=Mock(), running=Mock(),
-                 sync=AsyncMock(), page=NS(run_task=Mock(),update=Mock()))
+                 sync=Mock(return_value=None), page=NS(run_task=Mock(),update=Mock()))
         node=get_node('screens/focus.py','handle_lifecycle')
         # Execute original nested function inside a minimal closure so its
         # nonlocal task/background assignments retain their actual behavior.
-        wrapper=ast.parse('def create():\n    background=False\n    task_id=1\n    return handle_lifecycle\n').body[0]
-        wrapper.body.insert(2,node)
-        ns=dict(timer=timer, active=True, recovery_id='abc', phase_limit=lambda:limit,
+        wrapper=ast.parse('def create():\n    background=False\n    ads_foreground=True\n    task_id=1\n    return handle_lifecycle\n').body[0]
+        wrapper.body[3:3] = [get_node("screens/focus.py", "completion_text"),
+                            get_node("screens/focus.py", "sync_session"), node]
+        ns=dict(timer=timer, pending=None, subject_id=None, active=True, recovery_id='abc', phase_limit=lambda:limit,
                 checkpoint=calls.checkpoint, sqlite3=sqlite3, page=calls.page,
                 update_timer=Mock(), update_running=calls.running,
-                alerts=NS(native=NS(sync_background_phase=calls.sync),play_background_alarm=Mock(),sound_epoch=3),
+                alerts=NS(native=NS(request_phase=calls.sync, request_study_notification=Mock()),play_background_alarm=Mock(),sound_epoch=3),
                 get_preferences=lambda:{'visual_alerts':visual,'sound':True},
                 datetime=datetime,timedelta=timedelta,mode='Contínuo',phase_kind=lambda:'focus',
                 cycle=None,finish_phase=calls.finish,render=calls.render)
@@ -66,12 +67,15 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         await self.event(h,'INACTIVE'); c.checkpoint.assert_not_called()
         await self.event(h,'HIDE'); await self.event(h,'PAUSE')
         c.checkpoint.assert_called_once_with('abc',7)
-        deadline,message=c.sync.call_args.args
+        deadline,message,sound=c.sync.call_args.args
+        self.assertTrue(sound)
         self.assertGreater((deadline-datetime.now().astimezone()).total_seconds(),51)
         self.assertIn('contínuo',message)
         now[0]+=20; await self.event(h,'RESUME'); await self.event(h,'SHOW')
         c.checkpoint.assert_called_with('abc',27)
-        c.sync.assert_awaited_with(); c.finish.assert_not_called()
+        self.assertEqual(c.sync.call_count,2)
+        self.assertFalse(c.sync.call_args.args[2])
+        c.finish.assert_not_called()
         self.assertEqual(c.page.run_task.call_count,2)
 
     async def test_resume_after_deadline_caps_and_finalizes_once(self):
@@ -79,13 +83,13 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         await self.event(h,'HIDE'); now[0]+=200
         await self.event(h,'RESTART'); await self.event(h,'RESUME')
         c.checkpoint.assert_called_with('abc',60)
-        c.finish.assert_called_once_with('advance'); c.sync.assert_awaited_with()
+        c.finish.assert_called_once_with('advance'); c.sync.assert_called_once()
 
     async def test_free_paused_and_disabled_visual_no_schedule(self):
         for kwargs in ({'limit':None},{'running':False},{'visual':False}):
             h,now,c=self.make_handler(**kwargs)
             await self.event(h,'HIDE')
-            c.sync.assert_awaited_once_with(None,None,sound=False)
+            c.sync.assert_called_once_with()
             await self.event(h,'RESUME')
             c.finish.assert_not_called()
 
@@ -96,13 +100,13 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         ns=dict(active=True,background=True,timer=timer,task_id=1,recovery_id='id',
                 phase_limit=lambda:12,finish_phase=finish,CHECKPOINT_SECONDS=5,checkpoint=checkpoint,
                 phase_kind=lambda:'focus',set_live_progress=Mock(),refresh_clock=Mock(),page=page,
-                asyncio=NS(sleep=sleep),sqlite3=sqlite3,alerts=NS(play_background_alarm=Mock(),sound_epoch=1),
+                asyncio=NS(sleep=sleep),sqlite3=sqlite3,alerts=NS(native=NS(phase_sound=False),play_background_alarm=Mock(),sound_epoch=1),
                 mode='Contínuo',update_running=running)
         node=get_node('screens/focus.py','update_timer')
         exec(compile(ast.Module(body=[node],type_ignores=[]),'focus.py','exec'),ns)
         await ns['update_timer'](1)
         self.assertEqual([c.args for c in checkpoint.call_args_list],[('id',5),('id',10),('id',12)])
-        finish.assert_not_called(); page.update.assert_not_called(); running.assert_called_once_with(False)
+        finish.assert_not_called(); page.update.assert_not_called(); running.assert_called_once_with(False, completed=True)
         page.run_task.assert_called_once_with(ns['alerts'].play_background_alarm,False,1)
 
 class NativeTests(unittest.IsolatedAsyncioTestCase):
@@ -111,7 +115,7 @@ class NativeTests(unittest.IsolatedAsyncioTestCase):
             if fail_exact and 'schedule_mode' in kwargs: raise RuntimeError('denied')
         client=NS(cancel=AsyncMock(),are_notifications_enabled=AsyncMock(return_value=allowed),
                   can_schedule_exact_alarms=AsyncMock(return_value=exact),schedule=AsyncMock(side_effect=schedule))
-        obj=NS(supported=True,client=client,_phase_lock=asyncio.Lock(),options=Mock(return_value='options'))
+        obj=NS(supported=True,client=client,_phase_revision=0,phase_armed=False, warn_once=Mock(),_phase_lock=asyncio.Lock(),options=Mock(return_value='options'))
         node=get_node('services/native_alerts.py','sync_background_phase')
         ns=dict(datetime=datetime,BACKGROUND_PHASE_ID=7104,tr=lambda s:s,
                 ftn=NS(AndroidScheduleMode=NS(EXACT_ALLOW_WHILE_IDLE='exact')))

@@ -106,6 +106,10 @@ def preferences_view(
 
                 message.color = colors.PRIMARY
 
+                if (key in ("visual_alerts", "sound") and alerts is not None
+                        and alerts.native.supported and alerts.native.refresh_session):
+                    alerts.native.refresh_session()
+
                 if key == "keep_awake":
 
                     alerts.refresh_wake()
@@ -220,6 +224,39 @@ def preferences_view(
             ft.TextButton(tr('Conhecer os temperamentos'), on_click=preview), note])
 
     # Lembrete opcional; mantém o agendamento nativo existente.
+    def android_alert_card():
+        native = alerts.native
+        status = ft.Text("", size=12, color=colors.TEXT_SECONDARY)
+
+        async def exact(e):
+            try:
+                enabled = (await native.client.can_schedule_exact_alarms()
+                           or await native.client.request_exact_alarm_permission())
+                status.value = tr("Alarmes exatos permitidos." if enabled else
+                                  "Sem acesso exato, o aviso pode atrasar.")
+                if native.refresh_session:
+                    native.refresh_session()
+                issue = await native.channel_issue()
+                if issue:
+                    status.value += " " + tr(issue)
+            except Exception:
+                status.value = tr("Confira as permissões nas configurações do Android.")
+            page.update()
+
+        async def settings(e):
+            try:
+                await native.client.open_settings()
+            except Exception:
+                status.value = tr("Confira as permissões nas configurações do Android.")
+                page.update()
+
+        return card([
+            ft.Text(tr("Alarmes e lembretes"), weight=ft.FontWeight.BOLD, color=colors.TEXT_PRIMARY),
+            ft.Text(tr("Permita alarmes exatos para reduzir atrasos com a tela bloqueada. Confira também os canais de som e a economia de bateria."),
+                    size=13, color=colors.TEXT_SECONDARY),
+            ft.TextButton(tr("Verificar alarmes exatos"), on_click=exact),
+            ft.TextButton(tr("Notificações do Android"), on_click=settings), status])
+
     def reminder_card():
         native = alerts.native
         try:
@@ -531,7 +568,7 @@ def preferences_view(
             message,
 
             temperament_card(),
-            *([reminder_card()] if alerts is not None and alerts.native.supported else []),
+            *([android_alert_card(), reminder_card()] if alerts is not None and alerts.native.supported else []),
 
             section_title("Pomodoro"),
 
