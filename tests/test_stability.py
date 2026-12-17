@@ -71,15 +71,60 @@ class AndroidTests(IsolatedAsyncioTestCase):
 
     async def test_scheduled_completion_keeps_single_sound(self):
         from services.alerts import AlertService
-        service = NS(_sound_epoch=4, play_sound=AsyncMock(), show_message=Mock(), native=self.n)
+        service = NS(_sound_epoch=4, _last_started_epoch=None, sound_lock=asyncio.Lock(), play_sound=AsyncMock(), show_message=Mock(), native=self.n)
         with patch("services.alerts.get_preferences", return_value={"sound": 1, "visual_alerts": 1}):
-            await AlertService.notify(service, "done", sound_epoch=4, scheduled=True, native_sound=True)
+            self.n.phase_armed = True
+            self.n.client.get_active.return_value = [NS(id=BACKGROUND_PHASE_ID)]
+            await AlertService.notify(service, "done", sound_epoch=4, allow_sound=True, revision=0)
             self.n.client.show.assert_not_awaited()
             service.play_sound.assert_not_awaited()
             service.show_message.assert_called_once()
-            await AlertService.notify(service, "done", sound_epoch=4, scheduled=True, native_sound=False)
+            self.n.client.are_notifications_enabled.return_value = False
+            await self.n.sync_background_phase()
+            await AlertService.notify(service, "done", sound_epoch=4, allow_sound=True, revision=1)
             service.play_sound.assert_awaited_once()
             self.n.client.show.assert_not_awaited()
+
+    async def test_startup_clears_orphans_and_rejects_old_completion(self):
+        n = self.n
+        n.sync_restored_reminder = AsyncMock(side_effect=asyncio.CancelledError)
+        with self.assertRaises(asyncio.CancelledError):
+            await n.watch_reminders()
+        self.assertEqual([c.args[0] for c in n.client.cancel.call_args_list],
+                         [BACKGROUND_PHASE_ID, STUDY_NOTIFICATION_ID])
+        await n.sync_background_phase(self.deadline, "focus")
+        old = n.phase_revision
+        await n.sync_background_phase()
+        await n.complete_phase(old, "focus", False, True, False)
+        n.client.show.assert_not_awaited()
+
+    async def test_muted_channel_keeps_id_and_warns_without_bypass(self):
+        import flet_notifications as ftn
+        n = self.n
+        n._sdk = 34
+        n.warn_once = Mock()
+        channel = n.options("break", True, False).android.channel
+        n.client.get_channels.return_value = [NS(id=channel.id, play_sound=False,
+                                                  importance=ftn.AndroidImportance.HIGH)]
+        await n.sync_background_phase(self.deadline, "rest", rest=True)
+        n.warn_once.assert_called_once()
+        self.assertEqual(n.client.create_channel.call_args.args[0].id, channel.id)
+        self.assertEqual(n.client.schedule.call_args.kwargs["options"].android.channel.id, channel.id)
+
+    async def test_missing_delivery_reposts_once_and_dismissal_is_final(self):
+        n = self.n
+        n.client.get_pending.return_value = []
+        n.client.get_active.return_value = []
+        await n.sync_background_phase(self.deadline, "focus")
+        n._armed_deadline = datetime.now().astimezone()
+        for _ in range(2):
+            await n.complete_phase(n.phase_revision, "focus", False, True, False)
+        n.client.show.assert_awaited_once()
+        self.assertEqual(n.client.show.call_args.kwargs["options"].android.channel.sound, "lunary_focus")
+        await n.sync_background_phase(self.deadline, "rest", rest=True)
+        n._armed_deadline = datetime.now().astimezone() - timedelta(seconds=30)
+        await n.complete_phase(n.phase_revision, "rest", True, True, False)
+        n.client.show.assert_awaited_once()
 
     async def test_reordered_deadlines(self):
         self.n.request_phase(self.deadline, "first")
@@ -137,6 +182,135 @@ class SessionTests(IsolatedAsyncioTestCase):
             stub.start()
             self.addCleanup(stub.stop)
 
+    def mobile_flow(self):
+        """Drive real controls, SQLite, AlertService and NativeAlerts up to the OS."""
+        from services.alerts import AlertService
+        self.page.run_task.return_value = None
+        native = NativeAlerts(NS(web=True, run_task=self.page.run_task, show_dialog=Mock()))
+        native.supported = True
+        native._sdk = 34
+        native.client = AsyncMock()
+        native.client.are_notifications_enabled.return_value = True
+        native.client.can_schedule_exact_alarms.return_value = True
+        native.client.get_active.return_value = []
+        native.client.get_pending.return_value = [NS(id=BACKGROUND_PHASE_ID)]
+        native.client.get_channels.return_value = []
+        alerts = AlertService.__new__(AlertService)
+        alerts.native = native
+        alerts.page = self.page
+        alerts._sound_epoch = 0
+        alerts._playing_epoch = None
+        alerts._last_started_epoch = None
+        alerts.sound_lock = asyncio.Lock()
+        alerts.play_sound = AsyncMock()
+        alerts.show_message = Mock()
+        alerts.set_running = Mock()
+        with patch("screens.focus.StudyTimer", return_value=self.timer):
+            view, *_, read = focus_view(self.page, ambient=Mock(), alerts=alerts)
+        clicks = {a.__name__: a for a in actions(view) if hasattr(a, "__name__")}
+
+        async def drive(name):
+            self.page.run_task.reset_mock()
+            if name.isupper():
+                await self.page.on_app_lifecycle_state_change(NS(state=NS(name=name)))
+            else:
+                await clicks[name](None)
+            for call in self.page.run_task.call_args_list:
+                fn, *args = call.args
+                if fn in (native.sync_background_phase, native._sync_study_notification,
+                          alerts.notify, alerts.play_background_alarm):
+                    await fn(*args, **call.kwargs)
+        return drive, read, alerts
+
+    async def test_full_cycle_replaces_overdue_alarm_once_per_phase(self):
+        preferences.save_preference("cycles", 2)
+        drive, read, alerts = self.mobile_flow()
+        client = alerts.native.client
+        expected = ["lunary_focus", "lunary_break"] * 2
+        for sound in expected:
+            await drive("toggle_timer")
+            self.assertEqual(client.schedule.call_args.kwargs["options"].android.channel.sound, sound)
+            self.now += read().target
+            await drive("toggle_timer")
+        self.assertIsNone(read())
+        posts = [c.kwargs["options"].android.channel.sound for c in client.show.call_args_list
+                 if c.args[0] == BACKGROUND_PHASE_ID]
+        self.assertEqual(posts, expected)
+        self.assertEqual(alerts.show_message.call_count, 4)
+        alerts.play_sound.assert_not_awaited()
+
+    async def test_continuous_both_endings_visual_only(self):
+        drive, read, alerts = self.mobile_flow()
+        await drive("select_continuous")
+        await drive("toggle_timer")
+        self.now += 12
+        await drive("stop_timer")
+        await drive("toggle_timer")
+        target = read().target
+        await drive("HIDE")
+        self.now += target
+        await drive("RESUME")
+        client = alerts.native.client
+        self.assertTrue(client.schedule.await_count)
+        self.assertTrue(any(c.args[0] == STUDY_NOTIFICATION_ID for c in client.show.call_args_list))
+        for c in client.schedule.call_args_list + client.show.call_args_list:
+            self.assertFalse(c.kwargs["options"].android.channel.play_sound)
+        self.assertEqual(database.get_total_duration(), target + 12)
+        self.assertEqual(alerts.show_message.call_count, 2)
+        alerts.play_sound.assert_not_awaited()
+
+    async def test_resume_delivered_alarm_does_not_cancel_or_replay(self):
+        drive, read, alerts = self.mobile_flow()
+        await drive("toggle_timer")
+        await drive("HIDE")
+        client = alerts.native.client
+        client.get_active.return_value = [NS(id=BACKGROUND_PHASE_ID)]
+        client.cancel.reset_mock()
+        client.show.reset_mock()
+        self.now += read().target
+        await drive("RESUME")
+        await drive("SHOW")
+        self.assertEqual(alerts.show_message.call_count, 1)
+        self.assertTrue(all(c.args[0] == STUDY_NOTIFICATION_ID for c in client.cancel.call_args_list))
+        client.show.assert_not_awaited()
+        alerts.play_sound.assert_not_awaited()
+
+    async def test_background_local_fallback_not_repeated_on_resume(self):
+        drive, read, alerts = self.mobile_flow()
+        client = alerts.native.client
+        client.are_notifications_enabled.return_value = False
+        client.request_permissions.return_value = False
+        await drive("toggle_timer")
+        self.now += read().target
+        def started(rest, epoch, reuse):
+            alerts._last_started_epoch = epoch
+        alerts.play_sound.side_effect = started
+        await drive("HIDE")
+        alerts.play_sound.assert_awaited_once()
+        client.are_notifications_enabled.return_value = True
+        await drive("RESUME")
+        self.assertFalse(client.show.call_args.kwargs["options"].android.channel.play_sound)
+        alerts.play_sound.assert_awaited_once()
+
+    async def test_pause_cancel_and_muted_completion(self):
+        preferences.save_preference("sound", 0)
+        drive, read, alerts = self.mobile_flow()
+        await drive("toggle_timer")
+        self.now += 3
+        await drive("toggle_timer")
+        self.assertFalse(alerts.native.phase_armed)
+        await drive("toggle_timer")
+        await drive("stop_timer")
+        self.assertFalse(alerts.native.phase_armed)
+        alerts.show_message.assert_not_called()
+        await drive("toggle_timer")
+        self.now += read().target
+        await drive("toggle_timer")
+        for c in alerts.native.client.schedule.call_args_list + alerts.native.client.show.call_args_list:
+            self.assertFalse(c.kwargs["options"].android.channel.play_sound)
+        alerts.show_message.assert_called_once()
+        alerts.play_sound.assert_not_awaited()
+
     async def test_mobile_start_lock_resume_and_pause(self):
         native = NS(supported=True, request_study_notification=Mock(), request_phase=Mock(return_value=None),
                     phase_sound=False, phase_armed=False)
@@ -164,7 +338,7 @@ class SessionTests(IsolatedAsyncioTestCase):
 
     async def test_manual_continuous_cancel_vs_save(self):
         native = NS(supported=True, request_study_notification=Mock(),
-                    request_phase=Mock(return_value=None), phase_sound=True, phase_armed=True)
+                    request_phase=Mock(return_value=None), phase_revision=9, phase_sound=True, phase_armed=True)
         alerts = Mock(native=native, sound_epoch=7)
         with patch("screens.focus.StudyTimer", return_value=self.timer):
             view, *_, read = focus_view(self.page, ambient=Mock(), alerts=alerts)
@@ -179,7 +353,7 @@ class SessionTests(IsolatedAsyncioTestCase):
         await click["stop_timer"](None)
         calls = [c for c in self.page.run_task.call_args_list if c.args[0] is alerts.notify]
         self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0].args[-2:], (False, False))
+        self.assertEqual(calls[0].args[-2:], (False, None))
         self.assertFalse(native.request_study_notification.call_args.kwargs["paused"])
         self.assertFalse(native.request_study_notification.call_args.kwargs["running"])
         native.request_phase.assert_called_with()
@@ -189,7 +363,7 @@ class SessionTests(IsolatedAsyncioTestCase):
     async def test_cycle_uses_one_alert_per_completed_phase(self):
         preferences.save_preference("cycles", 1)
         native = NS(supported=True, request_study_notification=Mock(),
-                    request_phase=Mock(return_value=None), phase_sound=True, phase_armed=True)
+                    request_phase=Mock(return_value=None), phase_revision=9, phase_sound=True, phase_armed=True)
         alerts = Mock(native=native, sound_epoch=2)
         with patch("screens.focus.StudyTimer", return_value=self.timer):
             view, *_, read = focus_view(self.page, ambient=Mock(), alerts=alerts)
@@ -201,7 +375,7 @@ class SessionTests(IsolatedAsyncioTestCase):
             await toggle(None)
         calls = [c for c in self.page.run_task.call_args_list if c.args[0] is alerts.notify]
         self.assertEqual([c.args[2] for c in calls], [False, True])
-        self.assertTrue(all(c.args[-2:] == (True,True) for c in calls))
+        self.assertTrue(all(c.args[-2:] == (True,9) for c in calls))
         self.assertFalse(native.request_study_notification.call_args.kwargs["running"])
 
     async def test_continuous_snapshot_and_single_save(self):

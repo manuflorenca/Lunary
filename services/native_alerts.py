@@ -35,6 +35,7 @@ class NativeAlerts:
         self._reminder_generation = 0
         self._phase_lock = asyncio.Lock()
         self._phase_revision = 0
+        self._completed_revision = None
         self._armed_deadline = None
         self.phase_armed = False
         self.phase_sound = False
@@ -52,6 +53,9 @@ class NativeAlerts:
             page.services.append(self.client)
 
     async def _tap(self, event):
+        if event.id == BACKGROUND_PHASE_ID and self._armed_deadline and (
+                datetime.now().astimezone() >= self._armed_deadline):
+            self._completed_revision = self._phase_revision
         if event.id in (STUDY_NOTIFICATION_ID, BACKGROUND_PHASE_ID, PHASE_ID) and self.open_focus:
             self.open_focus()
 
@@ -143,6 +147,28 @@ class NativeAlerts:
             options=self.options('test' if test else 'break' if rest else 'phase', sound, vibration))
         return True
 
+    async def prepare_phase_channel(self, options):
+        # Create the raw sound channel while the app is awake. Android retains
+        # user overrides on an existing ID. Never rotate IDs to defeat mute.
+        sdk = await self.android_sdk()
+        if sdk is None or sdk < 26:
+            return
+        channel = options.android.channel
+        try:
+            await self.client.create_channel(channel)
+            if channel.play_sound:
+                channels = await self.client.get_channels()
+                for actual in channels:
+                    if actual.id == channel.id and (not actual.play_sound or
+                            actual.importance in (ftn.AndroidImportance.NONE,
+                                                  ftn.AndroidImportance.LOW,
+                                                  ftn.AndroidImportance.MIN)):
+                        self.warn_once("O canal de conclusão está silenciado no Android.")
+                        break
+        except Exception as exc:
+            # The scheduling API can still create a channel on first use.
+            print("Canal de conclusão:", type(exc).__name__)
+
     async def sync_background_phase(self, deadline=None, message=None, sound=True, revision=None, rest=False, vibration=False):
         """One OS alarm per phase, never a daily reminder or a timer tick."""
         if not self.supported:
@@ -168,6 +194,7 @@ class NativeAlerts:
                     return False
                 kwargs = dict(when=deadline, title='Lunary 🌙', body=tr(message),
                               options=self.options('break' if rest else 'phase', sound, vibration))
+                await self.prepare_phase_channel(kwargs["options"])
                 try:
                     exact = await self.exact_available()
                     if revision != self._phase_revision:
@@ -197,6 +224,52 @@ class NativeAlerts:
                 self.warn_once("Não foi possível atualizar o aviso. Confira as notificações do Android.")
                 print("Aviso de fase indisponível:", type(exc).__name__)
                 return False
+
+    async def has_phase_alarm(self):
+        async with self._phase_lock:
+            return self.phase_armed
+
+    @property
+    def phase_revision(self):
+        return self._phase_revision
+
+    async def complete_phase(self, revision, message, rest, sound, vibration):
+        """Reconcile one deadline with Android, serialized with pause and scheduling.
+
+        True means the native path owns this event, never proof of audible sound.
+        False permits local playback when notifications are unavailable.
+        """
+        async with self._phase_lock:
+            if revision != self._phase_revision or revision == self._completed_revision:
+                return True
+            if not await self.client.are_notifications_enabled():
+                return False
+            if self.phase_armed:
+                # Allow a receiver firing at the same instant to finish posting.
+                await asyncio.sleep(0.35)
+                pending = await self.client.get_pending()
+                active = await self.client.get_active()
+                if self._completed_revision == revision or any(item.id == BACKGROUND_PHASE_ID for item in active):
+                    self._completed_revision = revision
+                    return True  # Includes muted channels. Never bypass them with media.
+                if revision != self._phase_revision:
+                    return True
+                if any(item.id == BACKGROUND_PHASE_ID for item in pending):
+                    # An inexact alarm can still be pending well past its deadline.
+                    await self.client.cancel(BACKGROUND_PHASE_ID)
+                elif self._armed_deadline and (
+                        datetime.now().astimezone() - self._armed_deadline
+                        ).total_seconds() > 5:
+                    self._completed_revision = revision
+                    return True  # A dismissed notification must not replay on late resume.
+            if revision != self._phase_revision:
+                return True
+            self._completed_revision = revision
+            options = self.options("break" if rest else "phase", sound, vibration)
+            options.android.only_alert_once = True
+            await self.client.show(BACKGROUND_PHASE_ID, title="Lunary 🌙",
+                                   body=tr(message), options=options)
+            return True
 
     def request_study_notification(self, *, running, mode="", subject="", resting=False,
                                    elapsed=0, remaining=None, paused=False):

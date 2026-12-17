@@ -84,6 +84,11 @@ def is_night_time():
 # TELA DE FOCO
 # ==========================
 
+def completion_sound(mode, natural=True):
+    """Only a completed Pomodoro phase may request a sound."""
+    return natural and mode == "Pomodoro"
+
+
 def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None, focus_visible=None, on_tick=None):
     live = LiveTranslations()
 
@@ -1344,7 +1349,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             if running and remaining is not None and prefs["visual_alerts"]:
                 phase_job = native.request_phase(
                     datetime.now().astimezone() + timedelta(seconds=remaining),
-                    completion_text(), bool(prefs["sound"]),
+                    completion_text(), completion_sound(mode) and bool(prefs["sound"]),
                     rest=phase_kind() in ("short", "long"),
                     vibration=bool(prefs.get("vibration", False)),
                 )
@@ -1392,8 +1397,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 message,
                 rest,
                 alerts.sound_epoch,
-                not manual and alerts.native.phase_armed,
-                not manual and alerts.native.phase_sound,
+                completion_sound(mode, natural=not manual),
+                None if manual else alerts.native.phase_revision,
             )
 
     # ==========================
@@ -1699,7 +1704,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                         except (sqlite3.Error, ValueError) as error:
                             print("Erro no registro de segurança:", error)
                     update_running(False, completed=True)  # silencie o ambiente ao concluir a etapa
-                    if alerts is not None and not alerts.native.phase_sound:
+                    if alerts is not None and completion_sound(mode) and not alerts.native.phase_sound:
                         page.run_task(alerts.play_background_alarm,
                                       phase_kind() in ("short", "long"), alerts.sound_epoch)
                     return
@@ -2596,7 +2601,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         if active and timer.running and target is not None and elapsed >= target:
             if background:
                 update_running(False, completed=True)
-                if not alerts.native.phase_sound:
+                if completion_sound(mode) and not alerts.native.phase_sound:
                     page.run_task(alerts.play_background_alarm, phase_kind() in ("short", "long"), alerts.sound_epoch)
             else:
                 finish_phase("advance")

@@ -221,8 +221,9 @@ class AlertService:
                 raise
 
     async def play_background_alarm(self, rest, sound_epoch):
-        # The native notification is independent; WAV playback is best effort
-        # if the Android process and the Flet audio bridge are still available.
+        # Let an in-flight scheduling request finish before using the player.
+        if await self.native.has_phase_alarm() or sound_epoch != self._sound_epoch:
+            return False
         if not get_preferences()["sound"]:
             return False
         try:
@@ -267,42 +268,50 @@ class AlertService:
     # AVISOS CONFIGURADOS
     # ==========================
 
-    async def notify(self, message, rest=False, sound_epoch=None, scheduled=False, native_sound=False):
+    async def notify(self, message, rest=False, sound_epoch=None, allow_sound=False,
+                     revision=None):
         if sound_epoch is None:
             sound_epoch = self._sound_epoch
         if sound_epoch != self._sound_epoch:
             return []
-        message = tr(message)
         preferences = get_preferences()
+        # A local fallback may have started while the view was detached.
+        async with self.sound_lock:
+            played = self._last_started_epoch == sound_epoch
+        if sound_epoch != self._sound_epoch:
+            return []
+        sound = allow_sound and bool(preferences["sound"]) and not played
+        vibration = bool(preferences.get("vibration", False))
         errors = []
-        native_sent = False
-        audio_started = False
-        # Delegate to Android when possible. An accepted schedule already owns
-        # this transition, including the user's channel mute and DND settings.
-        use_native = self.native.supported and preferences["visual_alerts"]
-        if preferences["sound"] and not native_sound and (not use_native or scheduled):
-            try:
-                audio_started = await self.play_sound(rest, sound_epoch, reuse=True)
-            except Exception as error:
-                print("Erro no áudio:", error)
-                errors.append("som")
+        native_owned = False
         if preferences["visual_alerts"]:
             try:
                 self.show_message(message)
             except Exception as error:
                 print("Erro no aviso visual:", error)
                 errors.append("aviso visual")
-            if self.native.supported and not scheduled and sound_epoch == self._sound_epoch:
+            if self.native.supported and sound_epoch == self._sound_epoch:
                 try:
-                    native_sent = await self.native.show(
-                        message, sound=bool(preferences["sound"] and not audio_started
-                                            and sound_epoch == self._sound_epoch),
-                        vibration=bool(preferences.get("vibration", False)), rest=rest)
-                    if not native_sent:
+                    if revision is None:  # Manual save, never a Pomodoro deadline.
+                        native_owned = await self.native.show(
+                            message, sound=False, vibration=vibration, rest=rest)
+                    else:
+                        native_owned = await self.native.complete_phase(
+                            revision, message, rest, sound, vibration)
+                    if not native_owned:
                         errors.append("permissão de notificações do Android")
                 except Exception as error:
+                    # A transport failure after posting is ambiguous. Do not
+                    # play over a native alert or a channel silenced by the user.
+                    native_owned = True
                     print("Erro na notificação nativa:", error)
                     errors.append("notificação Android")
+        if sound and not native_owned and sound_epoch == self._sound_epoch:
+            try:
+                await self.play_sound(rest, sound_epoch, reuse=True)
+            except Exception as error:
+                print("Erro no áudio:", error)
+                errors.append("som")
         return errors
 
     # ==========================

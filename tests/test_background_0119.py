@@ -8,6 +8,7 @@ from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
+from screens.focus import completion_sound
 from services.timer import StudyTimer, suspend_inclusive_clock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,7 +50,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         wrapper=ast.parse('def create():\n    background=False\n    ads_foreground=True\n    task_id=1\n    return handle_lifecycle\n').body[0]
         wrapper.body[3:3] = [get_node("screens/focus.py", "completion_text"),
                             get_node("screens/focus.py", "sync_session"), node]
-        ns=dict(timer=timer, phase_started=True, pending=None, subject_id=None, active=True, recovery_id='abc', phase_limit=lambda:limit,
+        ns=dict(completion_sound=completion_sound, timer=timer, phase_started=True, pending=None, subject_id=None, active=True, recovery_id='abc', phase_limit=lambda:limit,
                 checkpoint=calls.checkpoint, sqlite3=sqlite3, page=calls.page,
                 update_timer=Mock(), update_running=calls.running,
                 alerts=NS(native=NS(request_phase=calls.sync, request_study_notification=Mock()),play_background_alarm=Mock(),sound_epoch=3),
@@ -68,13 +69,13 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         await self.event(h,'HIDE'); await self.event(h,'PAUSE')
         c.checkpoint.assert_called_once_with('abc',7)
         deadline,message,sound=c.sync.call_args.args
-        self.assertTrue(sound)
+        self.assertFalse(sound)
         self.assertGreater((deadline-datetime.now().astimezone()).total_seconds(),51)
         self.assertIn('contínuo',message)
         now[0]+=20; await self.event(h,'RESUME'); await self.event(h,'SHOW')
         c.checkpoint.assert_called_with('abc',27)
         self.assertEqual(c.sync.call_count,2)
-        self.assertTrue(c.sync.call_args.args[2])
+        self.assertFalse(c.sync.call_args.args[2])
         c.finish.assert_not_called()
         self.assertEqual(c.page.run_task.call_count,2)
 
@@ -97,11 +98,11 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         now=[0.0]; timer=StudyTimer(lambda:now[0]); timer.start()
         page=NS(update=Mock(),run_task=Mock()); checkpoint=Mock(); finish=Mock(); running=Mock()
         async def sleep(seconds): now[0]+=seconds
-        ns=dict(active=True,background=True,timer=timer,task_id=1,recovery_id='id',
+        ns=dict(completion_sound=completion_sound,active=True,background=True,timer=timer,task_id=1,recovery_id='id',
                 phase_limit=lambda:12,finish_phase=finish,CHECKPOINT_SECONDS=5,checkpoint=checkpoint,
                 phase_kind=lambda:'focus',set_live_progress=Mock(),refresh_clock=Mock(),page=page,
                 asyncio=NS(sleep=sleep),sqlite3=sqlite3,alerts=NS(native=NS(phase_sound=False),play_background_alarm=Mock(),sound_epoch=1),
-                mode='Contínuo',update_running=running)
+                mode='Pomodoro',update_running=running)
         node=get_node('screens/focus.py','update_timer')
         exec(compile(ast.Module(body=[node],type_ignores=[]),'focus.py','exec'),ns)
         await ns['update_timer'](1)
@@ -115,7 +116,7 @@ class NativeTests(unittest.IsolatedAsyncioTestCase):
             if fail_exact and kwargs.get('schedule_mode') == 'exact': raise RuntimeError('denied')
         client=NS(cancel=AsyncMock(),are_notifications_enabled=AsyncMock(return_value=allowed),
                   can_schedule_exact_alarms=AsyncMock(return_value=exact),schedule=AsyncMock(side_effect=schedule))
-        obj=NS(supported=True,client=client,exact_available=client.can_schedule_exact_alarms,_phase_revision=0,phase_armed=False, warn_once=Mock(),_phase_lock=asyncio.Lock(),options=Mock(return_value='options'))
+        obj=NS(supported=True,client=client,prepare_phase_channel=AsyncMock(),exact_available=client.can_schedule_exact_alarms,_phase_revision=0,phase_armed=False, warn_once=Mock(),_phase_lock=asyncio.Lock(),options=Mock(return_value='options'))
         node=get_node('services/native_alerts.py','sync_background_phase')
         ns=dict(datetime=datetime,BACKGROUND_PHASE_ID=7104,tr=lambda s:s,
                 ftn=NS(AndroidScheduleMode=NS(EXACT_ALLOW_WHILE_IDLE='exact',INEXACT_ALLOW_WHILE_IDLE='fallback')))
