@@ -8,10 +8,10 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 if __package__:
-    from .prepare_play_build import inventory
+    from .prepare_play_build import ANDROID_SOUNDS, inventory
     from .profiles import identifiers, PACKAGE, PROFILES, DEMO
 else:
-    from prepare_play_build import inventory
+    from prepare_play_build import ANDROID_SOUNDS, inventory
     from profiles import identifiers, PACKAGE, PROFILES, DEMO
 
 SENSITIVE = re.compile(
@@ -44,6 +44,10 @@ def check(path, expect_ads=False, *, profile=None):
         prefix = "base/" if Path(path).suffix.lower() == ".aab" else ""
         assets = prefix + "assets/"
         app_zip = assets + "app.zip"
+        for source in ANDROID_SOUNDS:
+            resource = prefix + source.replace("android-res/", "res/")
+            if resource not in names or hashlib.sha256(package.read(resource)).hexdigest() != approved.get(source):
+                errors.append(f"Som Android ausente ou divergente: {resource}")
         for name in names:
             if name.startswith(assets) and not name.endswith("/"):
                 rel = name[len(assets):]
@@ -85,7 +89,7 @@ def check(path, expect_ads=False, *, profile=None):
                         expected = {banner.encode(), inter.encode()} if app_id else set()
                         if ids != expected or profile.encode() not in data:
                             errors.append("Perfil ou blocos AdMob incorretos")
-        if set(approved) - {"pyproject.toml", "android-res/xml/lunary_data_extraction_rules.xml"} - found:
+        if set(approved) - ANDROID_SOUNDS - {"pyproject.toml", "android-res/xml/lunary_data_extraction_rules.xml"} - found:
             errors.append("Código ou mídia obrigatória ausente")
         sdk = any(n.endswith("/play-services-ads.properties") or n == "play-services-ads.properties" for n in names)
         ump = any(n.endswith("user-messaging-platform.properties") for n in names)

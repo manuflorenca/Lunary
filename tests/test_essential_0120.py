@@ -80,7 +80,7 @@ class NativeTimerTests(IsolatedAsyncioTestCase):
         o=self.service();o.send(running=True,mode='Pomodoro',remaining=30,resting=True)
         self.assertTrue(await o.flush());kw=o.client.show.call_args.kwargs;opts=kw['options'].android
         self.assertEqual(kw['title'],'Descanso em andamento');self.assertTrue(opts.chronometer_count_down)
-        self.assertAlmostEqual(opts.timeout_after.total_seconds(),30,delta=1)
+        self.assertAlmostEqual(opts.timeout_after / 1000,30,delta=1)
         o.send(running=True,remaining=0);self.assertFalse(await o.flush())
         o.client.cancel.assert_awaited_once_with(7105)
 

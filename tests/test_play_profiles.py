@@ -77,7 +77,8 @@ class Profiles(unittest.TestCase):
             for suffix, prefix in ((".apk", ""), (".aab", "base/")):
                 path = self.tmp / ("package" + suffix)
                 deps = {}
-                items = {}
+                items = {prefix + "res/raw/" + sound.name: sound.read_bytes()
+                         for sound in (folder / "android-res/raw").glob("*.ogg")}
                 if profile != "dev":
                     deps["flet_ads/consent_manager.pyc"] = b""
                     for sdk in ("play-services-ads", "user-messaging-platform"):

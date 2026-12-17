@@ -146,7 +146,7 @@ class SessionTests(IsolatedAsyncioTestCase):
         toggle = next(a for a in actions(view) if getattr(a, "__name__", "") == "toggle_timer")
         await toggle(None)
         self.assertEqual(native.request_phase.call_count, 1)
-        self.assertFalse(native.request_phase.call_args.args[2])
+        self.assertTrue(native.request_phase.call_args.args[2])
         target = read().target
         self.now += 8
         await self.page.on_app_lifecycle_state_change(NS(state=NS(name="HIDE")))
@@ -161,6 +161,48 @@ class SessionTests(IsolatedAsyncioTestCase):
         await toggle(None)
         self.assertEqual(native.request_study_notification.call_args.kwargs["remaining"], target - 29)
         self.assertEqual(read().seconds, target - 29)
+
+    async def test_manual_continuous_cancel_vs_save(self):
+        native = NS(supported=True, request_study_notification=Mock(),
+                    request_phase=Mock(return_value=None), phase_sound=True, phase_armed=True)
+        alerts = Mock(native=native, sound_epoch=7)
+        with patch("screens.focus.StudyTimer", return_value=self.timer):
+            view, *_, read = focus_view(self.page, ambient=Mock(), alerts=alerts)
+        click = {a.__name__: a for a in actions(view) if hasattr(a, "__name__")}
+        await click["select_continuous"](None)
+        await click["toggle_timer"](None)
+        await click["stop_timer"](None)
+        self.assertFalse(any(c.args[0] is alerts.notify for c in self.page.run_task.call_args_list))
+        await click["toggle_timer"](None)
+        self.now += 42
+        await click["stop_timer"](None)
+        await click["stop_timer"](None)
+        calls = [c for c in self.page.run_task.call_args_list if c.args[0] is alerts.notify]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0].args[-2:], (False, False))
+        self.assertFalse(native.request_study_notification.call_args.kwargs["paused"])
+        self.assertFalse(native.request_study_notification.call_args.kwargs["running"])
+        native.request_phase.assert_called_with()
+        self.assertEqual(database.get_total_duration(), 42)
+        self.assertIsNone(read())
+
+    async def test_cycle_uses_one_alert_per_completed_phase(self):
+        preferences.save_preference("cycles", 1)
+        native = NS(supported=True, request_study_notification=Mock(),
+                    request_phase=Mock(return_value=None), phase_sound=True, phase_armed=True)
+        alerts = Mock(native=native, sound_epoch=2)
+        with patch("screens.focus.StudyTimer", return_value=self.timer):
+            view, *_, read = focus_view(self.page, ambient=Mock(), alerts=alerts)
+        toggle = next(a for a in actions(view) if getattr(a, "__name__", "") == "toggle_timer")
+        for rest in (False, True):
+            await toggle(None)
+            self.assertEqual(native.request_phase.call_args.kwargs["rest"], rest)
+            self.now += read().target
+            await toggle(None)
+        calls = [c for c in self.page.run_task.call_args_list if c.args[0] is alerts.notify]
+        self.assertEqual([c.args[2] for c in calls], [False, True])
+        self.assertTrue(all(c.args[-2:] == (True,True) for c in calls))
+        self.assertFalse(native.request_study_notification.call_args.kwargs["running"])
 
     async def test_continuous_snapshot_and_single_save(self):
         self.assertIsNone(self.state())

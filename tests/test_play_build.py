@@ -51,6 +51,7 @@ class PlayBuildTests(unittest.TestCase):
                     if contaminated:
                         bundle.writestr("base/root/play-services-ads.properties", "")
                 errors = check(path)
+                self.assertEqual(sum("Som Android ausente" in e for e in errors), 2)
                 self.assertEqual(any("backup_" in e for e in errors), contaminated)
                 self.assertEqual(any("AdMob" in e for e in errors), contaminated)
 

@@ -107,6 +107,7 @@ CATALOG.update({
     "Não foi possível atualizar o aviso. Confira as notificações do Android.": "Could not update the alert. Check Android notifications.",
     "Um canal do cronômetro está bloqueado no Android.": "A timer notification channel is blocked in Android.",
     "O canal de conclusão está silenciado no Android.": "The completion channel is muted in Android.",
+    "Fim do foco": "Focus finished", "Fim do descanso": "Break finished",
     "Alarmes e lembretes": "Alarms and reminders",
     "Verificar alarmes exatos": "Check exact alarms",
     "Notificações do Android": "Android notifications",

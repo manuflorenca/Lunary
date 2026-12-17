@@ -230,8 +230,7 @@ def preferences_view(
 
         async def exact(e):
             try:
-                enabled = (await native.client.can_schedule_exact_alarms()
-                           or await native.client.request_exact_alarm_permission())
+                enabled = await native.exact_available(user_request=True)
                 status.value = tr("Alarmes exatos permitidos." if enabled else
                                   "Sem acesso exato, o aviso pode atrasar.")
                 if native.refresh_session:

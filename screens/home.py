@@ -75,29 +75,46 @@ class AnimatedGreeting(ft.Container):
 
 def study_slot(start, state, on_start, palette, bind_home):
     slot = ft.Container(content=start)
-    subject = ft.Text(color=palette.text, weight=ft.FontWeight.BOLD, size=16)
-    phase = ft.Text(color=palette.muted, size=13)
-    time = ft.Text(color=palette.accent, size=22, font_family="Fredoka")
-    bar = ft.ProgressBar(color=palette.progress, bgcolor=palette.track)
-    card = ft.Container(bgcolor=palette.surface, border_radius=24, padding=16,
-        content=ft.Column(spacing=7, controls=[
-            ft.Text(tr("Estudo em andamento"), color=palette.accent, weight=ft.FontWeight.BOLD),
-            subject, phase, time, bar,
-            ft.TextButton(tr("Voltar ao estudo"), icon=ft.Icons.PLAY_ARROW_ROUNDED, on_click=on_start),
+    heading = ft.Row(spacing=9, controls=[
+        ft.Container(width=34, height=34, border_radius=17, bgcolor=palette.surface,
+                     content=ft.Icon(ft.Icons.NIGHTLIGHT_ROUNDED, color=palette.accent, size=19),
+                     alignment=ft.Alignment.CENTER),
+        ft.Text(tr("Estudo em andamento"), expand=True, font_family="Fredoka",
+                weight=ft.FontWeight.BOLD, color=palette.accent, size=16),
+    ])
+    subject = ft.Text(max_lines=3, overflow=ft.TextOverflow.ELLIPSIS, font_family="Fredoka", size=21, color=palette.text,
+                      weight=ft.FontWeight.BOLD)
+    phase = ft.Text(no_wrap=False, color=palette.accent, size=13)
+    time = ft.Text(no_wrap=False, color=palette.text, size=24, font_family="Fredoka", weight=ft.FontWeight.BOLD)
+    bar = progress(0, palette.accent, palette.surface)
+    back = ft.Container(border_radius=22, padding=12, on_click=on_start,
+        gradient=ft.LinearGradient(begin=ft.Alignment.CENTER_LEFT, end=ft.Alignment.CENTER_RIGHT,
+                                   colors=[palette.button_start, palette.button_end]),
+        content=ft.Row(alignment=ft.MainAxisAlignment.CENTER, spacing=6, wrap=True, controls=[
+            ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color=palette.button_text, size=22),
+            ft.Text(tr("Voltar ao estudo"), font_family="Fredoka", size=16,
+                    color=palette.button_text, weight=ft.FontWeight.BOLD),
         ]))
+    card = ft.Container(bgcolor=palette.lavender, border_radius=26, padding=17,
+                        content=column([heading, subject, phase, time, bar, back], 9))
 
     def refresh(current, tick=False):
         if current is None:
             slot.content = start
         else:
-            slot.content = card
+            if slot.content is not card:
+                slot.content = card
             subject.value = current.subject
             phase.value = tr(current.mode) + " · " + tr(current.status)
-            suffix = "restantes" if current.target else "estudados"
-            time.value = StudyTimer.format_time(current.seconds) + " " + tr(suffix)
+            countdown = current.mode == "Pomodoro"
+            seconds = current.seconds
+            if current.mode == "Contínuo" and current.target:
+                seconds = max(0, current.target - seconds)
+            suffix = tr("restantes" if countdown else "estudados")
+            time.value = f"{StudyTimer.format_time(seconds)} {suffix}"
             bar.visible = bool(current.target)
             if current.target:
-                bar.value = 1 - current.seconds / current.target
+                bar.value = max(0, min(1, 1 - current.seconds / current.target))
         if tick:
             slot.update()
 

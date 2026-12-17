@@ -49,7 +49,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         wrapper=ast.parse('def create():\n    background=False\n    ads_foreground=True\n    task_id=1\n    return handle_lifecycle\n').body[0]
         wrapper.body[3:3] = [get_node("screens/focus.py", "completion_text"),
                             get_node("screens/focus.py", "sync_session"), node]
-        ns=dict(timer=timer, pending=None, subject_id=None, active=True, recovery_id='abc', phase_limit=lambda:limit,
+        ns=dict(timer=timer, phase_started=True, pending=None, subject_id=None, active=True, recovery_id='abc', phase_limit=lambda:limit,
                 checkpoint=calls.checkpoint, sqlite3=sqlite3, page=calls.page,
                 update_timer=Mock(), update_running=calls.running,
                 alerts=NS(native=NS(request_phase=calls.sync, request_study_notification=Mock()),play_background_alarm=Mock(),sound_epoch=3),
@@ -74,7 +74,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         now[0]+=20; await self.event(h,'RESUME'); await self.event(h,'SHOW')
         c.checkpoint.assert_called_with('abc',27)
         self.assertEqual(c.sync.call_count,2)
-        self.assertFalse(c.sync.call_args.args[2])
+        self.assertTrue(c.sync.call_args.args[2])
         c.finish.assert_not_called()
         self.assertEqual(c.page.run_task.call_count,2)
 
@@ -112,13 +112,13 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
 class NativeTests(unittest.IsolatedAsyncioTestCase):
     def service(self, exact=True, allowed=True, fail_exact=False):
         async def schedule(*args,**kwargs):
-            if fail_exact and 'schedule_mode' in kwargs: raise RuntimeError('denied')
+            if fail_exact and kwargs.get('schedule_mode') == 'exact': raise RuntimeError('denied')
         client=NS(cancel=AsyncMock(),are_notifications_enabled=AsyncMock(return_value=allowed),
                   can_schedule_exact_alarms=AsyncMock(return_value=exact),schedule=AsyncMock(side_effect=schedule))
-        obj=NS(supported=True,client=client,_phase_revision=0,phase_armed=False, warn_once=Mock(),_phase_lock=asyncio.Lock(),options=Mock(return_value='options'))
+        obj=NS(supported=True,client=client,exact_available=client.can_schedule_exact_alarms,_phase_revision=0,phase_armed=False, warn_once=Mock(),_phase_lock=asyncio.Lock(),options=Mock(return_value='options'))
         node=get_node('services/native_alerts.py','sync_background_phase')
         ns=dict(datetime=datetime,BACKGROUND_PHASE_ID=7104,tr=lambda s:s,
-                ftn=NS(AndroidScheduleMode=NS(EXACT_ALLOW_WHILE_IDLE='exact')))
+                ftn=NS(AndroidScheduleMode=NS(EXACT_ALLOW_WHILE_IDLE='exact',INEXACT_ALLOW_WHILE_IDLE='fallback')))
         exec(compile(ast.Module(body=[node],type_ignores=[]),'native.py','exec'),ns)
         return obj,ns['sync_background_phase']
 
@@ -134,7 +134,7 @@ class NativeTests(unittest.IsolatedAsyncioTestCase):
         for exact,fail in ((False,False),(True,True)):
             obj,fn=self.service(exact=exact,fail_exact=fail)
             self.assertTrue(await fn(obj,end,'done'))
-            self.assertNotIn('schedule_mode',obj.client.schedule.call_args.kwargs)
+            self.assertEqual(obj.client.schedule.call_args.kwargs['schedule_mode'],'fallback')
         obj,fn=self.service(allowed=False)
         self.assertFalse(await fn(obj,end,'done')); obj.client.schedule.assert_not_called()
 

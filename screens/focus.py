@@ -1332,8 +1332,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             return "Ciclo Pomodoro concluído!"
         return "Descanso concluído! Vamos continuar?"
 
-    def sync_session():
-        running = active and timer.running and pending is None
+    def sync_session(stopped=False):
+        running = not stopped and active and timer.running and pending is None
         target = phase_limit()
         remaining = timer.remaining_seconds(target) if target is not None else None
         if running and remaining == 0:
@@ -1342,28 +1342,36 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         try:
             prefs = get_preferences()
             if running and remaining is not None and prefs["visual_alerts"]:
-                phase_job = native.request_phase(datetime.now().astimezone() + timedelta(seconds=remaining),
-                                     completion_text(), background and bool(prefs["sound"]))
+                phase_job = native.request_phase(
+                    datetime.now().astimezone() + timedelta(seconds=remaining),
+                    completion_text(), bool(prefs["sound"]),
+                    rest=phase_kind() in ("short", "long"),
+                    vibration=bool(prefs.get("vibration", False)),
+                )
             else:
                 phase_job = native.request_phase()
         except sqlite3.Error:
             phase_job = native.request_phase()
         name = ""
-        if running and subject_id is not None:
+        paused = not stopped and active and not timer.running and phase_started and pending is None
+        if (running or paused) and subject_id is not None:
             try:
                 name = get_subject_name(subject_id)
             except (sqlite3.Error, ValueError):
                 pass
         kind = phase_kind()
         label = mode
+        if mode == "Pomodoro" and kind == "focus":
+            label = tr(mode) + " · " + tr("Foco")
         if kind in ("short", "long"):
             label = tr(mode) + " · " + tr("Descanso curto" if kind == "short" else "Descanso longo")
         native.request_study_notification(
-            running=running, mode=label, subject=name, resting=kind in ("short", "long"),
-            elapsed=timer.elapsed(), remaining=remaining)
+            running=running, paused=paused, mode=label, subject=name, resting=kind in ("short", "long"),
+            elapsed=(target - remaining if target is not None else timer.elapsed()),
+            remaining=remaining)
         return phase_job
 
-    def update_running(running, completed=False):
+    def update_running(running, completed=False, stopped=False):
         studying = running and phase_kind() in ("free", "focus")
         ambient.set_studying(studying)
         set_live_progress(timer.elapsed() if studying else 0, studying)
@@ -1373,9 +1381,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 if completed:
                     alerts.native.request_study_notification(running=False)
                 else:
-                    sync_session()
+                    sync_session(stopped=stopped)
 
-    def notify(message, rest=False):
+    def notify(message, rest=False, manual=False):
 
         if alerts is not None:
 
@@ -1384,8 +1392,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 message,
                 rest,
                 alerts.sound_epoch,
-                alerts.native.phase_armed,
-                alerts.native.phase_sound,
+                not manual and alerts.native.phase_armed,
+                not manual and alerts.native.phase_sound,
             )
 
     # ==========================
@@ -1472,7 +1480,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             and elapsed >= target
         )
 
-        update_running(False, completed=natural_finish)
+        update_running(False, completed=natural_finish, stopped=True)
         saved = False
         before_achievement = None
 
@@ -1634,7 +1642,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             elif kind == "focus":
 
                 notify(
-                    "Foco concluído! Hora de descansar.", rest=True
+                    "Foco concluído! Hora de descansar.", rest=False
                 )
 
             else:
@@ -1642,6 +1650,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 notify(
                     "Descanso concluído! Vamos continuar?", rest=True
                 )
+
+        elif action == "end" and saved and mode == "Contínuo":
+            notify("Sessão salva!", manual=True)
 
         celebrated = False
 
@@ -1690,7 +1701,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                     update_running(False, completed=True)  # silencie o ambiente ao concluir a etapa
                     if alerts is not None and not alerts.native.phase_sound:
                         page.run_task(alerts.play_background_alarm,
-                                      mode == "Pomodoro", alerts.sound_epoch)
+                                      phase_kind() in ("short", "long"), alerts.sound_epoch)
                     return
                 finish_phase("advance")
                 return
@@ -2586,7 +2597,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             if background:
                 update_running(False, completed=True)
                 if not alerts.native.phase_sound:
-                    page.run_task(alerts.play_background_alarm, mode == "Pomodoro", alerts.sound_epoch)
+                    page.run_task(alerts.play_background_alarm, phase_kind() in ("short", "long"), alerts.sound_epoch)
             else:
                 finish_phase("advance")
             return

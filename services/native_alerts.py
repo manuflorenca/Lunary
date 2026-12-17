@@ -29,6 +29,7 @@ class NativeAlerts:
     def __init__(self, page):
         self.page = page
         self.supported = not page.web and page.platform == ft.PagePlatform.ANDROID
+        self._sdk = None
         self.client = None
         self._reminder_lock = asyncio.Lock()
         self._reminder_generation = 0
@@ -54,14 +55,38 @@ class NativeAlerts:
         if event.id in (STUDY_NOTIFICATION_ID, BACKGROUND_PHASE_ID, PHASE_ID) and self.open_focus:
             self.open_focus()
 
+    async def android_sdk(self):
+        # Cache only the OS level. Permissions can change on every resume.
+        if self._sdk is None:
+            try:
+                info = await asyncio.wait_for(self.page.get_device_info(), timeout=1)
+                if isinstance(info.version.sdk, int) and info.version.sdk > 0:
+                    self._sdk = info.version.sdk
+            except Exception:  # Device info is optional on the Flet bridge.
+                pass  # Fall back to the notification plugin's capability checks.
+        return self._sdk
+
+    async def exact_available(self, *, user_request=False):
+        if not self.supported:
+            return False
+        sdk = await self.android_sdk()
+        if sdk is not None and sdk < 31:
+            return True
+        if await self.client.can_schedule_exact_alarms():
+            return True
+        return user_request and await self.client.request_exact_alarm_permission()
+
     async def channel_issue(self):
         if not await self.client.are_notifications_enabled():
             return "Notificações desativadas. Revise os avisos nas configurações do Lunary."
+        sdk = await self.android_sdk()
+        if sdk is not None and sdk < 26:
+            return ""
         for channel in await self.client.get_channels():
-            if channel.id in ("lunary_study_timer_v1", "lunary_phase_v2_00", "lunary_phase_v2_10"):
+            if channel.id == "lunary_study_timer_v1" or channel.id.startswith("lunary_phase_"):
                 if channel.importance == ftn.AndroidImportance.NONE:
                     return "Um canal do cronômetro está bloqueado no Android."
-                if channel.id == "lunary_phase_v2_10" and not channel.play_sound:
+                if channel.id.startswith("lunary_phase_") and channel.id.endswith(("10", "11")) and not channel.play_sound:
                     return "O canal de conclusão está silenciado no Android."
         return ""
 
@@ -70,8 +95,12 @@ class NativeAlerts:
             return False
         async with self._permission_lock:
             self._study_permission_asked = True
-            return (await self.client.are_notifications_enabled()
-                    or await self.client.request_permissions())
+            if await self.client.are_notifications_enabled():
+                return True
+            sdk = await self.android_sdk()
+            if sdk is not None and sdk < 33:
+                return False
+            return await self.client.request_permissions()
 
     def warn_once(self, message):
         if message not in self._warned:
@@ -81,38 +110,40 @@ class NativeAlerts:
             except Exception:
                 pass  # The page may already be suspended.
 
-    def request_phase(self, deadline=None, message=None, sound=False):
+    def request_phase(self, deadline=None, message=None, sound=False, *, rest=False, vibration=False):
         # Allocate the revision before the task can be reordered by the event loop.
         if not self.supported:
             return
         self._phase_revision += 1
         return self.page.run_task(self.sync_background_phase, deadline, message, sound,
-                           self._phase_revision)
+                           self._phase_revision, rest, vibration)
 
     def options(self, kind, sound=True, vibration=False):
-        # Vibracao temporariamente desativada na versao publica.
-        vibration = False
-        # Canais diferentes evitam herdar o canal silencioso da versão anterior.
+        phase = kind in ("phase", "break")
+        variant = "break" if kind == "break" else "focus"
+        channel_id = f"lunary_phase_{variant}_v3" if phase else f"lunary_{kind}_v2"
+        # Android fixes the sound when a channel is first created.
+        resource = "lunary_" + variant if phase and sound else None
         channel = ftn.NotificationChannel(
-            id=f"lunary_{kind}_v2_{int(sound)}{int(vibration)}",
-            name=tr({"phase": "Pomodoro", "test": "Teste de avisos", "reminder": "Lembretes de estudo"}[kind]),
+            id=f"{channel_id}_{int(sound)}{int(vibration)}", sound=resource,
+            name=tr({"phase": "Fim do foco", "break": "Fim do descanso", "test": "Teste de avisos", "reminder": "Lembretes de estudo"}[kind]),
             importance=ftn.AndroidImportance.HIGH,
             play_sound=bool(sound), enable_vibration=bool(vibration),
         )
         return ftn.NotificationOptions(android=ftn.AndroidOptions(
             channel=channel, silent=not (sound or vibration)))
 
-    async def show(self, message, test=False, sound=True, vibration=False):
+    async def show(self, message, test=False, sound=True, vibration=False, rest=False):
         if not self.supported:
             return False
         if not await self.client.are_notifications_enabled():
             return False
         await self.client.show(TEST_ID if test else PHASE_ID,
             title='Lunary 🌙', body=tr(message),
-            options=self.options('test' if test else 'phase', sound, vibration))
+            options=self.options('test' if test else 'break' if rest else 'phase', sound, vibration))
         return True
 
-    async def sync_background_phase(self, deadline=None, message=None, sound=True, revision=None):
+    async def sync_background_phase(self, deadline=None, message=None, sound=True, revision=None, rest=False, vibration=False):
         """One OS alarm per phase, never a daily reminder or a timer tick."""
         if not self.supported:
             return False
@@ -136,9 +167,9 @@ class NativeAlerts:
                 if deadline <= datetime.now().astimezone():
                     return False
                 kwargs = dict(when=deadline, title='Lunary 🌙', body=tr(message),
-                              options=self.options('phase', sound, False))
+                              options=self.options('break' if rest else 'phase', sound, vibration))
                 try:
-                    exact = await self.client.can_schedule_exact_alarms()
+                    exact = await self.exact_available()
                     if revision != self._phase_revision:
                         return False
                     if deadline <= datetime.now().astimezone():
@@ -156,7 +187,8 @@ class NativeAlerts:
                     return False
                 if revision != self._phase_revision:
                     return False
-                await self.client.schedule(BACKGROUND_PHASE_ID, **kwargs)
+                await self.client.schedule(BACKGROUND_PHASE_ID,
+                    schedule_mode=ftn.AndroidScheduleMode.INEXACT_ALLOW_WHILE_IDLE, **kwargs)
                 self._armed_deadline = deadline
                 self.phase_armed, self.phase_sound = True, sound
                 self.warn_once("O Android pode atrasar avisos. Confira Alarmes e lembretes nas configurações do Lunary.")
@@ -167,17 +199,22 @@ class NativeAlerts:
                 return False
 
     def request_study_notification(self, *, running, mode="", subject="", resting=False,
-                                   elapsed=0, remaining=None):
+                                   elapsed=0, remaining=None, paused=False):
         """Only transitions and permission changes. Android updates the clock itself."""
         if not self.supported:
             return
         self._study_revision += 1
         now = datetime.now().astimezone()
         state = None
-        if running:
-            countdown = remaining is not None
-            timestamp = now + timedelta(seconds=max(0, remaining)) if countdown else now - timedelta(seconds=max(0, elapsed))
-            state = (mode, subject, resting, countdown, timestamp)
+        if running or paused:
+            countdown = mode != "Contínuo" and remaining is not None
+            deadline = now + timedelta(seconds=max(0, remaining)) if remaining is not None else None
+            timestamp = deadline if countdown else now - timedelta(seconds=max(0, elapsed))
+            frozen = None
+            if paused:
+                from math import ceil
+                frozen = ceil(remaining) if countdown else int(elapsed)
+            state = (mode, subject, resting, countdown, timestamp, deadline, frozen)
         self.page.run_task(self._sync_study_notification, self._study_revision, state)
 
     async def _sync_study_notification(self, revision, state):
@@ -202,8 +239,9 @@ class NativeAlerts:
                     return False
                 if not enabled:
                     return False
-                mode, subject, resting, countdown, timestamp = state
-                remaining = (timestamp - datetime.now().astimezone()).total_seconds() if countdown else None
+                mode, subject, resting, countdown, timestamp, deadline, frozen = state
+                remaining = ((deadline - datetime.now().astimezone()).total_seconds()
+                             if deadline and frozen is None else None)
                 if remaining is not None and remaining <= 0:
                     await self.client.cancel(STUDY_NOTIFICATION_ID)
                     return False
@@ -213,12 +251,17 @@ class NativeAlerts:
                 )
                 options = ftn.NotificationOptions(android=ftn.AndroidOptions(
                     channel=channel, silent=True, ongoing=True, auto_cancel=False,
-                    only_alert_once=True, show_timestamp=True, timestamp=timestamp,
-                    uses_chronometer=True, chronometer_count_down=countdown,
-                    timeout_after=timedelta(seconds=remaining) if countdown else None,
+                    only_alert_once=True, show_timestamp=frozen is None,
+                    timestamp=timestamp if frozen is None else None,
+                    uses_chronometer=frozen is None, chronometer_count_down=countdown and frozen is None,
+                    # Flet 1.1.4 validates DurationValue as milliseconds or ft.Duration.
+                    timeout_after=max(1, round(remaining * 1000)) if remaining is not None else None,
                 ))
                 title = tr("Descanso em andamento" if resting else "Estudo em andamento")
                 body = " · ".join(filter(None, (tr(mode), subject)))
+                if frozen is not None:
+                    from services.timer import StudyTimer
+                    title = tr("Pausado") + " · " + StudyTimer.format_time(frozen)
                 await self.client.show(STUDY_NOTIFICATION_ID, title=title, body=body, options=options)
                 # If the session was paused/finished while the bridge was posting,
                 # the newer request will execute next under this same lock.
@@ -372,7 +415,8 @@ class NativeAlerts:
             return
         # A fresh Python session never resumes a previous live timer. Remove
         # any orphaned phase alarm after process death/reboot.
-        await self.sync_background_phase()
+        if self._phase_revision == 0:
+            await self.sync_background_phase(revision=0)
         if self._study_revision == 0:
             await self._sync_study_notification(0, None)
         while True:

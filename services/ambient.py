@@ -62,7 +62,9 @@ class AmbientSounds:
         for key, _, _, filename, _, _ in SOUNDS:
             audio = fta.Audio(src=f"sounds/{filename}", autoplay=False,
                               volume=self.volume(key),
-                              release_mode=fta.ReleaseMode.LOOP)
+                              release_mode=fta.ReleaseMode.LOOP,
+                              context=(fta.AudioContext(focus=fta.AudioFocus.MIX_WITH_OTHERS)
+                                       if key == "rain" else None))
             self.players[key] = audio
             page.services.append(audio)
 

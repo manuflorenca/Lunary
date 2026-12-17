@@ -101,18 +101,22 @@ class AlertService:
         self._last_started_epoch = None
         self._auto_stop_task = None
 
+        alarm_context = fta.AudioContext(
+            focus=fta.AudioFocus.MIX_WITH_OTHERS,
+            respect_silence=page.platform == ft.PagePlatform.ANDROID,
+        )
         self.audio = fta.Audio(
             src="sounds/lunary_alarm.ogg",
             autoplay=False,
             volume=0.65,
             release_mode=fta.ReleaseMode.RELEASE,
-            context=fta.AudioContext(focus=fta.AudioFocus.MIX_WITH_OTHERS),
+            context=alarm_context,
         )
 
         page.services.append(self.audio)
         self.rest_audio = fta.Audio(src="sounds/lunary_rest_alarm.ogg", autoplay=False,
                                    volume=0.85, release_mode=fta.ReleaseMode.RELEASE,
-                                   context=fta.AudioContext(focus=fta.AudioFocus.MIX_WITH_OTHERS))
+                                   context=alarm_context)
         page.services.append(self.rest_audio)
         self.native = NativeAlerts(page)
 
@@ -273,8 +277,10 @@ class AlertService:
         errors = []
         native_sent = False
         audio_started = False
-        # Uma notificação entregue não substitui o alarme de 60 segundos.
-        if preferences["sound"] and not native_sound:
+        # Delegate to Android when possible. An accepted schedule already owns
+        # this transition, including the user's channel mute and DND settings.
+        use_native = self.native.supported and preferences["visual_alerts"]
+        if preferences["sound"] and not native_sound and (not use_native or scheduled):
             try:
                 audio_started = await self.play_sound(rest, sound_epoch, reuse=True)
             except Exception as error:
@@ -291,7 +297,7 @@ class AlertService:
                     native_sent = await self.native.show(
                         message, sound=bool(preferences["sound"] and not audio_started
                                             and sound_epoch == self._sound_epoch),
-                        vibration=False)
+                        vibration=bool(preferences.get("vibration", False)), rest=rest)
                     if not native_sent:
                         errors.append("permissão de notificações do Android")
                 except Exception as error:
