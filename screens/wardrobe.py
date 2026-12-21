@@ -2,6 +2,7 @@
 """Camarim: experimentar é visual; equipar continua validado no serviço."""
 # LUNARY_I18N_V1
 from services.i18n import tr, verbatim, language_card
+from services.celebrations import snapshot, celebrate_new
 import sqlite3
 import flet as ft
 from styles.appearance import get_palette
@@ -67,6 +68,7 @@ def wardrobe_view(page: ft.Page, on_back):
         # Nunca usa a prévia como autorização. O serviço valida as horas no SQLite.
         nonlocal data
         try:
+            before = snapshot()
             equip_accessory(item_id)
             data = get_wardrobe()
             status.value = tr('Visual da Luna atualizado! ♡')
@@ -80,6 +82,7 @@ def wardrobe_view(page: ft.Page, on_back):
         status.visible = True
         render()
         page.update()
+        celebrate_new(page, before)
         return True
 
     def open_preview(item):

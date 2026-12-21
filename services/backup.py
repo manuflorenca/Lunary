@@ -19,6 +19,7 @@ from services.settings import validate_name, validate_goal
 from services.subjects import PALETTE, normalize
 from services.preferences import LIMITS
 from services.wardrobe import ACCESSORIES
+from services import lunar_collection
 
 
 # ==========================
@@ -384,6 +385,8 @@ def decode_backup(raw):
 
         if document["version"] == 2:
             data["extras"] = validate_extras(document["extras"])
+            if "universe" in document:
+                data["universe"] = lunar_collection.validate_collection(document["universe"])
         return data
 
     except (
@@ -437,6 +440,7 @@ def snapshot(db):
         "format": "lunary-backup",
         "version": 2,
         "extras": snapshot_extras(db),
+        "universe": lunar_collection.export_collection(db),
         "created_at": datetime.now(
             timezone.utc
         ).isoformat(),
@@ -609,6 +613,8 @@ def apply_pending_restore():
                 placeholders = ", ".join("?" for _ in columns)
                 db.executemany(f"INSERT INTO {table} ({fields}) VALUES ({placeholders})",
                                [tuple(row[column] for column in columns) for row in data[table]])
+            if "universe" in data:
+                lunar_collection.restore(db, data["universe"])
             if "extras" in data:
                 extras = data["extras"]
                 db.execute("DELETE FROM profile_photo")
