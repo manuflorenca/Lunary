@@ -392,3 +392,19 @@ CATALOG.update({
     "Backup e restauração": "Backup and restore",
     "Cópia de segurança": "Safety copy",
 })
+
+CATALOG.update({
+    "Tempo decorrido": "Elapsed time",
+    "Tempo restante": "Time remaining",
+    "Conte o tempo até encerrar. As pausas não entram no total.": "Count up until you finish. Pauses are excluded.",
+    "Escolha a duração. Ao zerar, o estudo é salvo sem alarme.": "Choose a duration. At zero, your study is saved silently.",
+    "Alterne foco e descanso. Só o foco conta como estudo.": "Alternate focus and breaks. Only focus counts as study.",
+    "O tempo está parado. Continue ou encerre para salvar o estudo.": "Time is paused. Resume or finish to save your study.",
+})
+
+CATALOG.update({
+    "Calendário de estudos": "Study calendar",
+    "Estudos da semana": "This week's study", "Melhor dia": "Best day",
+    "Menos": "Less", "Mais": "More",
+    "Uma nova semana com a Luna": "A new week with Luna",
+})

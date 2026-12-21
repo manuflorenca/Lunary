@@ -30,7 +30,7 @@ from screens.preferences import preferences_view
 from screens.backup import backup_view
 from screens.profile import profile_view, goals_view, menu_card
 
-from components.navbar import create_navbar
+from components.navbar import create_navbar, session_shortcut
 from services.database import init_db
 from services.subjects import init_subjects
 from services.wardrobe import init_wardrobe
@@ -207,15 +207,22 @@ async def main(page: ft.Page):
         nonlocal home_update
         home_update = callback
 
-    def refresh_home_clock(state, tick):
+    async def return_to_focus(event):
+        open_running_focus()
+
+    shortcut, update_shortcut = session_shortcut(return_to_focus)
+
+    def refresh_session_clock(state, tick):
         if current_index == 0 and home_update is not None:
             home_update(state, tick)
+        elif current_index in (2, 3, 4) and app_visible:
+            update_shortcut(state, dark_enabled, tick)
 
     study_ads = StudyAds(page)
     ambient = AmbientSounds(page)
     focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active, get_focus_state = focus_view(
         page, on_saved=refresh_study_data, alerts=alerts, ambient=ambient,
-            ads=study_ads, on_tick=refresh_home_clock, focus_visible=lambda: app_visible and current_index == 1,
+            ads=study_ads, on_tick=refresh_session_clock, focus_visible=lambda: app_visible and current_index == 1,
     )
 
     # Seções do perfil: assinaturas originais preservadas.
@@ -287,7 +294,7 @@ async def main(page: ft.Page):
         ambient.set_studying(False)
         focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active, get_focus_state = focus_view(
             page, on_saved=refresh_study_data, alerts=alerts, ambient=ambient,
-            ads=study_ads, on_tick=refresh_home_clock, focus_visible=lambda: app_visible and current_index == 1,
+            ads=study_ads, on_tick=refresh_session_clock, focus_visible=lambda: app_visible and current_index == 1,
         )
         for destination, label in zip(navbar.destinations, ("Início", "Foco", "Dados", "Histórico", "Perfil")):
             destination.label = tr(label)
@@ -446,6 +453,7 @@ async def main(page: ft.Page):
             ))
             content.content = profile
 
+        update_shortcut(get_focus_state() if index in (2, 3, 4) else None, dark_enabled)
         navbar.selected_index = index
         page.update()
 
@@ -461,6 +469,7 @@ async def main(page: ft.Page):
         refresh_focus_language()
         if app_visible:
             if profile_section == "preferences":
+                update_shortcut(get_focus_state(), dark_enabled)
                 # Mantém as Configurações abertas e o cronômetro existente.
                 content.content = preferences_view(
                     page, on_back=back_to_profile, alerts=alerts,
@@ -477,6 +486,8 @@ async def main(page: ft.Page):
         if not app_visible:
             return
         index = e.control.selected_index
+        if index == current_index and profile_section is None:
+            return
         # A navegação só interrompe o alarme pendente; nunca pausa o estudo
         # nem interfere no mixer de sons ambientes.
         if current_index == 1 and index != 1:
@@ -558,6 +569,7 @@ async def main(page: ft.Page):
         profile_section = None
         page.controls.clear()
         apply_appearance(page, navbar, dark_enabled)
+        shortcut.visible = False
         navbar.selected_index = 0
         content.padding = 0
         content.content = build_home()
@@ -569,13 +581,13 @@ async def main(page: ft.Page):
                     spacing=0,
                     controls=[
                         content,
+                        shortcut,
                         navbar,
                     ],
                 ),
             )
         )
 
-        page.update()
         page.update()
         # Solicita permissão apenas depois de mostrar a interface principal.
         if alerts.native.supported:

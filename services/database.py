@@ -150,12 +150,15 @@ def get_mood_totals(day):
     return totals
 
 
-def get_daily_totals():
-    """Resume o histórico por dia para calcular o temperamento da Luna."""
+def get_daily_totals(start=None, end=None):
+    """Soma somente sessões salvas nas datas locais registradas no histórico."""
+    sql = "SELECT study_date, SUM(duration) FROM study_sessions"
+    args = ()
+    if start is not None and end is not None:
+        sql += " WHERE study_date BETWEEN ? AND ?"
+        args = (start.isoformat(), end.isoformat())
     with closing(get_connection()) as connection:
-        return dict(connection.execute(
-            "SELECT study_date, SUM(duration) FROM study_sessions GROUP BY study_date"
-        ).fetchall())
+        return dict(connection.execute(sql + " GROUP BY study_date", args))
 
 
 # ==========================

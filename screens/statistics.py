@@ -2,13 +2,14 @@
 # LUNARY_I18N_V1
 from services.i18n import tr, verbatim, language_card
 import math
+from datetime import date, timedelta
 import flet as ft
 from components.empty_state import luna_empty_state
 
 from styles import colors
 
 from services.statistics import (
-    get_statistics,
+    get_statistics, activity_weeks, activity_level, exact_duration,
     duration_label,
 )
 
@@ -338,6 +339,107 @@ def donut_chart(items, total):
 # TELA DE ESTATÍSTICAS
 # ==========================
 
+def activity_calendar(page, today):
+    weeks = activity_weeks(today)
+    p = _get_lunary_palette(page.theme_mode == ft.ThemeMode.DARK)
+    shades = ([p.lavender, "#57476E", "#80679F", "#A78ACA", "#D8BEF5"]
+              if page.theme_mode == ft.ThemeMode.DARK else
+              ["#F1ECF5", "#DED0ED", "#BDA2D8", "#9774B8", "#70508C"])
+    months = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
+    weekdays = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+    grid = ft.Column(spacing=0)
+    detail = small_text("", color=p.text, size=13)
+    detail.text_align = ft.TextAlign.CENTER
+    position = 6
+    selected = today
+
+    def description(day, seconds):
+        name = tr(f"{day.day} de {months[day.month-1]} de {day.year}")
+        return f"{name}\n{exact_duration(seconds)}"
+
+    def choose(day, seconds):
+        async def select(event):
+            nonlocal selected
+            selected = day
+            detail.value = description(day, seconds)
+            for cell in cells:
+                cell.content.border = outline(cell.data)
+            page.update()
+        return select
+
+    def outline(day):
+        if day == selected:
+            return ft.Border.all(2, p.text)
+        if day == today:
+            return ft.Border.all(1, p.accent)
+        return None
+
+    cells = []
+
+    def change(offset):
+        async def move(event):
+            nonlocal position, selected
+            position = max(0, min(6, position + offset))
+            selected = min(today, weeks[position + 5][-1][0])
+            draw()
+            page.update()
+        return move
+
+    previous = ft.IconButton(icon=ft.Icons.CHEVRON_LEFT, icon_color=p.accent,
+                             tooltip=tr("Anterior"), on_click=change(-6))
+    following = ft.IconButton(icon=ft.Icons.CHEVRON_RIGHT, icon_color=p.accent,
+                              tooltip=tr("Próxima"), on_click=change(6))
+    period = ft.Text(expand=True, size=13, weight=ft.FontWeight.BOLD,
+                     text_align=ft.TextAlign.CENTER, color=p.text)
+
+    def draw():
+        cells.clear()
+        previous.disabled = position == 0
+        following.disabled = position == 6
+        previous.opacity = 0.28 if previous.disabled else 1
+        following.opacity = 0.28 if following.disabled else 1
+        visible = weeks[position:position+6]
+        start, end = visible[0][0][0], min(today, visible[-1][-1][0])
+        period.value = f"{start:%d/%m} – {end:%d/%m}"
+        headings = [ft.Container(width=30)]
+        for i, week in enumerate(visible):
+            monday = week[0][0]
+            label = tr(months[monday.month-1])[:3].capitalize() if not i or monday.day <= 7 else ""
+            headings.append(ft.Text(label, expand=True, size=11, color=p.accent,
+                                    text_align=ft.TextAlign.CENTER))
+        rows = [ft.Row(spacing=0, controls=headings)]
+        for index, label in enumerate(weekdays):
+            row = [ft.Container(width=30, content=small_text(label, size=11))]
+            for week in visible:
+                day, seconds = week[index]
+                if seconds is None:
+                    row.append(ft.Container(expand=True, height=35))
+                    continue
+                if selected == day:
+                    detail.value = description(day, seconds)
+                square = ft.Container(width=27, height=27, border_radius=7,
+                                      bgcolor=shades[activity_level(seconds)], border=outline(day))
+                cell = ft.Container(expand=True, height=35, alignment=ft.Alignment.CENTER,
+                    data=day, content=square, tooltip=description(day, seconds),
+                    on_click=choose(day, seconds))
+                cells.append(cell)
+                row.append(cell)
+            rows.append(ft.Row(spacing=0, controls=row))
+        grid.controls = rows
+
+    draw()
+    return cozy_card([
+        section_header("Calendário de estudos", ft.Icons.CALENDAR_MONTH_ROUNDED),
+        ft.Row(spacing=0, controls=[previous, period, following]),
+        grid,
+        ft.Row(spacing=5, alignment=ft.MainAxisAlignment.CENTER, wrap=True, controls=[
+            small_text("Menos", size=11),
+            *(ft.Container(width=14, height=14, border_radius=4, bgcolor=c) for c in shades),
+            small_text("Mais", size=11)]),
+        ft.Container(content=detail, bgcolor=p.lavender, padding=10, border_radius=14),
+    ])
+
+
 def statistics_view(
     page: ft.Page,
     period="Semana",
@@ -626,7 +728,7 @@ def statistics_view(
     # GRÁFICO DE BARRAS
     # ==========================
 
-    def study_chart(labels, values, period):
+    def study_chart(labels, values, period, start):
         # LUNARY_CHART_V2 — uma escala comum; zero não tem barra preenchida.
         from services.study_chart import chart_step, axis_label
 
@@ -643,7 +745,15 @@ def statistics_view(
         # Na tela padrão, todos os dias cabem; no ano, permita rolar sem
         # apertar as legendas. Em janelas grandes, mostre todos os meses.
         available = max(1, float(page.width or 390) - 48 - 32 - 49)
+        weekly = period == "Semana"
         wide_chart = len(labels) > 8 and available < len(labels) * 31
+        compact = weekly and available < 218
+
+        def column_label(i):
+            name = tr(labels[i])
+            if weekly:
+                return f"{name} · {start + timedelta(days=i):%d/%m}"
+            return name
         bar_color = _shade('#B9A5CF', '#A994BB')
         selected_color = PURPLE
         grid_color = _shade('#E4DBEA', '#494056')
@@ -656,8 +766,8 @@ def statistics_view(
                 detail_name.value = tr('Nenhum estudo neste período.')
                 detail_value.value = duration_label(0)
             else:
-                detail_name.value = tr(labels[index])
-                detail_value.value = duration_label(values[index])
+                detail_name.value = column_label(index)
+                detail_value.value = exact_duration(values[index])
 
         update_detail(selected_index)
 
@@ -680,9 +790,9 @@ def statistics_view(
             # Sem altura mínima artificial: o comprimento expressa o valor real.
             fill = ft.Container(left=0, right=0, bottom=0, height=height,
                 bgcolor=selected_color if index == selected_index else bar_color,
-                border_radius=5, visible=value > 0)
+                border_radius=ft.BorderRadius.only(top_left=7, top_right=7), visible=value > 0)
             fills.append(fill)
-            label_control = ft.Text(tr(label), size=9 if len(label) > 3 else 10,
+            label_control = ft.Text(tr(label), size=9 if compact or len(label) > 3 else 11,
                 text_align=ft.TextAlign.CENTER, no_wrap=True,
                 color=DEEP_PURPLE if index == selected_index else MUTED,
                 weight=ft.FontWeight.BOLD if index == selected_index else ft.FontWeight.NORMAL)
@@ -694,11 +804,11 @@ def statistics_view(
             bars.append(ft.Container(width=33 if wide_chart else None,
                 expand=None if wide_chart else True,
                 on_click=bar_handler(index),
-                tooltip=f'{tr(label)} · {duration_label(value)}',
+                tooltip=f'{column_label(index)} · {exact_duration(value)}',
                 content=ft.Column(spacing=0, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                     controls=[
                         ft.Container(height=top_space),
-                        ft.Stack(width=18 if len(labels)>8 else 23, height=plot_height,
+                        ft.Stack(width=16 if compact else 18 if len(labels)>8 else 23, height=plot_height,
                                  controls=[fill]),
                         ft.Container(height=18, alignment=ft.Alignment.CENTER, content=label_control),
                         marker,
@@ -712,7 +822,7 @@ def statistics_view(
             for i in range(5)])
         lines = [ft.Container(top=top_space+i*plot_height/4, left=0, right=0,
                     height=1, bgcolor=grid_color) for i in range(5)]
-        chart_row = ft.Row(spacing=4, scroll=ft.ScrollMode.AUTO if wide_chart else None,
+        chart_row = ft.Row(spacing=0 if compact else 4, scroll=ft.ScrollMode.AUTO if wide_chart else None,
                            vertical_alignment=ft.CrossAxisAlignment.START, controls=bars)
         plot = ft.Container(expand=True, height=graph_height,
             content=ft.Stack(height=graph_height, controls=[*lines,
@@ -734,13 +844,15 @@ def statistics_view(
                 padding=10, content=ft.Column(spacing=4, controls=children))
 
         best_label = tr(labels[values.index(maximum)]) if maximum > 0 else '—'
+        if weekly and maximum:
+            chart_subtitle = f"{tr('Melhor dia')} · {best_label} · {duration_label(maximum)}"
         return cozy_card([
-            section_header('Meu ritmo de estudo', ft.Icons.BAR_CHART),
+            section_header('Estudos da semana' if weekly else 'Meu ritmo de estudo', ft.Icons.BAR_CHART),
             small_text(chart_subtitle),
-            ft.Row(spacing=8, vertical_alignment=ft.CrossAxisAlignment.START, controls=[
+            *([] if weekly else [ft.Row(spacing=8, vertical_alignment=ft.CrossAxisAlignment.START, controls=[
                 mini_summary('Total no período', total, LAVENDER, DEEP_PURPLE),
                 mini_summary('Melhor intervalo', maximum, CREAM_GOLD, GOLD_TEXT, best_label),
-            ]),
+            ])]),
             ft.Row(spacing=4, vertical_alignment=ft.CrossAxisAlignment.START,
                    controls=[axis, plot]),
             ft.Container(bgcolor=LAVENDER, border_radius=15, padding=10,
@@ -1024,8 +1136,10 @@ def statistics_view(
                     ],
                 ),
 
+                activity_calendar(page, date.today()),
+
                 # Orientação quando não há sessões no período.
-                *([luna_empty_state(page, 'Seu progresso começa aqui',
+                *([luna_empty_state(page, 'Uma nova semana com a Luna' if selected_period == 'Semana' else 'Seu progresso começa aqui',
                     'Registre um estudo ou escolha outro período para ver suas estatísticas.')]
                     if count == 0 else []),
 
@@ -1035,6 +1149,7 @@ def statistics_view(
                     data["labels"],
                     data["values"],
                     selected_period,
+                    data["start"],
                 ),
 
                 # Distribuição por matéria
