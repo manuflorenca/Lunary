@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from calendar import monthrange
 from collections import defaultdict
 
+from services.database import get_daily_totals
 from services.history import (
     get_history_sessions,
     session_end,
@@ -229,3 +230,27 @@ def get_statistics(period="Semana"):
 
         "end": end,
     }
+
+
+def activity_weeks(today):
+    """12 semanas desde segunda-feira. None indica dias futuros."""
+    start = today - timedelta(days=today.weekday() + 11 * 7)
+    totals = get_daily_totals(start, today)
+    weeks = []
+    for week in range(12):
+        monday = start + timedelta(weeks=week)
+        days = [monday + timedelta(days=i) for i in range(7)]
+        weeks.append([(day, totals.get(day.isoformat(), 0) if day <= today else None)
+                      for day in days])
+    return weeks
+
+
+def activity_level(seconds):
+    if not seconds:
+        return 0
+    return 1 + sum(seconds >= threshold for threshold in (1800, 3600, 7200))
+
+
+def exact_duration(seconds):
+    label = duration_label(seconds)
+    return f"{label} {seconds % 60:02d}s" if seconds >= 3600 and seconds % 60 else label

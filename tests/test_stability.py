@@ -358,6 +358,129 @@ class SessionTests(IsolatedAsyncioTestCase):
         await self.click["stop_timer"](None)
         self.assertEqual(database.get_total_duration(), 5)
 
+    async def test_real_focus_through_tab_switch_pause_return_and_save(self):
+        from test_live_restore_0118 import LiveRestoreTests
+        app = LiveRestoreTests()
+        def build(page, **kwargs):
+            page.fonts = {}
+            page.width = 320
+            kwargs.update(ambient=Mock(), alerts=None, ads=None)
+            with patch("screens.focus.StudyTimer", return_value=self.timer):
+                result = focus_view(page, **kwargs)
+            self.read = result[-1]
+            return result
+
+        await app.setup_app(android=True, focus_builder=build)
+        async def tab(index):
+            await app.navbar.on_change(NS(control=NS(selected_index=index)))
+
+        await tab(1)
+        focus = app.content.content
+        click = {a.__name__: a for a in actions(focus) if hasattr(a, "__name__")}
+        bar = app.page.controls[0].content.controls[1]
+        await click["select_free"](None)
+        await click["toggle_timer"](None)
+        key = self.read().recovery_id
+        self.now = 40440
+        for index in (0, 2, 3, 4, 2):
+            await tab(index)
+            self.assertEqual(bar.visible, index != 0)
+            if bar.visible:
+                self.assertEqual(bar.content.controls[-2].value, "11:14:00")
+            self.assertEqual(self.read().recovery_id, key)
+        await bar.on_click(None)
+        self.assertIs(focus, app.content.content)
+        self.assertFalse(bar.visible)
+        self.assertEqual(self.read().seconds, 40440)
+        await click["toggle_timer"](None)
+        await tab(3)
+        self.now += 7200
+        self.assertEqual(self.read().status, "Pausado")
+        self.assertEqual(bar.content.controls[-2].value, "11:14:00")
+        await app.page.views[0].on_confirm_pop(NS(control=app.page.views[0]))
+        self.assertIs(focus, app.content.content)
+        await click["toggle_timer"](None)
+        self.now += 17
+        await tab(4)
+        await bar.on_click(None)
+        await click["stop_timer"](None)
+        await click["stop_timer"](None)
+        await tab(2)
+        self.assertFalse(bar.visible)
+        self.assertEqual(len(app.focus_calls), 1)
+        self.assertEqual(sum(name == "update_timer" for name, _ in app.page.tasks), 2)
+        self.assertEqual(database.get_total_duration(), 40457)
+        self.assertEqual(sum(row["id"] == key for row in database.get_sessions()), 1)
+        self.assertEqual(recovery.recover_interrupted(), 0)
+
+    async def test_shortcut_tracks_break_pause_language_and_ticks(self):
+        from components.navbar import session_shortcut
+        from services import i18n
+        from services.timer import FocusState
+        bar, refresh = session_shortcut(Mock())
+        _, status, direction, digits, _ = bar.content.controls
+        for dark, language in ((True, "en"), (False, "pt-BR")):
+            with patch.object(i18n, "LANGUAGE", language):
+                state = FocusState("A", "Pomodoro", "Descansando", 61, 120)
+                refresh(state, dark)
+                self.assertEqual(status.value, i18n.tr("Descansando"))
+                self.assertEqual(bar.bgcolor, get_palette(dark).green)
+                down = direction.icon
+                with patch.object(type(digits), "update") as update:
+                    refresh(state._replace(seconds=60), dark, tick=True)
+                    update.assert_called_once()
+                self.assertEqual(digits.value, "01:00")
+                refresh(state._replace(mode="Contínuo", status="Pausado"), dark)
+                self.assertNotEqual(direction.icon, down)
+                self.assertEqual(digits.value, "00:59")
+                self.assertEqual(bar.bgcolor, get_palette(dark).gold_surface)
+                refresh(None, dark)
+                self.assertFalse(bar.visible)
+
+    async def test_clock_layout_and_progress_after_resize(self):
+        from services.i18n import tr
+        self.page.width = 320
+        with patch("screens.focus.StudyTimer", return_value=self.timer):
+            view, refresh, theme, *_ = focus_view(self.page, ambient=Mock())
+        click = {a.__name__: a for a in actions(view) if hasattr(a, "__name__")}
+        card = next(c for c in view.controls if any(
+            getattr(a, "__name__", "") == "toggle_timer" for a in actions(c)))
+        clock = card.content.controls[1].content.controls[1]
+        import flet as ft
+        face, bar, text = clock.content.controls
+        _, _, digits, caption = text.controls
+        self.assertIsInstance(bar, ft.ProgressRing)
+        self.assertEqual(face.width, face.height)
+        self.assertLess(bar.width, face.width)
+        self.assertEqual(bar.width, bar.height)
+        self.assertLessEqual(face.width, 320 - 72)
+        self.assertEqual(caption.value, tr("Tempo restante"))
+        self.assertTrue(bar.visible)
+        await click["toggle_timer"](None)
+        self.now = 30
+        refresh()
+        self.assertGreater(bar.value, 0)
+        button = card.content.controls[1].content.controls[5]
+        self.assertEqual(button.content.controls[0].icon, ft.Icons.PAUSE_ROUNDED)
+        await click["stop_timer"](None)
+        await click["select_free"](None)
+        await click["toggle_timer"](None)
+        self.now += 360001
+        refresh()
+        self.assertEqual(digits.value, "100:00:01")
+        self.assertLessEqual(digits.size * len(digits.value) * 0.72, 214)
+        self.assertEqual(caption.value, tr("Tempo decorrido"))
+        self.assertFalse(bar.visible)
+        size = digits.size
+        self.page.width = 640
+        with patch.object(type(clock), "update"):
+            await self.page.on_resize(None)
+        self.assertGreater(digits.size, size)
+        theme(True)
+        self.assertEqual(face.bgcolor, get_palette(True).surface)
+        self.assertEqual(bar.color, get_palette(True).accent)
+        self.assertEqual(digits.value, "100:00:01")
+
     async def test_mobile_start_lock_resume_and_pause(self):
         native = NS(supported=True, request_study_notification=Mock(), request_phase=Mock(return_value=None),
                     phase_sound=False, phase_armed=False)

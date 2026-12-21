@@ -475,20 +475,20 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
     timer_text = cozy_title(
         "25:00",
-        size=38,
+        size=54,
         color=DEEP_PURPLE,
     )
 
     phase_text = live.make(ft.Text, 'value', 
         live.source("Tempo de foco"),
-        size=12,
+        size=15, weight=ft.FontWeight.BOLD,
         color=PURPLE,
         text_align=ft.TextAlign.CENTER,
     )
 
     status_text = live.make(ft.Text, 'value', 
         live.source("Tudo pronto para começar?"),
-        size=12,
+        size=14, weight=ft.FontWeight.BOLD,
         color=PURPLE,
         text_align=ft.TextAlign.CENTER,
     )
@@ -511,17 +511,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         color=PURPLE,
     )
 
-    progress = ft.ProgressRing(
-        width=165,
-        height=165,
-        stroke_width=6,
-        stroke_cap=ft.StrokeCap.ROUND,
-        track_gap=0,
-
-        value=0,
-        color=PURPLE,
-        bgcolor="#D1C2DF",
-    )
+    timer_text.text_align = ft.TextAlign.CENTER
+    direction = ft.Text(size=13, text_align=ft.TextAlign.CENTER)
+    progress = ft.ProgressRing(stroke_width=7, stroke_cap=ft.StrokeCap.ROUND,
+                               track_gap=0, value=0, color=PURPLE, bgcolor=LAVENDER)
 
     # ==========================
     # BOTÕES PERSONALIZADOS
@@ -541,6 +534,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             color=WHITE if primary else PURPLE,
         )
 
+        button_text.text_align = ft.TextAlign.CENTER
         button = ft.Container(
             bgcolor=PURPLE if primary else WHITE,
             border_radius=22,
@@ -550,7 +544,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             on_click=action,
 
             content=ft.Row(
-                spacing=7,
+                spacing=7, wrap=True, run_spacing=2,
                 alignment=ft.MainAxisAlignment.CENTER,
 
                 controls=[
@@ -901,34 +895,22 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         target = phase_limit()
         elapsed = timer.elapsed()
-        if mode == "Contínuo" and continuous_finished:
-            timer_text.value = timer.format_time(0)
+        finished = mode == "Contínuo" and continuous_finished
+        seconds = elapsed if target is None else max(0, target - elapsed)
+        timer_text.value = timer.format_time(0 if finished else seconds)
+        # Leave room for both card margins and extra hour digits.
+        width = getattr(page, "width", None) or 320
+        diameter = max(144, min(244, width - 112))
+        dial.width = dial.height = face.width = face.height = diameter
+        progress.width = progress.height = diameter - 14
+        available = diameter - 44
+        timer_text.size = min(48, int(available / (0.72 * len(timer_text.value))))
+        phase_text.size = min(14, diameter / 16)
+        direction.size = min(12, diameter / 18)
+        progress.visible = target is not None
+        progress.value = min(elapsed / target, 1) if target else 0
+        if finished:
             progress.value = 1
-            timer_text.size = 38
-            return
-
-        if target is not None:
-
-            timer_text.value = timer.format_time(
-                max(0, target - elapsed)
-            )
-
-            progress.value = min(
-                elapsed / target,
-                1,
-            )
-
-        else:
-
-            timer_text.value = timer.format_time(
-                elapsed
-            )
-
-            progress.value = 0
-
-        timer_text.size = (
-            30 if len(timer_text.value) > 5 else 38
-        )
 
     # ==========================
     # ATUALIZAR INTERFACE
@@ -1129,11 +1111,17 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         luna_message.color = accent
 
-        progress.color = accent
-        progress.bgcolor = track
+        progress.color = palette.accent
+        progress.bgcolor = palette.track
 
         timer_text.color = accent
         clock_icon.color = accent
+        clock_icon.icon = (ft.Icons.PAUSE_ROUNDED if active and phase_started and not timer.running
+                           else ft.Icons.DARK_MODE_ROUNDED if is_break else ft.Icons.TIMER_OUTLINED)
+        face.bgcolor = palette.surface
+        face.border = ft.Border.all(2, palette.track) if kind == "free" else None
+        direction.color = palette.muted
+        live.set(direction, "value", "Tempo decorrido" if kind == "free" else "Tempo restante")
         phase_text.color = accent
         status_text.color = accent
         cycle_text.color = accent
@@ -1199,7 +1187,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         subject_selector.disabled = active
         subject_selector.opacity = 0.8 if active else 1
 
-        subject_arrow.name = (
+        subject_arrow.icon = (
             ft.Icons.LOCK_OUTLINE
             if active
             else ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED
@@ -1207,6 +1195,14 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         hint = ("Encerre a sessão para trocar o modo ou a matéria." if active else
                 "Escolha uma matéria para começar. Cadastre ou restaure uma no Perfil." if not selected_subject else "")
+        if not hint:
+            hint = {
+                "Livre": "Conte o tempo até encerrar. As pausas não entram no total.",
+                "Contínuo": "Escolha a duração. Ao zerar, o estudo é salvo sem alarme.",
+                "Pomodoro": "Alterne foco e descanso. Só o foco conta como estudo.",
+            }[mode]
+        elif active and phase_started and not timer.running and not pending:
+            hint = "O tempo está parado. Continue ou encerre para salvar o estudo."
         live.set(mode_hint, "value", hint)
         mode_hint.visible = bool(hint)
         mode_hint.color = palette.muted
@@ -1223,7 +1219,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         ]:
 
-            control.border = ft.Border.all(2, palette.text if selected else palette.lavender)
+            label.text_align = ft.TextAlign.CENTER
+            control.border = ft.Border.all(1, palette.accent if selected else palette.lavender)
             control.bgcolor = (
                 palette.accent if selected else palette.lavender
             )
@@ -1242,7 +1239,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                                    and not continuous_finished)
         settings_body.visible = settings_open
 
-        settings_arrow.name = (
+        settings_arrow.icon = (
             ft.Icons.EXPAND_LESS
             if settings_open
             else ft.Icons.EXPAND_MORE
@@ -1295,7 +1292,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             icon = ft.Icons.PLAY_ARROW_ROUNDED
 
         live.set(start_label, 'value', label)
-        start_icon.name = icon
+        start_icon.icon = icon
 
         start_button.disabled = (
             not active and not selected_subject and not continuous_finished and not ad_completion_seconds
@@ -1312,6 +1309,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         if on_tick and not background:
             on_tick(get_focus_state(), False)
+        finish_button.border = ft.Border.all(1, palette.track)
         finish_button.visible = active
 
         finish_button.disabled = pending is not None
@@ -2286,45 +2284,20 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     # CRONÔMETRO CIRCULAR
     # ==========================
 
-    clock = ft.Container(
+    face = ft.Container(bgcolor=WHITE, border_radius=160)
+    dial = ft.Stack(
         alignment=ft.Alignment.CENTER,
-
-        content=ft.Stack(
-            width=180,
-            height=180,
-
-            alignment=ft.Alignment.CENTER,
-
-            controls=[
-
-                ft.Container(
-                    width=180,
-                    height=180,
-                    bgcolor=WHITE,
-                    border_radius=100,
-                    opacity=0.78,
-                ),
-
-                progress,
-
-                ft.Column(
-                    spacing=4,
-
-                    alignment=ft.MainAxisAlignment.CENTER,
-
-                    horizontal_alignment=(
-                        ft.CrossAxisAlignment.CENTER
-                    ),
-
-                    controls=[
-                        clock_icon,
-                        timer_text,
-                        phase_text,
-                    ],
-                ),
-            ],
-        ),
+        controls=[
+            face,
+            progress,
+            ft.Column(
+                tight=True, spacing=2,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[clock_icon, phase_text, timer_text, direction],
+            ),
+        ],
     )
+    clock = ft.Container(alignment=ft.Alignment.CENTER, content=dial)
 
     # ==========================
     # BOTÕES DO CRONÔMETRO
@@ -2342,6 +2315,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         stop_timer,
         primary=False,
     )
+
+    finish_button.margin = ft.Margin.only(top=6)
 
     skip_button, skip_label, skip_icon = make_button(
         "Pular descanso",
@@ -2385,9 +2360,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
                             luna_message,
                             clock,
+                            status_text,
                             cycle_dots,
                             cycle_text,
-                            status_text,
                             start_button,
                             skip_button,
                             finish_button,
@@ -2399,6 +2374,17 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     )
 
     refresh_subjects()
+
+    async def resize_clock(event):
+        if focus_visible is None or focus_visible():
+            refresh_clock()
+            try:
+                clock.update()
+            except RuntimeError:
+                # The tab may have detached during rotation.
+                return
+
+    page.on_resize = resize_clock
 
     # ==========================
     # INTERFACE COMPLETA
@@ -2442,6 +2428,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             mode_hint,
 
             subject_selector,
+            continuous_card,
+            focus_card,
+            settings_card,
 
             ft.Container(
                 bgcolor=LAVENDER,
@@ -2457,12 +2446,6 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                     ft.Icon(ft.Icons.CHEVRON_RIGHT, color=PURPLE, size=21),
                 ]),
             ),
-
-            continuous_card,
-
-            focus_card,
-
-            settings_card,
 
             ft.Container(height=8),
 

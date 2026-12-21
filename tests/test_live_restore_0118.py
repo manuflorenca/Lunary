@@ -1,5 +1,6 @@
 """Exercise the actual main() handlers with simulated Flet controls/services."""
 import ast
+from components.navbar import session_shortcut
 from pathlib import Path
 from types import SimpleNamespace as NS
 import unittest
@@ -38,7 +39,7 @@ class Page:
     def pop_dialog(self): self.dialogs.pop()
 
 class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
-    async def setup_app(self, android=False):
+    async def setup_app(self, android=False, focus_builder=None):
         self.page = Page()
         self.page.views = [NS(confirm_pop=AsyncMock())]
         self.state = NS(language='pt-BR', dark=False, completed=True, result=SUCCESS,
@@ -50,6 +51,8 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
         self.focus_calls = []
         def focus(page, **kwargs):
             self.focus_calls.append(kwargs)
+            if focus_builder:
+                return focus_builder(page, **kwargs)
             if self.state.fail_focus: raise RuntimeError('simulated focus refresh failure')
             return Control(tag='focus'), Mock(), Mock(), Mock(), lambda: self.state.active, lambda: None
         def tr(s): return ('EN:'+s) if self.i18n.LANGUAGE=='en' else s
@@ -78,8 +81,8 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
             load_dark_mode=lambda:self.state.dark, AlertService=lambda page:self.alerts,
             StudyAds=Mock(return_value=NS(supported=False, allowed=False)),
             AmbientSounds=Mock(return_value=self.ambient), read_ambient_preferences=lambda:{'restored':True},
-            focus_view=focus, create_navbar=navbar, apply_appearance=appearance,
-            home_view=home, profile_view=profile, menu_card=lambda *a:Control(),
+            focus_view=focus, create_navbar=navbar, session_shortcut=session_shortcut, apply_appearance=appearance,
+            home_view=home, profile_view=profile, menu_card=lambda *a:Control(on_click=a[-1]),
             is_onboarding_completed=lambda:self.state.completed, restore_from_interface=restore,
             secondary_colors=lambda page:NS(SUCCESS='green',PRIMARY='purple'),
             history_view=lambda page:Control(tag="history"),
@@ -100,8 +103,6 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
     async def open_backup(self):
         # Capture the actual callback supplied to the profile's backup menu.
         # It is the final inserted card (the fake profile starts empty).
-        # Replace the menu builder with a callback-aware builder, then navigate again.
-        self.namespace['menu_card']=lambda *a:Control(on_click=a[-1])
         await self.navbar.on_change(NS(control=NS(selected_index=4)))
         card=self.content.content.controls[-2]
         await card.on_click(None)

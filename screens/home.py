@@ -16,7 +16,7 @@ from services.luna_mood import current_mood
 
 from services.database import get_today_duration, get_streak
 from services.settings import get_settings
-from services.timer import StudyTimer
+from components.navbar import session_time
 from services.recovery import live_allocation, live_seconds
 from services.statistics import duration_label
 from services.wardrobe import get_wardrobe
@@ -108,12 +108,11 @@ def study_slot(start, state, on_start, palette, bind_home):
                 slot.content = card
             subject.value = current.subject
             phase.value = tr(current.mode) + " · " + tr(current.status)
-            countdown = current.mode == "Pomodoro"
-            seconds = current.seconds
-            if current.mode == "Contínuo" and current.target:
-                seconds = max(0, current.target - seconds)
-            suffix = tr("restantes" if countdown else "estudados")
-            time.value = f"{StudyTimer.format_time(seconds)} {suffix}"
+            formatted, elapsed = session_time(current)
+            suffix = tr("estudados" if elapsed else "restantes")
+            time.value = f"{formatted} {suffix}"
+            heading.controls[0].content.icon = (
+                ft.Icons.PAUSE_ROUNDED if current.status == "Pausado" else ft.Icons.NIGHTLIGHT_ROUNDED)
             bar.visible = bool(current.target)
             if current.target:
                 bar.value = max(0, min(1, 1 - current.seconds / current.target))
