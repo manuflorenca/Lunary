@@ -360,11 +360,18 @@ class SessionTests(IsolatedAsyncioTestCase):
 
     async def test_real_focus_through_tab_switch_pause_return_and_save(self):
         from test_live_restore_0118 import LiveRestoreTests
+        from services.ambient import AmbientSounds
         app = LiveRestoreTests()
+        def player(**kwargs):
+            return NS(**kwargs, play=AsyncMock(), release=AsyncMock(), update=Mock(),
+                      pause=AsyncMock(), resume=AsyncMock())
         def build(page, **kwargs):
             page.fonts = {}
             page.width = 320
-            kwargs.update(ambient=Mock(), alerts=None, ads=None)
+            with patch("services.ambient.fta.Audio", side_effect=player):
+                self.mixer = AmbientSounds(page)
+            self.mixer.set_enabled(True)
+            kwargs.update(ambient=self.mixer, alerts=None, ads=None)
             with patch("screens.focus.StudyTimer", return_value=self.timer):
                 result = focus_view(page, **kwargs)
             self.read = result[-1]
@@ -380,6 +387,9 @@ class SessionTests(IsolatedAsyncioTestCase):
         bar = app.page.controls[0].content.controls[1]
         await click["select_free"](None)
         await click["toggle_timer"](None)
+        await self.mixer.sync()
+        audio = self.mixer.player
+        audio.play.assert_awaited_once()
         key = self.read().recovery_id
         self.now = 40440
         for index in (0, 2, 3, 4, 2):
@@ -388,18 +398,25 @@ class SessionTests(IsolatedAsyncioTestCase):
             if bar.visible:
                 self.assertEqual(bar.content.controls[-2].value, "11:14:00")
             self.assertEqual(self.read().recovery_id, key)
+            await self.mixer.sync()
+            audio.play.assert_awaited_once()
+            audio.release.assert_not_awaited()
         await bar.on_click(None)
         self.assertIs(focus, app.content.content)
         self.assertFalse(bar.visible)
         self.assertEqual(self.read().seconds, 40440)
         await click["toggle_timer"](None)
         await tab(3)
+        await self.mixer.sync()
+        audio.pause.assert_awaited_once()
         self.now += 7200
         self.assertEqual(self.read().status, "Pausado")
         self.assertEqual(bar.content.controls[-2].value, "11:14:00")
         await app.page.views[0].on_confirm_pop(NS(control=app.page.views[0]))
         self.assertIs(focus, app.content.content)
         await click["toggle_timer"](None)
+        await self.mixer.sync()
+        audio.resume.assert_awaited_once()
         self.now += 17
         await tab(4)
         await bar.on_click(None)
@@ -407,6 +424,9 @@ class SessionTests(IsolatedAsyncioTestCase):
         await click["stop_timer"](None)
         await tab(2)
         self.assertFalse(bar.visible)
+        await self.mixer.sync()
+        audio.release.assert_awaited_once()
+        audio.play.assert_awaited_once()
         self.assertEqual(len(app.focus_calls), 1)
         self.assertEqual(sum(name == "update_timer" for name, _ in app.page.tasks), 2)
         self.assertEqual(database.get_total_duration(), 40457)
@@ -636,10 +656,11 @@ class MixerTests(IsolatedAsyncioTestCase):
         from services.ambient import AmbientSounds
         page = NS(services=[], run_task=Mock())
         with patch("services.ambient.fta.Audio", side_effect=lambda **kw: NS(
-                **kw, play=AsyncMock(), release=AsyncMock(), update=Mock())):
+                **kw, play=AsyncMock(), release=AsyncMock(), update=Mock(), pause=AsyncMock(), resume=AsyncMock())):
             self.mixer = AmbientSounds(page)
-        self.assertEqual(len(page.services), 3)
-        self.rain = self.mixer.players["rain"]
+        self.assertEqual(len(page.services), 1)
+        self.mixer.select("rain")
+        self.rain = self.mixer.player
         self.mixer.preferences["enabled"] = True
         self.mixer.preferences["tracks"]["rain"].update(enabled=True, volume=45)
         self.mixer.set_studying(True)
@@ -647,20 +668,19 @@ class MixerTests(IsolatedAsyncioTestCase):
     async def test_volume_and_concurrent_sync(self):
         await asyncio.gather(self.mixer.sync(), self.mixer.sync())
         self.mixer.preferences["tracks"]["rain"]["volume"] = 60
-        self.mixer.preferences["tracks"]["night"].update(enabled=True, volume=20)
         await self.mixer.sync()
         self.assertAlmostEqual(self.rain.volume, .39)
         self.rain.play.assert_awaited_once()
-        self.mixer.players["night"].play.assert_awaited_once()
+        self.assertEqual(self.mixer.loaded, "rain")
         self.mixer.set_studying(False)
         await self.mixer.sync()
         self.rain.release.assert_awaited_once()
-        self.assertFalse(self.mixer.playing)
+        self.assertIsNone(self.mixer.loaded)
 
     async def test_pause_during_load(self):
         self.rain.play.side_effect = lambda: self.mixer.set_studying(False)
         await self.mixer.sync()
-        self.assertNotIn("rain", self.mixer.playing)
+        self.assertIsNone(self.mixer.loaded)
         self.assertEqual(self.rain.volume, 0)
         self.rain.release.assert_awaited_once()
 

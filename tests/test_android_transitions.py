@@ -6,6 +6,7 @@ from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, Mock, patch
 import struct
 
+import flet as ft
 import flet_audio as fta
 import flet_notifications as ftn
 
@@ -90,7 +91,7 @@ class AndroidBridgeTests(IsolatedAsyncioTestCase):
         self.assertNotIn("show", [c.args[0] for c in self.bridge.call_args_list])
 
 
-class CardAndRainTests(TestCase):
+class CardAndRainTests(IsolatedAsyncioTestCase):
     def test_small_card_both_themes_and_languages(self):
         for dark, language in [(True,"en"), (False,"pt-BR")]:
             bind = Mock()
@@ -108,10 +109,14 @@ class CardAndRainTests(TestCase):
                     self.assertIs(card,slot.content)
                     self.assertIn(i18n.tr("Pausado"),controls[2].value)
 
-    def test_single_long_native_rain_loop(self):
-        page = NS(services=[])
+    async def test_single_long_native_rain_loop(self):
+        page = NS(services=[], platform=ft.PagePlatform.ANDROID)
         mixer = AmbientSounds(page)
-        rain = mixer.players["rain"]
+        rain = mixer.player
+        mixer.select("rain")
+        mixer.studying = mixer.preferences["enabled"] = True
+        with patch.object(fta.Audio, "update"), patch.object(fta.Audio, "play", AsyncMock()):
+            self.assertTrue(await mixer.sync())
         self.assertEqual(rain.release_mode, fta.ReleaseMode.LOOP)
         self.assertEqual(rain.context.focus, fta.AudioFocus.MIX_WITH_OTHERS)
         self.assertEqual(sum(s.src == rain.src for s in page.services), 1)

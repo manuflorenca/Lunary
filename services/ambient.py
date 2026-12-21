@@ -1,7 +1,4 @@
-# LUNARY_MOBILE_V1
-"""Mixer offline do Lunary, independente dos avisos do Pomodoro."""
-# LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+"""Um único serviço de áudio por página. O relógio nunca espera pelo player."""
 import asyncio
 import json
 import os
@@ -10,68 +7,102 @@ from tempfile import NamedTemporaryFile
 
 import flet as ft
 import flet_audio as fta
-from services.database import DATA_DIR
-from styles.appearance import get_palette
 
-SOUNDS = (
-    ("rain", "Chuva na janela", "Chuva suave e constante", "rain.ogg", "CLOUD_QUEUE", 45),
-    ("night", "Noite estrelada", "Brisa e pequenos grilos", "night.ogg", "DARK_MODE_ROUNDED", 25),
-    ("luna", "Companhia da Luna", "Latidos suaves (efeito experimental)", "luna.ogg", "PETS", 8),
-)
-PATH = Path(DATA_DIR) / "ambient_sounds.json"
+from services.database import DATA_DIR
+from services.sound_catalog import SOUNDS
+
+PATH = Path(DATA_DIR) / 'ambient_sounds.json'
+ASSETS = Path(os.getenv('FLET_ASSETS_DIR') or Path(__file__).resolve().parents[1] / 'assets')
+ERROR = 'Não foi possível tocar o som. Confira a saída de áudio e tente novamente.'
 
 
 def read_preferences():
-    defaults = {"enabled": False, "tracks": {
-        key: {"enabled": key == "rain", "volume": volume}
-        for key, _, _, _, _, volume in SOUNDS}}
     try:
-        saved = json.loads(PATH.read_text(encoding="utf-8"))
-        if not isinstance(saved, dict):
-            return defaults
-        if isinstance(saved.get("enabled"), bool):
-            defaults["enabled"] = saved["enabled"]
-        tracks = saved.get("tracks", {})
-        if not isinstance(tracks, dict):
-            return defaults
-        for key, track in defaults["tracks"].items():
-            value = tracks.get(key, {})
-            if not isinstance(value, dict):
-                continue
-            if isinstance(value.get("enabled"), bool):
-                track["enabled"] = value["enabled"]
-            volume = value.get("volume")
-            if type(volume) is int:
-                track["volume"] = max(0, min(100, volume))
+        saved = json.loads(PATH.read_text(encoding='utf-8'))
     except (OSError, ValueError):
-        pass
-    return defaults
+        saved = {}
+    if not isinstance(saved, dict) or not isinstance(saved.get('tracks'), dict):
+        saved = {}
+    tracks = {}
+    selected = None
+    for key, sound in SOUNDS.items():
+        old = saved.get('tracks', {}).get(key)
+        if not isinstance(old, dict):
+            old = {}
+        if selected is None and old.get('enabled') is True:
+            selected = key
+        volume = old.get('volume')
+        tracks[key] = dict(enabled=False, volume=max(0, min(100, volume))
+                           if type(volume) is int else sound.volume)
+    # Se todas as faixas antigas estavam desligadas, não iniciar a chuva por engano.
+    tracks[selected or 'rain']['enabled'] = True
+    return dict(enabled=bool(selected and saved.get('enabled') is True), tracks=tracks)
+
+
+def source_for(key, *, windows=False):
+    windows_src = f'sounds/windows/{key}.mp3'
+    if windows and (ASSETS / windows_src).is_file():
+        return windows_src
+    return f'sounds/{key}.ogg'
+
+
+def available(key, *, windows=False):
+    # Nos pacotes que usam o bundle Flutter, o caminho virtual é resolvido pela ponte.
+    virtual = os.getenv('FLET_PLATFORM') in ('android', 'ios') and not (ASSETS / 'sounds').is_dir()
+    return key in SOUNDS and (virtual or (ASSETS / source_for(key, windows=windows)).is_file())
 
 
 class AmbientSounds:
     def __init__(self, page):
         self.page = page
+        self.windows = (getattr(page, 'platform', None) == ft.PagePlatform.WINDOWS
+                        and not getattr(page, 'web', False))
         self.preferences = read_preferences()
-        self.studying = False
-        self.preview = False
+        self.studying = self.study_paused = self.user_paused = self.preview = False
         self.lock = asyncio.Lock()
-        self.players = {}
-        self.playing = set()
-        self.needs_release = set()
-        self.last_error = ""
-        for key, _, _, filename, _, _ in SOUNDS:
-            audio = fta.Audio(src=f"sounds/{filename}", autoplay=False,
-                              volume=self.volume(key),
-                              release_mode=fta.ReleaseMode.LOOP,
-                              context=(fta.AudioContext(focus=fta.AudioFocus.MIX_WITH_OTHERS)
-                                       if key == "rain" else None))
-            self.players[key] = audio
-            page.services.append(audio)
+        self.loaded = None
+        self.state = 'idle'
+        self.last_error = ''
+        self.position_unconfirmed = False
+        self.refresh = None
+        self.player = fta.Audio(
+            src=None, autoplay=False, volume=0, release_mode=fta.ReleaseMode.LOOP,
+            context=fta.AudioContext(focus=fta.AudioFocus.MIX_WITH_OTHERS),
+            on_state_change=self.on_state_change)
+        try:
+            automatically_registered = ft.context.page is page
+        except RuntimeError:
+            automatically_registered = False
+        if not automatically_registered:
+            if isinstance(page, ft.Page):
+                # O mesmo registro usado por Service.__post_init__ no Flet 1.1.4.
+                page._services.register_service(self.player)
+            else:
+                page.services.append(self.player)
 
-    def volume(self, key):
-        # Reduz o ganho máximo para que a mistura não fique agressiva.
-        limit = 0.65 if key != "luna" else 0.40
-        return self.preferences["tracks"][key]["volume"] / 100 * limit
+    def ensure_mounted(self):
+        # Em Flet 1.1.4, serviços criados em callbacks entram no registro da página.
+        # Fora desse contexto, a lista da View só é enviada na próxima atualização.
+        if isinstance(self.page, ft.Page) and self.page.get_control(self.player._i) is not self.player:
+            self.page.update()
+            if self.page.get_control(self.player._i) is not self.player:
+                raise RuntimeError('O player ainda não foi montado na página.')
+
+    @property
+    def selected(self):
+        return next(k for k, track in self.preferences['tracks'].items() if track['enabled'])
+
+    @property
+    def volume(self):
+        key = self.selected
+        limit = .40 if key == 'luna' else .65
+        return self.preferences['tracks'][key]['volume'] / 100 * limit
+
+    def select(self, key):
+        if key not in SOUNDS:
+            raise ValueError('Som desconhecido')
+        for name, track in self.preferences['tracks'].items():
+            track['enabled'] = name == key
 
     def save(self):
         temp = None
@@ -86,168 +117,161 @@ class AmbientSounds:
             if temp is not None:
                 temp.unlink(missing_ok=True)
 
-    def set_studying(self, studying):
-        self.studying = bool(studying)
+    def set_studying(self, studying, *, paused=False):
+        self.studying, self.study_paused = bool(studying), paused
+        if self.preview or not (studying or paused):
+            self.user_paused = False
         self.preview = False
         self.page.run_task(self.sync)
 
-    async def silence(self, key, audio):
-        # Em loop, release() cancela inclusive reprodução aguardando carregamento.
-        # O mute vem primeiro para proteger contra falhas da ponte de áudio.
-        try:
-            audio.volume = 0
-            audio.update()
-        except Exception as exc:
-            print(f"Lunary Sounds ({key}, mute): {exc}")
-        try:
-            await audio.release()
-        except Exception as exc:
-            print(f"Lunary Sounds ({key}, release): {exc}")
-            try:
-                await audio.pause()
-            except Exception as fallback:
-                print(f"Lunary Sounds ({key}, pause): {fallback}")
-            # Tentar liberar de novo no próximo sync; nunca desmutar sem reiniciar.
-            self.playing.discard(key)
-            self.needs_release.add(key)
-            return False
-        self.playing.discard(key)
-        self.needs_release.discard(key)
-        return True
+    def toggle(self, key):
+        pause = key == self.selected and self.state in ('playing', 'loading')
+        self.select(key)
+        self.user_paused = pause
+        if self.studying:
+            self.preferences['enabled'] = True
+        else:
+            self.preview = True
 
-    def wants_track(self, key):
-        track = self.preferences["tracks"][key]
-        enabled = self.preview or (self.studying and self.preferences["enabled"])
-        return enabled and track["enabled"] and track["volume"] > 0
+    def set_enabled(self, enabled):
+        self.preferences['enabled'] = enabled
+        if not enabled or not self.preview:
+            self.user_paused = self.preview = False
+
+    def target(self):
+        if self.preview or (self.studying and self.preferences['enabled']):
+            return 'paused' if self.user_paused else 'playing'
+        if self.study_paused and self.preferences['enabled']:
+            return 'paused'
+        return 'idle'
+
+    async def on_state_change(self, event):
+        # COMPLETED também pode indicar uma volta normal. Nunca dar play por evento.
+        if self.state == 'playing' and not self.lock.locked():
+            if event.state in (fta.AudioState.PAUSED, fta.AudioState.STOPPED):
+                self.user_paused = True
+                self.state = 'paused'
+                if self.refresh:
+                    self.refresh()
+
+    def gain(self, value):
+        if self.player.volume != value:
+            self.player.volume = value
+            self.player.update()
+
+    async def ramp(self, end):
+        start = self.player.volume
+        if start == end:
+            return
+        for step in range(1, 5):
+            if end and (self.target() != 'playing' or self.loaded != self.selected):
+                self.gain(0)
+                return
+            self.gain(end if step == 4 else start + (end-start)*step/4)
+            if step < 4:
+                await asyncio.sleep(.025)
+
+    async def release(self):
+        if self.loaded is None:
+            return
+        self.state = 'releasing'
+        try:
+            self.gain(0)
+        finally:
+            # O backend web retém a URL após release e não recarrega a mesma faixa.
+            stop = self.player.pause if getattr(self.page, 'web', False) else self.player.release
+            await asyncio.wait_for(stop(), 3)
+        self.loaded = None
+        self.state = 'idle'
+
+    async def observe_windows_position(self, key):
+        previous = None
+        for _ in range(12):
+            if self.target() != 'playing' or self.selected != key:
+                return
+            try:
+                position = await asyncio.wait_for(self.player.get_current_position(), .4)
+            except (TimeoutError, RuntimeError):
+                position = None
+            if position is not None:
+                current = position.in_milliseconds
+                if previous is not None and current != previous:
+                    return  # Uma volta do loop também indica movimento.
+                previous = current
+            await asyncio.sleep(.2)
+        if self.target() == 'playing' and self.selected == key:
+            self.position_unconfirmed = True
+            print(f'Lunary Sounds ({self.player.src}): posição não confirmada pelo Windows.')
+
+    async def reconcile(self):
+        key, target = self.selected, self.target()
+        if self.loaded and (self.loaded != key or target == 'idle' or self.state == 'error'):
+            if self.state == 'playing':
+                await self.ramp(0)
+            await self.release()
+        if target == 'idle' or key != self.selected or target != self.target():
+            return
+        if target == 'paused':
+            if self.state == 'playing':
+                await self.ramp(0)
+                await asyncio.wait_for(self.player.pause(), 3)
+                self.state = 'paused'
+            return
+        if self.state != 'playing':
+            if not available(key, windows=self.windows):
+                raise FileNotFoundError(key)
+            self.ensure_mounted()
+            self.position_unconfirmed = False
+            self.gain(0)
+            resume = self.state == 'paused' and self.loaded == key
+            self.state = 'loading'
+            self.loaded = key
+            if not resume:
+                self.player.src = source_for(key, windows=self.windows)
+                self.player.update()
+            # Carregar em silêncio protege inclusive trocas durante o preparo nativo.
+            if self.refresh:
+                self.refresh()
+            # Uma fonte nova já começa no início. Evite aguardar um seek a zero no Windows.
+            start = self.player.resume if resume or self.windows else self.player.play
+            await asyncio.wait_for(start(), 10)
+            self.state = 'playing'
+            await self.ramp(self.volume)
+            if self.windows:
+                try:
+                    await asyncio.wait_for(self.observe_windows_position(key), 4)
+                except TimeoutError:
+                    if self.target() == 'playing' and self.selected == key:
+                        self.position_unconfirmed = True
+                        print(f'Lunary Sounds ({self.player.src}): tempo de consulta da posição excedido.')
+        else:
+            await self.ramp(self.volume)
 
     async def sync(self):
         async with self.lock:
-            errors = []
-            for key, audio in self.players.items():
+            self.last_error = ''
+            try:
+                while True:
+                    request = self.selected, self.target(), self.volume
+                    await self.reconcile()
+                    if request == (self.selected, self.target(), self.volume):
+                        break
+            except Exception as exc:
+                print(f'Lunary Sounds ({self.player.src or self.selected}, {type(exc).__name__}): {exc}')
+                self.last_error = 'Arquivo de som indisponível.' if isinstance(exc, FileNotFoundError) else ERROR
                 try:
-                    if not self.wants_track(key):
-                        if key in self.playing or key in self.needs_release:
-                            if not await self.silence(key, audio):
-                                errors.append(key)
-                        continue
-                    if key in self.needs_release and key not in self.playing:
-                        if not await self.silence(key, audio):
-                            errors.append(key)
-                            continue
-                    volume = self.volume(key)
-                    if audio.volume != volume:
-                        audio.volume = volume
-                        audio.update()
-                    if key not in self.playing:
-                        self.needs_release.add(key)
-                        await audio.play()
-                        # A pause or mute can arrive while the native player loads.
-                        if self.wants_track(key):
-                            self.playing.add(key)
-                        elif not await self.silence(key, audio):
-                            errors.append(key)
-                except Exception as exc:
-                    print(f"Lunary Sounds ({key}): {exc}")
-                    errors.append(key)
-                    await self.silence(key, audio)
-            self.last_error = ("Não foi possível reproduzir ou parar um som. "
-                               "Confira a saída de áudio e tente novamente." if errors else "")
-            return not errors
+                    await self.release()
+                except Exception as error:
+                    print('Lunary Sounds (release):', error)
+                    try:
+                        await asyncio.wait_for(self.player.pause(), 2)
+                    except Exception as fallback:
+                        print('Lunary Sounds (pause):', fallback)
+                self.state = 'error'
+            if self.refresh:
+                self.refresh()
+            return not self.last_error
 
     async def open_mixer(self, e):
-        p = get_palette(self.page.theme_mode == ft.ThemeMode.DARK)
-        page = self.page
-        self.preview = False
-        message = ft.Text(tr(""), size=12, color=p.pink_text)
-        preview_label = ft.Text(tr("Ouvir prévia"), color=p.accent,
-                                weight=ft.FontWeight.BOLD)
-        preview_button = ft.Container(bgcolor=p.lavender, border_radius=18,
-                                      padding=12, alignment=ft.Alignment.CENTER,
-                                      content=preview_label)
-
-        def title(value, size=17):
-            return ft.Text(tr(value), size=size, color=p.accent, font_family="Fredoka",
-                           weight=ft.FontWeight.BOLD)
-
-        async def changed():
-            try:
-                self.save()
-                error = ""
-            except OSError as exc:
-                print("Lunary Sounds (preferências):", exc)
-                error = "Não foi possível salvar as preferências."
-            await self.sync()
-            message.value = tr(error or self.last_error)
-            page.update()
-
-        async def master_change(e):
-            self.preferences["enabled"] = bool(e.control.value)
-            self.preview = False
-            preview_label.value = tr("Ouvir prévia")
-            await changed()
-
-        async def toggle_preview(e):
-            self.preview = not self.preview
-            preview_label.value = tr("Parar prévia" if self.preview else "Ouvir prévia")
-            await self.sync()
-            message.value = tr(self.last_error)
-            page.update()
-
-        async def dismissed(e):
-            self.preview = False
-            await self.sync()
-
-        async def close(e):
-            self.preview = False
-            await self.sync()
-            page.pop_dialog()
-            page.update()
-
-        preview_button.on_click = toggle_preview
-        master = ft.Switch(value=self.preferences["enabled"], on_change=master_change,
-                           active_color=p.accent)
-        rows = [ft.Container(bgcolor=p.lavender, border_radius=18, padding=12,
-                    content=ft.Row(controls=[ft.Column(expand=True, spacing=4, controls=[
-                        title("Sons durante o foco"),
-                        ft.Text(tr("Iniciar junto com o estudo"), size=11, color=p.muted)]), master]))]
-
-        def sound_card(key, name, description, icon_name):
-            track = self.preferences["tracks"][key]
-            percent = ft.Text(tr(f'{track["volume"]}%'), color=p.accent, size=12)
-
-            async def toggle(e):
-                track["enabled"] = bool(e.control.value)
-                await changed()
-
-            async def slider_change(e):
-                percent.value = f"{int(round(e.control.value))}%"
-                percent.update()
-
-            async def slider_end(e):
-                track["volume"] = max(0, min(100, int(round(e.control.value))))
-                percent.value = f'{track["volume"]}%'
-                await changed()
-
-            return ft.Container(bgcolor=p.surface, border_radius=20, padding=12,
-                content=ft.Column(spacing=5, controls=[
-                    ft.Row(spacing=8, controls=[
-                        ft.Icon(getattr(ft.Icons, icon_name), color=p.accent, size=23),
-                        ft.Column(expand=True, spacing=3, controls=[title(name, 15),
-                            ft.Text(tr(description), color=p.muted, size=11)]),
-                        ft.Switch(value=track["enabled"], on_change=toggle, active_color=p.accent)]),
-                    ft.Row(controls=[ft.Slider(min=0, max=100, divisions=100,
-                        value=track["volume"], active_color=p.accent, inactive_color=p.track,
-                        expand=True, on_change=slider_change, on_change_end=slider_end), percent])]))
-
-        for key, name, description, _, icon_name, _ in SOUNDS:
-            rows.append(sound_card(key, name, description, icon_name))
-        rows.extend([preview_button,
-                     ft.Text(tr("A prévia termina ao fechar esta janela. Os sons de estudo "
-                             "param nas pausas e descansos."), size=11, color=p.muted), message])
-        dialog = ft.AlertDialog(modal=True, bgcolor=p.background,
-            title=title("Lunary Sounds", 25),
-            content=ft.Container(width=285, content=ft.Column(height=465,
-                scroll=ft.ScrollMode.AUTO, spacing=9,
-                horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=rows)),
-            actions=[ft.TextButton(tr("Fechar"), on_click=close)], on_dismiss=dismissed)
-        page.show_dialog(dialog)
+        from screens.sounds import open_sounds
+        open_sounds(self.page, self)
