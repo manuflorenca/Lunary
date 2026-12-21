@@ -28,6 +28,7 @@ def celebrate_new(page, previous):
         levels = list(range(old_level + 1, data['level_index'] + 1))
         if levels or new:
             show_celebration(page, levels, new)
+            return True
     except Exception as exc:
         print('Conquistas: não foi possível exibir a celebração:', exc)
 

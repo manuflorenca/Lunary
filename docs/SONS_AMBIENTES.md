@@ -12,3 +12,9 @@ Fontes selecionadas (CC0 1.0):
 Licença: https://creativecommons.org/publicdomain/zero/1.0/
 Adaptações: mono PCM 16 bits/22,05 kHz, ajuste de ganho e transição de loop; latido separado por silêncio.
 A procedência dos arquivos de entrada depende do download correto pelo usuário. Os hashes registram os arquivos usados, não certificam a autoria.
+
+## Revisão Android · teste-estabilidade
+
+A chuva anterior tinha 11,904 s. A análise PCM mono a 22.050 Hz não encontrou silêncio nas extremidades. O mixer já mantinha um player com repetição nativa. Para diminuir reinícios do decodificador, a faixa nova incorpora dez voltas com sobreposição de 500 ms e curvas seno/cosseno de potência constante. A fronteira do arquivo foi deslocada para uma região de baixa amplitude. Codificação Vorbis q3.5, ajuste de −0,55 dB. Duração 114,042 s e 609.949 bytes. RMS global antes e depois de −31,13 e −31,17 dBFS. A menor janela de 100 ms ficou em −34,77 dBFS. A diferença absoluta entre primeira e última amostra caiu de 0,00867 para 0,00384. Nenhum desses números garante reprodução sem intervalo em todos os aparelhos. A fonte e o crédito CC0 permanecem os mesmos. Não houve alteração em night.ogg e luna.ogg.
+
+Os recursos Android lunary_focus.ogg e lunary_break.ogg contêm o primeiro toque dos alarmes locais originais, com cerca de 2,5 s cada, recortados na parte silenciosa por cópia do fluxo Vorbis. O sistema usa o volume de notificações, sujeito às preferências do canal. Não são players adicionais do mixer.

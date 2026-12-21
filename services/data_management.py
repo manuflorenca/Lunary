@@ -68,6 +68,6 @@ def manage_data(operation, *, study_active, confirmation=''):
     # The journal remains if a file operation fails. Startup completes it before UI.
     try:
         return backup.finish_restore_files()
-    except (OSError, ValueError, sqlite3.Error) as error:
-        print('Lunary (gerenciamento de dados):', error)
+    except (OSError, ValueError, sqlite3.Error):
+        print('Lunary: falha ao concluir a alteração de dados locais.')
         return INCOMPLETE

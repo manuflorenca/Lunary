@@ -101,18 +101,22 @@ class AlertService:
         self._last_started_epoch = None
         self._auto_stop_task = None
 
+        alarm_context = fta.AudioContext(
+            focus=fta.AudioFocus.MIX_WITH_OTHERS,
+            respect_silence=page.platform == ft.PagePlatform.ANDROID,
+        )
         self.audio = fta.Audio(
             src="sounds/lunary_alarm.ogg",
             autoplay=False,
             volume=0.65,
             release_mode=fta.ReleaseMode.RELEASE,
-            context=fta.AudioContext(focus=fta.AudioFocus.MIX_WITH_OTHERS),
+            context=alarm_context,
         )
 
         page.services.append(self.audio)
         self.rest_audio = fta.Audio(src="sounds/lunary_rest_alarm.ogg", autoplay=False,
                                    volume=0.85, release_mode=fta.ReleaseMode.RELEASE,
-                                   context=fta.AudioContext(focus=fta.AudioFocus.MIX_WITH_OTHERS))
+                                   context=alarm_context)
         page.services.append(self.rest_audio)
         self.native = NativeAlerts(page)
 
@@ -140,6 +144,10 @@ class AlertService:
                     await player.pause()
                 except Exception as fallback:
                     print("Alarme (pause):", fallback)
+
+    @property
+    def alarm_busy(self):
+        return self._playing_epoch is not None or self.sound_lock.locked()
 
     @property
     def sound_epoch(self):
@@ -213,8 +221,9 @@ class AlertService:
                 raise
 
     async def play_background_alarm(self, rest, sound_epoch):
-        # The native notification is independent; WAV playback is best effort
-        # if the Android process and the Flet audio bridge are still available.
+        # Let an in-flight scheduling request finish before using the player.
+        if await self.native.has_phase_alarm() or sound_epoch != self._sound_epoch:
+            return False
         if not get_preferences()["sound"]:
             return False
         try:
@@ -259,38 +268,50 @@ class AlertService:
     # AVISOS CONFIGURADOS
     # ==========================
 
-    async def notify(self, message, rest=False, sound_epoch=None):
+    async def notify(self, message, rest=False, sound_epoch=None, allow_sound=False,
+                     revision=None):
         if sound_epoch is None:
             sound_epoch = self._sound_epoch
-        message = tr(message)
+        if sound_epoch != self._sound_epoch:
+            return []
         preferences = get_preferences()
+        # A local fallback may have started while the view was detached.
+        async with self.sound_lock:
+            played = self._last_started_epoch == sound_epoch
+        if sound_epoch != self._sound_epoch:
+            return []
+        sound = allow_sound and bool(preferences["sound"]) and not played
+        vibration = bool(preferences.get("vibration", False))
         errors = []
-        native_sent = False
-        audio_started = False
-        # Uma notificação entregue não substitui o alarme de 60 segundos.
-        if preferences["sound"]:
-            try:
-                audio_started = await self.play_sound(rest, sound_epoch, reuse=True)
-            except Exception as error:
-                print("Erro no áudio:", error)
-                errors.append("som")
+        native_owned = False
         if preferences["visual_alerts"]:
             try:
                 self.show_message(message)
             except Exception as error:
                 print("Erro no aviso visual:", error)
                 errors.append("aviso visual")
-            if self.native.supported:
+            if self.native.supported and sound_epoch == self._sound_epoch:
                 try:
-                    native_sent = await self.native.show(
-                        message, sound=bool(preferences["sound"] and not audio_started
-                                            and sound_epoch == self._sound_epoch),
-                        vibration=False)
-                    if not native_sent:
+                    if revision is None:  # Manual save, never a Pomodoro deadline.
+                        native_owned = await self.native.show(
+                            message, sound=False, vibration=vibration, rest=rest)
+                    else:
+                        native_owned = await self.native.complete_phase(
+                            revision, message, rest, sound, vibration)
+                    if not native_owned:
                         errors.append("permissão de notificações do Android")
                 except Exception as error:
+                    # A transport failure after posting is ambiguous. Do not
+                    # play over a native alert or a channel silenced by the user.
+                    native_owned = True
                     print("Erro na notificação nativa:", error)
                     errors.append("notificação Android")
+        if sound and not native_owned and sound_epoch == self._sound_epoch:
+            try:
+                await self.play_sound(rest, sound_epoch, reuse=True)
+            except Exception as error:
+                print("Erro no áudio:", error)
+                errors.append("som")
         return errors
 
     # ==========================

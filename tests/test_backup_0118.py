@@ -111,6 +111,18 @@ class BackupTests(unittest.TestCase):
         self.assertTrue(recovery.finish_checkpoint(key, 20))
         self.assertEqual(database.get_total_duration(), 62)
 
+    def test_backup_uses_same_overnight_ids_as_history(self):
+        with patch.object(recovery, "_local", return_value="2026-01-01T23:00:00+00:00"):
+            key = recovery.start_checkpoint(self.subject["id"], self.subject["name"], "Livre", phase="free")
+        recovery.checkpoint(key, 28800)
+        def rows():
+            return {(r["id"], r["study_date"], r["duration"])
+                    for r in backup.decode_backup(self.export())["study_sessions"]}
+        before = rows()
+        self.assertIn((key, "2026-01-01", 3600), before)
+        recovery.finish_checkpoint(key, 28800)
+        self.assertEqual(before, rows())
+
     def test_sql_failure_rolls_back(self):
         raw = self.export()
         settings.save_name('Atual')

@@ -96,6 +96,32 @@ PATTERNS = [
 _PATTERNS = [(re.compile(p), replacement) for p, replacement in PATTERNS]
 
 
+CATALOG.update({
+    "Encerre a sessão para trocar o modo ou a matéria.": "End the session to change the mode or subject.",
+    "Escolha uma matéria para começar. Cadastre ou restaure uma no Perfil.": "Choose a subject to start. Add or restore one in Profile.",
+    "Estude sem intervalos automáticos. Pause, continue ou encerre quando quiser.": "Study without automatic breaks. Pause, resume or end at any time.",
+    "Confirmar conclusão": "Acknowledge completion",
+    "Voltar ao estudo": "Back to study",
+    "Pausado": "Paused", "Estudando": "Studying", "Descansando": "On a break",
+    "restantes": "remaining", "estudados": "studied",
+    "Não foi possível atualizar o aviso. Confira as notificações do Android.": "Could not update the alert. Check Android notifications.",
+    "Um canal do cronômetro está bloqueado no Android.": "A timer notification channel is blocked in Android.",
+    "O canal de conclusão está silenciado no Android.": "The completion channel is muted in Android.",
+    "Fim do foco": "Focus finished", "Fim do descanso": "Break finished",
+    "Alarmes e lembretes": "Alarms and reminders",
+    "Verificar alarmes exatos": "Check exact alarms",
+    "Notificações do Android": "Android notifications",
+    "Alarmes exatos permitidos.": "Exact alarms allowed.",
+    "Sem acesso exato, o aviso pode atrasar.": "Without exact alarms, alerts may arrive late.",
+    "Confira as permissões nas configurações do Android.": "Check permissions in Android settings.",
+    "Permita alarmes exatos para reduzir atrasos com a tela bloqueada. Confira também os canais de som e a economia de bateria.": "Allow exact alarms to reduce delays when the screen is locked. Also check notification sounds and battery saver.",
+    "O Android pode atrasar avisos. Confira Alarmes e lembretes nas configurações do Lunary.": "Android may delay alerts. Check Alarms and reminders in Lunary settings.",
+    "Notificações desativadas. Revise os avisos nas configurações do Lunary.": "Notifications disabled. Check alerts in Lunary settings.",
+    "Descanso curto": "Short break",
+    "Descanso longo": "Long break",
+})
+
+
 def tr(value):
     if isinstance(value, _Verbatim):
         return str(value)

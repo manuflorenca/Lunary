@@ -62,7 +62,9 @@ class AmbientSounds:
         for key, _, _, filename, _, _ in SOUNDS:
             audio = fta.Audio(src=f"sounds/{filename}", autoplay=False,
                               volume=self.volume(key),
-                              release_mode=fta.ReleaseMode.LOOP)
+                              release_mode=fta.ReleaseMode.LOOP,
+                              context=(fta.AudioContext(focus=fta.AudioFocus.MIX_WITH_OTHERS)
+                                       if key == "rain" else None))
             self.players[key] = audio
             page.services.append(audio)
 
@@ -113,15 +115,17 @@ class AmbientSounds:
         self.needs_release.discard(key)
         return True
 
+    def wants_track(self, key):
+        track = self.preferences["tracks"][key]
+        enabled = self.preview or (self.studying and self.preferences["enabled"])
+        return enabled and track["enabled"] and track["volume"] > 0
+
     async def sync(self):
         async with self.lock:
             errors = []
             for key, audio in self.players.items():
-                track = self.preferences["tracks"][key]
-                desired = ((self.preview or (self.studying and self.preferences["enabled"]))
-                           and track["enabled"] and track["volume"] > 0)
                 try:
-                    if not desired:
+                    if not self.wants_track(key):
                         if key in self.playing or key in self.needs_release:
                             if not await self.silence(key, audio):
                                 errors.append(key)
@@ -137,7 +141,11 @@ class AmbientSounds:
                     if key not in self.playing:
                         self.needs_release.add(key)
                         await audio.play()
-                        self.playing.add(key)
+                        # A pause or mute can arrive while the native player loads.
+                        if self.wants_track(key):
+                            self.playing.add(key)
+                        elif not await self.silence(key, audio):
+                            errors.append(key)
                 except Exception as exc:
                     print(f"Lunary Sounds ({key}): {exc}")
                     errors.append(key)
@@ -213,7 +221,7 @@ class AmbientSounds:
 
             async def slider_change(e):
                 percent.value = f"{int(round(e.control.value))}%"
-                page.update()
+                percent.update()
 
             async def slider_end(e):
                 track["volume"] = max(0, min(100, int(round(e.control.value))))

@@ -36,13 +36,78 @@ from services.subjects import init_subjects
 from services.wardrobe import init_wardrobe
 from services.preferences import init_preferences
 from services.history import ensure_history_schema
-from services.recovery import init_recovery, recover_interrupted
+from services.recovery import init_recovery, recover_interrupted, confirm_review
+from services.timer import StudyTimer
+from datetime import datetime
 from services.backup import apply_pending_restore, restore_incomplete, restore_from_interface
 from services.data_management import manage_data, RESET_SUCCESS, DELETE_SUCCESS, INCOMPLETE
 from services import i18n
 from services.alerts import AlertService
+from services.ads import StudyAds
 from services.ambient import AmbientSounds, read_preferences as read_ambient_preferences
 from services.settings import init_settings, is_onboarding_completed
+
+
+async def review_interruption(page, item):
+    """Wait before starting a new timer or applying a pending database restore."""
+    done = asyncio.Event()
+    english = i18n.LANGUAGE == "en"
+
+    def label(pt, en):
+        return en if english else pt
+
+    fmt = StudyTimer.format_time
+    stamp = datetime.fromisoformat(item["stamp"]).astimezone().strftime("%d/%m/%Y %H:%M:%S")
+    safe = fmt(item["safe"])
+    extra = fmt(item["extra"])
+    phase = f" · {tr('Foco')} {item['number']}" if item["number"] else ""
+    error = ft.Text("")
+    field = ft.TextField(value="00:00:00", label=label("Adicionar (hh:mm:ss)", "Add (hh:mm:ss)"),
+                         visible=bool(item["extra"]))
+
+    async def save(event):
+        if done.is_set():
+            return
+        try:
+            hours, minutes, seconds = map(int, field.value.split(":"))
+            if hours < 0 or not 0 <= minutes < 60 or not 0 <= seconds < 60:
+                raise ValueError
+            amount = hours * 3600 + minutes * 60 + seconds
+            if amount > item["extra"]:
+                raise ValueError
+        except ValueError:
+            error.value = label("Use hh:mm:ss, até ", "Use hh:mm:ss, up to ") + extra
+            page.update()
+            return
+        try:
+            confirm_review(item["id"], amount)
+        except (sqlite3.Error, ValueError):
+            error.value = label("Falha ao salvar. Tente novamente.", "Save failed. Try again.")
+            page.update()
+            return
+        page.pop_dialog()
+        done.set()
+
+    note = (label("Relógio alterado ou aparelho reiniciado. Confira o histórico e registre manualmente o que faltar.",
+                  "Clock changed or device restarted. Check history and manually log any missing time.")
+            if item["changed"] else
+            label("Tempo adicional possível, sem confirmação de estudo: ",
+                  "Possible extra time, not confirmed study: ") + extra)
+    if item["legacy"]:
+        note = label("Versão anterior sem estado de pausa. Confira o histórico e registre manualmente o que faltar.",
+                     "Previous version without pause state. Check history and manually log any missing time.")
+    page.show_dialog(ft.AlertDialog(
+        modal=True, scrollable=True,
+        title=ft.Text(label("Revisar estudo interrompido", "Review interrupted study")),
+        content=ft.Column(tight=True, controls=[
+            ft.Text(f"{item['subject']} · {tr(item['mode'])}{phase}"),
+            ft.Text(label("Tempo protegido", "Saved time") + f" · {safe} ({stamp})"),
+            ft.Text(note), field,
+            ft.Text(label("Confirme apenas o que estudou. Zero salva só o tempo protegido e encerra a sessão.",
+                          "Confirm only time studied. Zero saves only the protected time and ends the session.")),
+            error]),
+        actions=[ft.TextButton(label("Confirmar e encerrar", "Confirm and finish"), on_click=save)]))
+    await done.wait()
 
 
 async def main(page: ft.Page):
@@ -74,15 +139,25 @@ async def main(page: ft.Page):
     init_preferences()
     ensure_history_schema()
     # Recover before restoring so the pre-restore safety copy contains the study.
+    reviews = []
     recovered_count = 0
     recovery_error = False
     try:
         init_recovery()
-        recovered_count = recover_interrupted()
+        recovered_count = recover_interrupted(reviews)
     except (sqlite3.Error, ValueError) as error:
         print("Lunary (recuperação):", error)
         recovery_error = True
     # Do not replace the database while an interrupted phase could not be recovered.
+    alerts = AlertService(page)
+    if reviews:
+        if alerts.native.supported:
+            page.update()
+            await alerts.native.sync_background_phase()
+            alerts.native.request_study_notification(running=False)
+        i18n.LANGUAGE = i18n.saved_language()
+        for item in reviews:
+            await review_interruption(page, item)
     restore_message = None if recovery_error else apply_pending_restore()
 
     if restore_incomplete():
@@ -92,7 +167,6 @@ async def main(page: ft.Page):
         return
     i18n.LANGUAGE = i18n.saved_language()
     dark_enabled = load_dark_mode()
-    alerts = AlertService(page)
     picker = ft.FilePicker()
     page.services.append(picker)
     page.update()
@@ -127,9 +201,21 @@ async def main(page: ft.Page):
                 content.content = wardrobe_view(page, on_back=back_to_profile)
                 page.update()
 
+    home_update = None
+
+    def bind_home(callback):
+        nonlocal home_update
+        home_update = callback
+
+    def refresh_home_clock(state, tick):
+        if current_index == 0 and home_update is not None:
+            home_update(state, tick)
+
+    study_ads = StudyAds(page)
     ambient = AmbientSounds(page)
-    focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active = focus_view(
+    focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active, get_focus_state = focus_view(
         page, on_saved=refresh_study_data, alerts=alerts, ambient=ambient,
+            ads=study_ads, on_tick=refresh_home_clock, focus_visible=lambda: app_visible and current_index == 1,
     )
 
     # Seções do perfil: assinaturas originais preservadas.
@@ -161,11 +247,22 @@ async def main(page: ft.Page):
         content.content = wardrobe_view(page, on_back=back_to_profile)
         page.update()
 
+    def can_edit_ad_privacy():
+        return (
+            app_visible
+            and profile_section == "preferences"
+            and not study_active()
+        )
+
     async def open_preferences(e):
         nonlocal profile_section
         profile_section = "preferences"
         apply_appearance(page, navbar, dark_enabled)
-        content.content = preferences_view(page, on_back=back_to_profile, alerts=alerts, on_language_changed=refresh_language)
+        content.content = preferences_view(
+            page, on_back=back_to_profile, alerts=alerts,
+            on_language_changed=refresh_language,
+            ads=study_ads, can_edit_ads=can_edit_ad_privacy,
+        )
         page.update()
 
     async def sync_backup_reminder():
@@ -177,7 +274,7 @@ async def main(page: ft.Page):
 
     def reload_restored_ui():
         nonlocal dark_enabled, focus_screen, refresh_subjects, set_focus_appearance
-        nonlocal refresh_focus_language, study_active, statistics_period, app_visible
+        nonlocal refresh_focus_language, study_active, get_focus_state, statistics_period, app_visible
         # Restore is only allowed with an idle study. Reuse all audio services,
         # but rebuild the focus controls, which cache timers and subject choices.
         i18n.LANGUAGE = i18n.saved_language()
@@ -188,8 +285,9 @@ async def main(page: ft.Page):
         alerts.set_running(False)
         ambient.preferences = read_ambient_preferences()
         ambient.set_studying(False)
-        focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active = focus_view(
+        focus_screen, refresh_subjects, set_focus_appearance, refresh_focus_language, study_active, get_focus_state = focus_view(
             page, on_saved=refresh_study_data, alerts=alerts, ambient=ambient,
+            ads=study_ads, on_tick=refresh_home_clock, focus_visible=lambda: app_visible and current_index == 1,
         )
         for destination, label in zip(navbar.destinations, ("Início", "Foco", "Dados", "Histórico", "Perfil")):
             destination.label = tr(label)
@@ -297,7 +395,7 @@ async def main(page: ft.Page):
             navigate(0)
 
     def build_home():
-        return home_view(page, on_start=start_from_home,
+        return home_view(page, on_start=start_from_home, state=get_focus_state(), bind_home=bind_home,
                          dark=dark_enabled, on_toggle_theme=toggle_theme)
 
     # Nesta etapa, apenas as telas já adaptadas recebem a paleta noturna.
@@ -313,6 +411,7 @@ async def main(page: ft.Page):
                 del tab_history[tab_history.index(index):]
             else:
                 tab_history.append(current_index)
+        bind_home(None)
         current_index = index
         profile_section = None
         content.padding = 0 if index == 0 else 24
@@ -363,8 +462,11 @@ async def main(page: ft.Page):
         if app_visible:
             if profile_section == "preferences":
                 # Mantém as Configurações abertas e o cronômetro existente.
-                content.content = preferences_view(page, on_back=back_to_profile, alerts=alerts,
-                                                   on_language_changed=refresh_language)
+                content.content = preferences_view(
+                    page, on_back=back_to_profile, alerts=alerts,
+                    on_language_changed=refresh_language,
+                    ads=study_ads, can_edit_ads=can_edit_ad_privacy,
+                )
             else:
                 navigate(current_index)
         page.update()
@@ -381,6 +483,11 @@ async def main(page: ft.Page):
             alerts.request_stop_sound()
         navigate(index, remember=True)
 
+    def open_running_focus():
+        if app_visible and current_index != 1 and get_focus_state() is not None:
+            navigate(1, remember=True)
+
+    alerts.native.open_focus = open_running_focus
     navbar = create_navbar(on_navigation_change)
 
     async def android_back(e):
@@ -472,7 +579,12 @@ async def main(page: ft.Page):
         page.update()
         # Solicita permissão apenas depois de mostrar a interface principal.
         if alerts.native.supported:
+            alerts.native.request_phase()
+            alerts.native.request_study_notification(running=False)
             page.run_task(configure_default_reminder)
+
+        if study_ads.supported:
+            page.run_task(study_ads.refresh_consent_info)
 
     if is_onboarding_completed():
         show_app()

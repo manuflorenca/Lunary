@@ -44,14 +44,14 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
         self.state = NS(language='pt-BR', dark=False, completed=True, result=SUCCESS,
                         incomplete=False, active=False, fail_focus=False)
         self.i18n = NS(LANGUAGE='pt-BR', saved_language=lambda: self.state.language)
-        self.alerts = NS(native=NS(watch_reminders=lambda: None, supported=android),
+        self.alerts = NS(native=NS(request_phase=Mock(), request_study_notification=Mock(), watch_reminders=lambda: None, supported=android),
                          request_stop_sound=Mock(), set_running=Mock())
         self.ambient = NS(preferences={'old':True}, set_studying=Mock())
         self.focus_calls = []
         def focus(page, **kwargs):
             self.focus_calls.append(kwargs)
             if self.state.fail_focus: raise RuntimeError('simulated focus refresh failure')
-            return Control(tag='focus'), Mock(), Mock(), Mock(), lambda: self.state.active
+            return Control(tag='focus'), Mock(), Mock(), Mock(), lambda: self.state.active, lambda: None
         def tr(s): return ('EN:'+s) if self.i18n.LANGUAGE=='en' else s
         def restore(raw, *, study_active):
             if study_active: raise ValueError('Encerre o estudo em andamento antes de restaurar.')
@@ -73,9 +73,10 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
             configure_dark_theme=noop, splash_view=lambda page:(Control(),splash),
             init_db=noop, init_subjects=noop, init_settings=noop, init_wardrobe=noop,
             init_preferences=noop, ensure_history_schema=noop, init_recovery=noop,
-            recover_interrupted=lambda:0, apply_pending_restore=lambda:None,
+            recover_interrupted=lambda reviews:0, apply_pending_restore=lambda:None,
             restore_incomplete=lambda:self.state.incomplete, i18n=self.i18n,
             load_dark_mode=lambda:self.state.dark, AlertService=lambda page:self.alerts,
+            StudyAds=Mock(return_value=NS(supported=False, allowed=False)),
             AmbientSounds=Mock(return_value=self.ambient), read_ambient_preferences=lambda:{'restored':True},
             focus_view=focus, create_navbar=navbar, apply_appearance=appearance,
             home_view=home, profile_view=profile, menu_card=lambda *a:Control(),
@@ -117,6 +118,8 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.focus_calls[0]['ambient'],self.focus_calls[1]['ambient'])
         self.assertIs(self.focus_calls[0]['alerts'],self.focus_calls[1]['alerts'])
         self.namespace['AmbientSounds'].assert_called_once()
+        self.namespace['StudyAds'].assert_called_once()
+        self.assertIs(self.focus_calls[0]['ads'], self.focus_calls[1]['ads'])
         self.assertFalse(self.page.tasks[0][1].cancel.called)
         self.assertIn('sync_backup_reminder',[name for name,_ in self.page.tasks])
         self.assertEqual(self.page.dialogs[-1].content.value,'EN:'+SUCCESS)

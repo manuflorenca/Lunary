@@ -1,5 +1,6 @@
 
 import time
+from typing import NamedTuple
 
 
 def suspend_inclusive_clock():
@@ -73,3 +74,13 @@ class StudyTimer:
             return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
         return f"{minutes:02d}:{seconds:02d}"
+
+
+class FocusState(NamedTuple):
+    """Read-only display data. No clock, database handle or mutable session."""
+    subject: str
+    mode: str
+    status: str
+    seconds: int
+    target: int | None
+    recovery_id: str | None = None

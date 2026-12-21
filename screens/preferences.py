@@ -28,6 +28,8 @@ def preferences_view(
     on_back,
     alerts,
     on_language_changed=None,
+    ads=None,
+    can_edit_ads=None,
 ):
 
     colors = secondary_colors(page)
@@ -103,6 +105,10 @@ def preferences_view(
                 )
 
                 message.color = colors.PRIMARY
+
+                if (key in ("visual_alerts", "sound") and alerts is not None
+                        and alerts.native.supported and alerts.native.refresh_session):
+                    alerts.native.refresh_session()
 
                 if key == "keep_awake":
 
@@ -218,6 +224,38 @@ def preferences_view(
             ft.TextButton(tr('Conhecer os temperamentos'), on_click=preview), note])
 
     # Lembrete opcional; mantém o agendamento nativo existente.
+    def android_alert_card():
+        native = alerts.native
+        status = ft.Text("", size=12, color=colors.TEXT_SECONDARY)
+
+        async def exact(e):
+            try:
+                enabled = await native.exact_available(user_request=True)
+                status.value = tr("Alarmes exatos permitidos." if enabled else
+                                  "Sem acesso exato, o aviso pode atrasar.")
+                if native.refresh_session:
+                    native.refresh_session()
+                issue = await native.channel_issue()
+                if issue:
+                    status.value += " " + tr(issue)
+            except Exception:
+                status.value = tr("Confira as permissões nas configurações do Android.")
+            page.update()
+
+        async def settings(e):
+            try:
+                await native.client.open_settings()
+            except Exception:
+                status.value = tr("Confira as permissões nas configurações do Android.")
+                page.update()
+
+        return card([
+            ft.Text(tr("Alarmes e lembretes"), weight=ft.FontWeight.BOLD, color=colors.TEXT_PRIMARY),
+            ft.Text(tr("Permita alarmes exatos para reduzir atrasos com a tela bloqueada. Confira também os canais de som e a economia de bateria."),
+                    size=13, color=colors.TEXT_SECONDARY),
+            ft.TextButton(tr("Verificar alarmes exatos"), on_click=exact),
+            ft.TextButton(tr("Notificações do Android"), on_click=settings), status])
+
     def reminder_card():
         native = alerts.native
         try:
@@ -314,6 +352,90 @@ def preferences_view(
                     'O humor muda as mensagens. Os próximos 30 dias são programados '
                     'e renovados ao abrir o app. O Android pode atrasar a entrega.'),
                     color=colors.TEXT_SECONDARY, size=12),
+        ])
+
+    def ad_privacy_card():
+        english = i18n.LANGUAGE == "en"
+
+        def label(pt, en):
+            return en if english else pt
+
+        status = ft.Text(
+            "",
+            size=12,
+            color=colors.TEXT_SECONDARY,
+        )
+
+        async def open_options(e):
+            if can_edit_ads is None or not can_edit_ads():
+                status.value = label(
+                    "Encerre o estudo antes de alterar estas op\u00e7\u00f5es.",
+                    "Finish your study session before changing these options.",
+                )
+                page.update()
+                return
+
+            button.disabled = True
+            page.update()
+
+            try:
+                result = await ads.privacy_options(can_edit_ads)
+
+                messages = {
+                    "updated": label(
+                        "Prefer\u00eancias atualizadas.",
+                        "Preferences updated.",
+                    ),
+                    "not_required": label(
+                        "Nenhum formul\u00e1rio adicional necess\u00e1rio.",
+                        "No additional privacy form is required.",
+                    ),
+                    "busy": label(
+                        "Encerre a sess\u00e3o e tente novamente.",
+                        "Finish your session and try again.",
+                    ),
+                }
+
+                status.value = messages.get(
+                    result,
+                    label(
+                        "Op\u00e7\u00f5es indispon\u00edveis. Tente novamente com internet.",
+                        "Options unavailable. Try again when online.",
+                    ),
+                )
+
+            finally:
+                button.disabled = False
+                page.update()
+
+        button = ft.TextButton(
+            label(
+                "Gerenciar op\u00e7\u00f5es de privacidade",
+                "Manage privacy options",
+            ),
+            on_click=open_options,
+        )
+
+        return card([
+            ft.Text(
+                label(
+                    "Privacidade dos an\u00fancios",
+                    "Advertising privacy",
+                ),
+                size=18,
+                weight=ft.FontWeight.BOLD,
+                color=colors.TEXT_PRIMARY,
+            ),
+            ft.Text(
+                label(
+                    "Gerencie suas prefer\u00eancias de publicidade e consentimento.",
+                    "Manage your advertising and consent preferences.",
+                ),
+                size=12,
+                color=colors.TEXT_SECONDARY,
+            ),
+            button,
+            status,
         ])
 
     def about_card():
@@ -445,7 +567,7 @@ def preferences_view(
             message,
 
             temperament_card(),
-            *([reminder_card()] if alerts is not None and alerts.native.supported else []),
+            *([android_alert_card(), reminder_card()] if alerts is not None and alerts.native.supported else []),
 
             section_title("Pomodoro"),
 
@@ -482,6 +604,7 @@ def preferences_view(
             ]),
 
             section_title('Sobre o Lunary'),
+            *([ad_privacy_card()] if ads is not None and ads.supported else []),
             about_card(),
         ],
     )

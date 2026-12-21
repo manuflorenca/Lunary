@@ -55,7 +55,7 @@ class NativeTimerTests(IsolatedAsyncioTestCase):
         ns=dict(datetime=datetime,timedelta=timedelta,STUDY_NOTIFICATION_ID=7105,tr=lambda s:s,
                 ftn=NS(NotificationChannel=NS,AndroidImportance=NS(LOW='low'),NotificationOptions=NS,AndroidOptions=NS))
         exec(compile(ast.Module(body=nodes,type_ignores=[]),'native_alerts','exec'),ns)
-        obj=NS(supported=True,_study_lock=asyncio.Lock(),_study_revision=0,_study_permission_asked=False,
+        obj=NS(supported=True,refresh_session=None,warn_once=Mock(),_study_lock=asyncio.Lock(),_study_revision=0,_study_permission_asked=False,
                client=NS(cancel=AsyncMock(),show=AsyncMock(),are_notifications_enabled=AsyncMock(return_value=allowed)),
                page=NS(run_task=Mock()),request=AsyncMock(return_value=False))
         obj._sync_study_notification=lambda *args:ns['_sync_study_notification'](obj,*args)
@@ -80,7 +80,7 @@ class NativeTimerTests(IsolatedAsyncioTestCase):
         o=self.service();o.send(running=True,mode='Pomodoro',remaining=30,resting=True)
         self.assertTrue(await o.flush());kw=o.client.show.call_args.kwargs;opts=kw['options'].android
         self.assertEqual(kw['title'],'Descanso em andamento');self.assertTrue(opts.chronometer_count_down)
-        self.assertAlmostEqual(opts.timeout_after.total_seconds(),30,delta=1)
+        self.assertAlmostEqual(opts.timeout_after / 1000,30,delta=1)
         o.send(running=True,remaining=0);self.assertFalse(await o.flush())
         o.client.cancel.assert_awaited_once_with(7105)
 
