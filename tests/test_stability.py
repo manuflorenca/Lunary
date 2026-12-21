@@ -311,6 +311,53 @@ class SessionTests(IsolatedAsyncioTestCase):
         alerts.show_message.assert_called_once()
         alerts.play_sound.assert_not_awaited()
 
+    async def test_mobile_timed_deadlines_after_twelve_hours(self):
+        drive, read, alerts = self.mobile_flow()
+        await drive("select_continuous")
+        await drive("toggle_timer")
+        limit = read().target
+        await drive("HIDE")
+        self.now += 43200
+        await drive("RESUME")
+        self.assertEqual(database.get_total_duration(), limit)
+        self.assertFalse(alerts.native.client.show.call_args.kwargs["options"].android.channel.play_sound)
+        await drive("toggle_timer")
+        await drive("select_pomodoro")
+        await drive("toggle_timer")
+        focus = read().target
+        await drive("HIDE")
+        self.now += 43200
+        await drive("RESUME")
+        await drive("SHOW")
+        self.assertEqual(database.get_total_duration(), limit + focus)
+        self.assertEqual(read().status, "Iniciar descanso")
+        self.assertEqual(alerts.native.client.show.call_args.kwargs["options"].android.channel.sound,
+                         "lunary_focus")
+        await drive("toggle_timer")
+        await drive("HIDE")
+        self.now += 43200
+        await drive("RESUME")
+        self.assertEqual(database.get_total_duration(), limit + focus)
+        self.assertEqual(alerts.native.client.show.call_args.kwargs["options"].android.channel.sound,
+                         "lunary_break")
+
+    async def test_home_counts_active_time_without_committing(self):
+        from screens.home import home_view
+        from services.statistics import duration_label
+        from services.i18n import tr
+        await self.click["select_free"](None)
+        await self.click["toggle_timer"](None)
+        bind = Mock()
+        view = home_view(self.page, state=self.state(), bind_home=bind)
+        controls = view.controls[-1].content.controls
+        metric = controls[2].controls[0].content.controls[1]
+        self.now += 5
+        bind.call_args.args[0](self.state())
+        self.assertEqual(metric.value, tr(duration_label(5)))
+        self.assertEqual(database.get_total_duration(), 0)
+        await self.click["stop_timer"](None)
+        self.assertEqual(database.get_total_duration(), 5)
+
     async def test_mobile_start_lock_resume_and_pause(self):
         native = NS(supported=True, request_study_notification=Mock(), request_phase=Mock(return_value=None),
                     phase_sound=False, phase_armed=False)

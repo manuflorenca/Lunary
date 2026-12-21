@@ -83,3 +83,4 @@ class FocusState(NamedTuple):
     status: str
     seconds: int
     target: int | None
+    recovery_id: str | None = None

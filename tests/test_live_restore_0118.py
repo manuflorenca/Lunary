@@ -73,7 +73,7 @@ class LiveRestoreTests(unittest.IsolatedAsyncioTestCase):
             configure_dark_theme=noop, splash_view=lambda page:(Control(),splash),
             init_db=noop, init_subjects=noop, init_settings=noop, init_wardrobe=noop,
             init_preferences=noop, ensure_history_schema=noop, init_recovery=noop,
-            recover_interrupted=lambda:0, apply_pending_restore=lambda:None,
+            recover_interrupted=lambda reviews:0, apply_pending_restore=lambda:None,
             restore_incomplete=lambda:self.state.incomplete, i18n=self.i18n,
             load_dark_mode=lambda:self.state.dark, AlertService=lambda page:self.alerts,
             StudyAds=Mock(return_value=NS(supported=False, allowed=False)),

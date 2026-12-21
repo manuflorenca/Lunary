@@ -895,7 +895,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         else:
             status = "Estudando" if timer.running else "Iniciar próximo foco"
         seconds = elapsed if target is None else max(0, target - elapsed)
-        return FocusState(subject_display.value, mode, status, seconds, target)
+        return FocusState(subject_display.value, mode, status, seconds, target, recovery_id)
 
     def refresh_clock():
 
@@ -1502,7 +1502,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 )
 
                 # Persist even if the achievement snapshot subsequently fails.
-                checkpoint(recovery_id, elapsed)
+                checkpoint(recovery_id, elapsed, running=False)
                 if elapsed > 0:
                     before_achievement = snapshot()
                 saved = finish_checkpoint(recovery_id, elapsed, completed)
@@ -1811,7 +1811,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             live.set(status_text, 'value', "Etapa pausada")
             if recovery_id is not None:
                 try:
-                    checkpoint(recovery_id, timer.elapsed())
+                    checkpoint(recovery_id, timer.elapsed(), running=False)
                 except (sqlite3.Error, ValueError) as error:
                     print("Erro no registro de segurança:", error)
                     live.set(status_text, 'value', "Não foi possível proteger o progresso. Retome para tentar novamente.")
@@ -1865,9 +1865,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         if phase_kind() in ("free", "focus"):
             try:
                 if recovery_id is None:
-                    recovery_id = start_checkpoint(subject_id, get_subject_name(subject_id), mode)
+                    recovery_id = start_checkpoint(
+                        subject_id, get_subject_name(subject_id), mode, phase=phase_kind(),
+                        limit=phase_limit(), number=cycle.current.number if cycle else None)
                 else:
-                    checkpoint(recovery_id, timer.elapsed())
+                    checkpoint(recovery_id, timer.elapsed(), running=True)
             except (sqlite3.Error, ValueError) as error:
                 print("Erro no registro de segurança:", error)
                 if new_session:

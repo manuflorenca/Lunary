@@ -36,7 +36,9 @@ from services.subjects import init_subjects
 from services.wardrobe import init_wardrobe
 from services.preferences import init_preferences
 from services.history import ensure_history_schema
-from services.recovery import init_recovery, recover_interrupted
+from services.recovery import init_recovery, recover_interrupted, confirm_review
+from services.timer import StudyTimer
+from datetime import datetime
 from services.backup import apply_pending_restore, restore_incomplete, restore_from_interface
 from services.data_management import manage_data, RESET_SUCCESS, DELETE_SUCCESS, INCOMPLETE
 from services import i18n
@@ -44,6 +46,68 @@ from services.alerts import AlertService
 from services.ads import StudyAds
 from services.ambient import AmbientSounds, read_preferences as read_ambient_preferences
 from services.settings import init_settings, is_onboarding_completed
+
+
+async def review_interruption(page, item):
+    """Wait before starting a new timer or applying a pending database restore."""
+    done = asyncio.Event()
+    english = i18n.LANGUAGE == "en"
+
+    def label(pt, en):
+        return en if english else pt
+
+    fmt = StudyTimer.format_time
+    stamp = datetime.fromisoformat(item["stamp"]).astimezone().strftime("%d/%m/%Y %H:%M:%S")
+    safe = fmt(item["safe"])
+    extra = fmt(item["extra"])
+    phase = f" · {tr('Foco')} {item['number']}" if item["number"] else ""
+    error = ft.Text("")
+    field = ft.TextField(value="00:00:00", label=label("Adicionar (hh:mm:ss)", "Add (hh:mm:ss)"),
+                         visible=bool(item["extra"]))
+
+    async def save(event):
+        if done.is_set():
+            return
+        try:
+            hours, minutes, seconds = map(int, field.value.split(":"))
+            if hours < 0 or not 0 <= minutes < 60 or not 0 <= seconds < 60:
+                raise ValueError
+            amount = hours * 3600 + minutes * 60 + seconds
+            if amount > item["extra"]:
+                raise ValueError
+        except ValueError:
+            error.value = label("Use hh:mm:ss, até ", "Use hh:mm:ss, up to ") + extra
+            page.update()
+            return
+        try:
+            confirm_review(item["id"], amount)
+        except (sqlite3.Error, ValueError):
+            error.value = label("Falha ao salvar. Tente novamente.", "Save failed. Try again.")
+            page.update()
+            return
+        page.pop_dialog()
+        done.set()
+
+    note = (label("Relógio alterado ou aparelho reiniciado. Confira o histórico e registre manualmente o que faltar.",
+                  "Clock changed or device restarted. Check history and manually log any missing time.")
+            if item["changed"] else
+            label("Tempo adicional possível, sem confirmação de estudo: ",
+                  "Possible extra time, not confirmed study: ") + extra)
+    if item["legacy"]:
+        note = label("Versão anterior sem estado de pausa. Confira o histórico e registre manualmente o que faltar.",
+                     "Previous version without pause state. Check history and manually log any missing time.")
+    page.show_dialog(ft.AlertDialog(
+        modal=True, scrollable=True,
+        title=ft.Text(label("Revisar estudo interrompido", "Review interrupted study")),
+        content=ft.Column(tight=True, controls=[
+            ft.Text(f"{item['subject']} · {tr(item['mode'])}{phase}"),
+            ft.Text(label("Tempo protegido", "Saved time") + f" · {safe} ({stamp})"),
+            ft.Text(note), field,
+            ft.Text(label("Confirme apenas o que estudou. Zero salva só o tempo protegido e encerra a sessão.",
+                          "Confirm only time studied. Zero saves only the protected time and ends the session.")),
+            error]),
+        actions=[ft.TextButton(label("Confirmar e encerrar", "Confirm and finish"), on_click=save)]))
+    await done.wait()
 
 
 async def main(page: ft.Page):
@@ -75,15 +139,25 @@ async def main(page: ft.Page):
     init_preferences()
     ensure_history_schema()
     # Recover before restoring so the pre-restore safety copy contains the study.
+    reviews = []
     recovered_count = 0
     recovery_error = False
     try:
         init_recovery()
-        recovered_count = recover_interrupted()
+        recovered_count = recover_interrupted(reviews)
     except (sqlite3.Error, ValueError) as error:
         print("Lunary (recuperação):", error)
         recovery_error = True
     # Do not replace the database while an interrupted phase could not be recovered.
+    alerts = AlertService(page)
+    if reviews:
+        if alerts.native.supported:
+            page.update()
+            await alerts.native.sync_background_phase()
+            alerts.native.request_study_notification(running=False)
+        i18n.LANGUAGE = i18n.saved_language()
+        for item in reviews:
+            await review_interruption(page, item)
     restore_message = None if recovery_error else apply_pending_restore()
 
     if restore_incomplete():
@@ -93,7 +167,6 @@ async def main(page: ft.Page):
         return
     i18n.LANGUAGE = i18n.saved_language()
     dark_enabled = load_dark_mode()
-    alerts = AlertService(page)
     picker = ft.FilePicker()
     page.services.append(picker)
     page.update()

@@ -5,6 +5,7 @@
 # LUNARY_MOBILE_V1
 # LUNARY_I18N_V1
 from services.i18n import tr, verbatim, language_card
+from services import i18n
 import asyncio
 from datetime import datetime
 
@@ -16,6 +17,7 @@ from services.luna_mood import current_mood
 from services.database import get_today_duration, get_streak
 from services.settings import get_settings
 from services.timer import StudyTimer
+from services.recovery import live_allocation, live_seconds
 from services.statistics import duration_label
 from services.wardrobe import get_wardrobe
 from services.achievements import get_achievements
@@ -151,7 +153,22 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
     settings = get_settings()
     name = settings['display_name'] or 'estudante'
     goal = max(1, settings['daily_goal_minutes'] * 60)
-    today = get_today_duration()
+    day = datetime.now().date().isoformat()
+    committed = get_today_duration()
+    allocation = live_allocation(state.recovery_id) if state and state.recovery_id else None
+
+    def daily_total(current):
+        nonlocal day, committed
+        now = datetime.now().date().isoformat()
+        if now != day:
+            day = now
+            committed = get_today_duration()
+        if not current or not current.recovery_id:
+            return committed
+        elapsed = current.target - current.seconds if current.target else current.seconds
+        return committed + live_seconds(allocation, elapsed, day)
+
+    today = daily_total(state)
     streak = get_streak()
     ratio = min(1, today / goal)
     journey = get_achievements()
@@ -314,9 +331,14 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
                                     controls=[icon_box(icon, fg), small('✧', fg, 21)]),
                             title(value, 24, fg), small(label, fg), small(subtitle, fg, 10)], 7))
 
+    today_note = 'Seu tempo floresce'
+    if allocation:
+        today_note = ('Includes current session. History updates on save.'
+                      if i18n.LANGUAGE == 'en' else
+                      'Inclui a sessão atual. O histórico é atualizado ao salvar.')
     summary = ft.Row(spacing=10, controls=[
         metric(ft.Icons.ACCESS_TIME, duration_label(today), 'Estudado hoje',
-               'Seu tempo floresce', p.green, p.green_text),
+               today_note, p.green, p.green_text),
         metric(ft.Icons.LOCAL_FIRE_DEPARTMENT,
                f'{streak} ' + ('dia' if streak == 1 else 'dias'),
                'Minha sequência', 'Cultivando hábitos', p.pink, p.pink_text)])
@@ -328,7 +350,6 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
                        controls=[ft.Icon(ft.Icons.PLAY_ARROW_ROUNDED, color=p.button_text, size=24),
                                  title('Começar a estudar', 18, p.button_text)]))
 
-    start = study_slot(start, initial_focus, on_start, p, bind_home)
 
     goal_card = card([
         ft.Row(controls=[ft.Icon(ft.Icons.STAR_ROUNDED, color=p.gold_text, size=26),
@@ -339,6 +360,30 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
         small('Meta concluída! Parabéns!' if ratio >= 1 else
               f'Faltam {duration_label(max(0, goal - today))} para sua meta.', p.gold_text),
     ], p.gold_surface)
+
+    def bind_clock(refresh):
+        def update(current, tick=False):
+            nonlocal today
+            refresh(current, tick)
+            total = daily_total(current)
+            if total == today or not current or not current.recovery_id:
+                return
+            today = total
+            fraction = min(1, total / goal)
+            metric_text = summary.controls[0].content.controls[1]
+            metric_text.value = tr(duration_label(total))
+            header, bar, amount, remaining = goal_card.content.controls
+            header.controls[-1].value = f"{int(fraction * 100)}%"
+            bar.value = fraction
+            amount.value = tr(f"{duration_label(total)} de {duration_label(goal)}")
+            remaining.value = tr("Meta concluída! Parabéns!" if fraction >= 1 else
+                                 f"Faltam {duration_label(goal - total)} para sua meta.")
+            if tick:
+                metric_text.update()
+                goal_card.update()
+        bind_home(update)
+
+    start = study_slot(start, initial_focus, on_start, p, bind_clock if bind_home else None)
 
     level = journey['level']
     next_level = journey['next_level']

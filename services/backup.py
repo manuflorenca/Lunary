@@ -14,6 +14,7 @@ from pathlib import Path
 
 from services.database import DB_PATH, get_connection
 from services.history import ensure_history_schema
+from services.recovery import daily_parts
 from services.settings import validate_name, validate_goal
 from services.subjects import PALETTE, normalize
 from services.preferences import LIMITS
@@ -426,12 +427,12 @@ def snapshot(db):
         known = {row["id"] for row in data["study_sessions"]}
         subjects = {row["id"]: row["name"] for row in data["subjects"]}
         for row in db.execute("SELECT * FROM study_recovery WHERE duration > 0"):
-            if row["id"] not in known:
-                data["study_sessions"].append(dict(id=row["id"],
-                    subject=subjects.get(row["subject_id"], row["subject"]),
-                    duration=row["duration"], mode=row["mode"], completed=0,
-                    study_date=row["study_date"], created_at=row["ended_at"],
-                    updated_at=row["ended_at"], ended_at=row["ended_at"]))
+            for key, day, seconds, end in daily_parts(row):
+                if key not in known:
+                    data["study_sessions"].append(dict(id=key,
+                        subject=subjects.get(row["subject_id"], row["subject"]),
+                        duration=seconds, mode=row["mode"], completed=0,
+                        study_date=day, created_at=end, updated_at=end, ended_at=end))
     document = {
         "format": "lunary-backup",
         "version": 2,
