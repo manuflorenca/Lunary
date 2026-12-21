@@ -1,3 +1,5 @@
+from datetime import date
+from services.lunar_collection import ACCESSORY_BADGES, grant, owned
 
 from contextlib import closing
 
@@ -113,29 +115,28 @@ def get_wardrobe():
             WHERE id = 1
         """).fetchone()[0]
 
+        eligible = {ACCESSORY_BADGES[a["id"]] for a in ACCESSORIES
+                    if a["hours"] and total >= a["hours"] * 3600}
+        if equipped in ACCESSORY_BADGES:
+            eligible.update(("item_" + equipped, "outfit"))
+        rights = {key for key, in db.execute("SELECT badge FROM lunar_awards WHERE instr(badge, ':')=0")}
+        grant(db, sorted(eligible - rights), date.today())
+        rights = eligible.union(rights)
         items = []
 
         for accessory in ACCESSORIES:
 
             required = accessory["hours"] * 3600
 
+            unlocked = (total >= required or ACCESSORY_BADGES.get(accessory["id"]) in rights
+                        or "item_" + accessory["id"] in rights)
             items.append({
                 **accessory,
-                "unlocked": total >= required,
-                "remaining": max(required - total, 0),
+                "unlocked": unlocked,
+                "remaining": 0 if unlocked else required - total,
             })
 
-        # Voltar ao acessório original caso uma
-        # correção no histórico bloqueie o atual
-
-        valid = any(
-            item["id"] == equipped
-            and item["unlocked"]
-            for item in items
-        )
-
-        if not valid:
-
+        if equipped not in {a["id"] for a in ACCESSORIES}:
             equipped = "original"
 
             db.execute("""
@@ -191,11 +192,14 @@ def equip_accessory(accessory_id):
 
         required = item["hours"] * 3600
 
-        if total < required:
+        if total < required and not {ACCESSORY_BADGES[accessory_id], 'item_' + accessory_id}.intersection(owned(db)):
 
             raise ValueError(
                 "Este acessório ainda está bloqueado."
             )
+
+        if accessory_id != 'original':
+            grant(db, ['item_' + accessory_id, 'outfit'], date.today())
 
         db.execute("""
             UPDATE luna_wardrobe

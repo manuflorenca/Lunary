@@ -40,6 +40,7 @@ class PomodoroCycle:
 
         self.phases = []
         self.index = 0
+        self.all_completed = True
         self.cycles = cycles
 
         # Organizar etapas de foco e descanso
@@ -81,10 +82,11 @@ class PomodoroCycle:
 
     # Avançar para a próxima etapa
 
-    def advance(self):
+    def advance(self, *, completed=True):
 
         if self.current is not None:
 
+            self.all_completed &= completed
             self.index += 1
 
         return self.current

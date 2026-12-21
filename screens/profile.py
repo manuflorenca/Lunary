@@ -15,7 +15,8 @@ from services.settings import (
 )
 from services.database import get_connection, get_today_duration, get_streak
 from services.statistics import duration_label
-from services.achievements import get_achievements
+from services.universe import get_universe
+from services.lunar_collection import equip_title
 from services.wardrobe import get_wardrobe
 
 # Identidade visual do Lunary
@@ -270,7 +271,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
     _set_screen_palette(page)
     register_font(page)
     settings = get_settings()
-    journey = get_achievements()
+    journey = get_universe()
     wardrobe = get_wardrobe()
     level_index = journey["level_index"]
     badges = journey["badges"]
@@ -402,9 +403,9 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
         content=ft.Stack(height=172, controls=[
             ft.Container(top=15, left=19, content=ft.Icon(
                 ft.Icons.DARK_MODE_ROUNDED, size=39, color="#FFF0C6")),
-            ft.Container(top=13, right=57, content=note("✦", 19, GOLD)),
-            ft.Container(top=62, right=25, content=note("✦", 13, "#FFFDF9")),
-            ft.Container(top=94, left=23, content=note("✦", 14, "#FFFDF9")),
+            ft.Container(top=13, right=57, content=ft.Icon(ft.Icons.AUTO_AWESOME, size=19, color=GOLD)),
+            ft.Container(top=62, right=25, content=ft.Icon(ft.Icons.AUTO_AWESOME, size=13, color="#FFFDF9")),
+            ft.Container(top=94, left=23, content=ft.Icon(ft.Icons.AUTO_AWESOME, size=14, color="#FFFDF9")),
             ft.Container(left=0, right=0, bottom=0, height=65,
                          content=ft.Image(src="brand/lunary_clouds.png", fit=ft.BoxFit.FILL, opacity=.18 if _theme_dark else .65)),
             ft.Container(left=0, right=0, top=0, height=172, alignment=ft.Alignment.CENTER,
@@ -414,12 +415,31 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
                 icon=ft.Icons.EDIT_OUTLINED, icon_color=DEEP_PURPLE,
                 tooltip=tr("Editar perfil"), on_click=edit_profile)),
         ]))
+
+    selected = note(tr(journey['titles'].get(journey['title'], 'Sem título')), 14, PURPLE)
+
+    def choose_title(key):
+        async def save(e):
+            equip_title(key)
+            selected.value = tr(journey['titles'].get(key, 'Sem título'))
+            page.pop_dialog()
+            page.update()
+        return save
+
+    async def open_titles(e):
+        choices = {'': 'Sem título', **journey['titles']}
+        page.show_dialog(ft.AlertDialog(title=title('Título do perfil', 21), scrollable=True,
+            content=ft.Column(tight=True, controls=[
+                note('Ganhe títulos com as insígnias da Luna.', 13),
+                *[ft.TextButton(tr(label), on_click=choose_title(key)) for key, label in choices.items()]]),
+            actions=[ft.TextButton(tr('Fechar'), on_click=lambda e: page.pop_dialog())]))
+
     identity = ft.Container(bgcolor=_shade('#F1E5F0', '#352D44'), border_radius=30,
         clip_behavior=ft.ClipBehavior.ANTI_ALIAS, content=column([
             scene,
             ft.Container(padding=14, content=ft.Column(spacing=5,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
-                    profile_name, note("Minha jornada de estudos", 13, PURPLE),
+                    profile_name, selected, ft.TextButton(tr("Título do perfil"), on_click=open_titles),
                     saved_message])),
         ], spacing=0))
 
@@ -441,7 +461,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
     ], LAVENDER)
 
     medals = []
-    for badge in badges:
+    for badge in badges[:5]:
         earned = badge['unlocked']
         medals.append(ft.Container(tooltip=tr(f'{badge["name"]} — {badge["description"]}'),
             content=ft.Column(spacing=3, horizontal_alignment=ft.CrossAxisAlignment.CENTER,

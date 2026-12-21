@@ -52,7 +52,7 @@ def manage_data(operation, *, study_active, confirmation=''):
             files['luna_mood.json'] = json.dumps({'first_seen': first, 'gentle': False})
             db.execute('UPDATE app_settings SET daily_goal_minutes=? WHERE id=1', (DEFAULT_GOAL,))
         else:
-            for table in ('study_sessions', 'study_recovery', 'subjects', 'profile_photo'):
+            for table in ('study_sessions', 'study_recovery', 'subjects', 'profile_photo', 'lunar_awards', 'lunar_profile'):
                 db.execute(f'DELETE FROM {table}')
             db.execute('UPDATE app_settings SET display_name=?, daily_goal_minutes=?, onboarding_completed=0 WHERE id=1', ('', DEFAULT_GOAL))
             db.execute("UPDATE luna_wardrobe SET equipped='original' WHERE id=1")

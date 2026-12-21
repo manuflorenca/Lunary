@@ -1,4 +1,6 @@
 """Identidade visual compartilhada pelas conquistas do Lunary."""
+from services.insignia_art import design_key, insignia_svg
+
 import flet as ft
 
 # Os nomes das seis medalhas originais permanecem estáveis.
@@ -32,10 +34,9 @@ def badge_category(badge):
 
 
 def badge_image(badge, size=72):
-    key = BADGE_ART.get(badge['name'], ('star', '', ''))[0]
-    return ft.Image(src=f'achievements/{key}.png', width=size, height=size,
-                    fit=ft.BoxFit.CONTAIN, opacity=1.0 if badge['unlocked'] else .35,
-                    error_content=ft.Text(badge['icon'], size=max(12, int(size*.45))))
+    key = badge.get('id') or BADGE_ART[badge['name']][0]
+    svg = insignia_svg(design_key(key), badge.get('rank', 0), badge['unlocked'])
+    return ft.Image(src=svg, width=size, height=size, fit=ft.BoxFit.CONTAIN)
 
 
 def phase_image(index, size=100, unlocked=True):
@@ -45,10 +46,13 @@ def phase_image(index, size=100, unlocked=True):
 
 def badge_progress_label(badge):
     value, target = min(badge['value'], badge['target']), badge['target']
-    unit = BADGE_ART.get(badge['name'], ('star', '', ''))[2]
+    unit = badge.get('unit', BADGE_ART.get(badge['name'], ('star', '', ''))[2])
     if unit == 'tempo':
-        h, remainder = divmod(int(value), 3600)
-        m = remainder // 60
-        current = f'{h}h {m:02d}m' if h else f'{m}m'
-        return f'{current} / {target // 3600}h'
-    return f'{value}/{target} {unit}'.strip()
+        def duration(seconds):
+            h, remainder = divmod(seconds, 3600)
+            m = remainder // 60
+            if not h:
+                return f'{m}m' if m or not seconds else f'{seconds}s'
+            return f'{h}h {m:02d}m' if m else f'{h}h'
+        return f'{duration(value)} / {duration(target)}'
+    return f'{value} / {target}'

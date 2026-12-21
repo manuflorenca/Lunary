@@ -7,6 +7,8 @@ from pathlib import Path
 from contextlib import closing
 from datetime import datetime, date, timedelta, timezone
 
+from services import lunar_collection
+
 
 # ==========================
 # LOCALIZAÇÃO DO BANCO
@@ -65,6 +67,7 @@ def init_db():
                 ON study_sessions(study_date)
             """)
 
+            lunar_collection.initialize(connection)
             connection.execute("PRAGMA user_version = 1")
 
 

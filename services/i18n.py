@@ -408,3 +408,61 @@ CATALOG.update({
     "Menos": "Less", "Mais": "More",
     "Uma nova semana com a Luna": "A new week with Luna",
 })
+
+# Insígnias Lunares. Os IDs salvos no SQLite são independentes do idioma.
+CATALOG.update({
+    'Fases': 'Phases', 'Meu universo de conquistas': 'My achievement universe',
+    'Cada pequena vitória ilumina uma nova estrela.': 'Every little win lights up a new star.',
+    'Insígnias': 'Badges', 'Última insígnia': 'Latest badge', 'Sua primeira insígnia': 'Your first badge',
+    'Missões da semana': 'Weekly missions', 'Jornada do mês': 'Monthly journey',
+    'Missões concluídas': 'Completed missions', 'Dias restantes': 'Days left', 'Termina hoje': 'Ends today',
+    'As missões de períodos anteriores aparecerão aqui.': 'Past missions will appear here.',
+    'Ver mais': 'See more', 'Concluída': 'Completed', 'Recompensa': 'Reward',
+    'Raridade': 'Rarity', 'Exploração': 'Exploration', 'Sazonais': 'Seasonal', 'Filtros': 'Filters',
+    'Comum': 'Common', 'Incomum': 'Uncommon', 'Rara': 'Rare', 'Épica': 'Epic',
+    'Lendária': 'Legendary', 'Celestial': 'Celestial', 'Em progresso': 'In progress',
+    'Reconhecida em': 'Recognized on', 'Desbloqueada': 'Unlocked', 'Bloqueada': 'Locked',
+    'Título': 'Title', 'Acessório': 'Accessory', 'Título do perfil': 'Profile title', 'Sem título': 'No title',
+    'Ganhe títulos com as insígnias da Luna.': 'Earn titles with Luna’s badges.',
+    'Aprendiz Lunar': 'Lunar Apprentice', 'Companheiro da Luna': 'Luna’s Companion',
+    'Guardião das Estrelas': 'Star Keeper', 'Explorador de Constelações': 'Constellation Explorer',
+    'Mestre do Foco': 'Focus Master', 'Lenda do Universo Lunary': 'Legend of Lunary',
+    'Luz do Festival': 'Festival Light', 'Festival das Estrelas': 'Star Festival', 'Luar de festa': 'Festive Moon',
+    'Pequeno começo': 'Small beginnings', 'Acumule 10 minutos': 'Study for 10 minutes in total',
+    'Órbita azul': 'Blue orbit', 'Acumule 5 horas': 'Study for 5 hours in total',
+    'Céu iluminado': 'Bright sky', 'Estude em 3 dias diferentes': 'Study on 3 different days',
+    'Constelação crescente': 'Growing constellation', 'Estude em 7 dias diferentes': 'Study on 7 different days',
+    'Pulso lunar': 'Lunar pulse', 'Complete 20 focos Pomodoro': 'Finish 20 Pomodoro focus periods',
+    'Volta completa': 'Full orbit', 'Complete um ciclo Pomodoro sem pular etapas, incluindo o descanso final':
+        'Finish a Pomodoro cycle without skipping any steps, including the final break',
+    'Imersão lunar': 'Lunar immersion', 'Registre 1 hora em uma única sessão': 'Log one hour in a single session',
+    'Voo livre': 'Free flight', 'Salve um estudo no modo Livre': 'Save a Free mode session',
+    'Na medida': 'Just right', 'Alcance a meta diária atual em um dia': 'Reach your current daily goal in one day',
+    'Estilo da Luna': 'Luna’s style', 'Equipe um acessório diferente da coleira original':
+        'Equip an accessory other than the original collar',
+    'Diário lunar': 'Lunar diary', 'Adicione um estudo manualmente': 'Add a manual session',
+    'Novos caminhos': 'New paths', 'Estude em Livre, Contínuo e Pomodoro': 'Try Free, Continuous and Pomodoro modes',
+    'Passos na Lua': 'Moonwalk', 'Estude 180 minutos': 'Study for 180 minutes',
+    'Fragmento de luar': 'Moonlight shard', 'Quatro amanheceres': 'Four sunrises',
+    'Estude em 4 dias diferentes': 'Study on 4 different days', 'Estrela de menta': 'Mint star',
+    'Ritmo de foco': 'Focus rhythm', 'Complete 4 focos Pomodoro': 'Finish 4 Pomodoro focus periods',
+    'Cristal de foco': 'Focus crystal', 'Viagem lunar': 'Lunar voyage', 'Estude 15 horas': 'Study for 15 hours',
+    'Lua de ouro': 'Golden moon', 'Mapa do céu': 'Sky map', 'Estude em 12 dias diferentes': 'Study on 12 different days',
+    'Mapa estelar': 'Star chart', 'Entre órbitas': 'Between orbits',
+    'Estude em 4 semanas diferentes': 'Study in 4 different weeks', 'Aurora lunar': 'Lunar aurora',
+    'Nova conquista desbloqueada!': 'Achievement unlocked!',
+    'A Luna está orgulhosa do seu progresso.': 'Luna is proud of your progress.',
+})
+
+CATALOG.update({
+    'Você desbloqueou {n} conquistas!': 'You unlocked {n} achievements!',
+    'Você desbloqueou': 'You unlocked', 'Continuar': 'Continue',
+    'Nova conquista!': 'New achievement!', 'Uma nova fase!': 'A new phase!',
+    'PRÉVIA · não altera seu progresso': 'PREVIEW · does not change your progress',
+})
+
+CATALOG.update({
+    'UM MOMENTO PARA CELEBRAR': 'A MOMENT TO CELEBRATE',
+    'Conquistas': 'Achievements', 'Coleção': 'Collection', 'Missões': 'Missions',
+    'Restam {n} dias': '{n} days left', 'Termina amanhã': 'Ends tomorrow',
+})

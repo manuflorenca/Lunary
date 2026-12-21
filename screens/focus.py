@@ -1533,6 +1533,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         phase_started = False
 
+        full_cycle = False
         # Encerramento manual
 
         if action == "end" or mode in ("Livre", "Contínuo"):
@@ -1568,7 +1569,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         else:
 
-            next_phase = cycle.advance()
+            next_phase = cycle.advance(completed=natural_finish)
+            full_cycle = next_phase is None and cycle.all_completed
 
             if next_phase is None:
 
@@ -1659,6 +1661,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
         celebrated = False
 
+        if full_cycle:
+            from services.celebrations import recognize_cycle
+            recognize_cycle(page)
+            if on_saved is not None:
+                on_saved()
         if saved:
             celebrated = celebrate_new(page, before_achievement)
 

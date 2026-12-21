@@ -20,7 +20,7 @@ from components.navbar import session_time
 from services.recovery import live_allocation, live_seconds
 from services.statistics import duration_label
 from services.wardrobe import get_wardrobe
-from services.achievements import get_achievements
+from services.universe import get_universe
 from styles.appearance import get_palette
 
 
@@ -170,7 +170,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
     today = daily_total(state)
     streak = get_streak()
     ratio = min(1, today / goal)
-    journey = get_achievements()
+    journey = get_universe()
     accessory = get_wardrobe()['equipped_item']
 
     # Hora do dispositivo e tema visual são independentes.
@@ -402,7 +402,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
     badges = journey['badges']
     unlocked = sum(bool(b['unlocked']) for b in badges)
     medals = []
-    for b in badges:
+    for b in badges[:5]:
         ok = b['unlocked']
         medals.append(ft.Container(tooltip=tr(b['name'] + ' — ' + b.get('description', '')),
             content=ft.Column(spacing=3, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
