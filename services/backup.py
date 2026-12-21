@@ -20,6 +20,7 @@ from services.subjects import PALETTE, normalize
 from services.preferences import LIMITS
 from services.wardrobe import ACCESSORIES
 from services import lunar_collection
+from services.sound_catalog import LEGACY_TRACKS, SOUNDS
 
 
 # ==========================
@@ -83,7 +84,7 @@ def validate_extras(extras):
             obj = json.loads(value)
             require(isinstance(obj, dict) and set(obj) == {"enabled", "tracks"})
             require(type(obj["enabled"]) is bool and isinstance(obj["tracks"], dict))
-            require(set(obj["tracks"]) == {"rain", "night", "luna"})
+            require(set(obj["tracks"]) in (LEGACY_TRACKS, set(SOUNDS)))
             for track in obj["tracks"].values():
                 require(isinstance(track, dict) and set(track) == {"enabled", "volume"})
                 require(type(track["enabled"]) is bool)

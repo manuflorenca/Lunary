@@ -466,3 +466,25 @@ CATALOG.update({
     'Conquistas': 'Achievements', 'Coleção': 'Collection', 'Missões': 'Missions',
     'Restam {n} dias': '{n} days left', 'Termina amanhã': 'Ends tomorrow',
 })
+
+CATALOG.update({
+    'Sons para acompanhar sua concentração.': 'Sounds to help you concentrate.',
+    'Chuva suave': 'Gentle rain', 'Gotas leves na janela': 'Soft drops on the window',
+    'Chuva intensa': 'Heavy rain', 'Uma cortina de chuva': 'A curtain of rain',
+    'Floresta': 'Forest', 'Vento entre as folhas': 'Wind through the leaves',
+    'Ondas do mar': 'Ocean waves', 'O vai e vem da maré': 'The rhythm of the tide',
+    'Lareira': 'Fireplace', 'Madeira crepitando': 'Crackling firewood',
+    'Noite tranquila': 'Quiet night', 'Brisa e grilos ao longe': 'A breeze and distant crickets',
+    'Ruído branco': 'White noise', 'Som uniforme e claro': 'A clear, steady sound',
+    'Ruído marrom': 'Brown noise', 'Um fundo mais grave': 'A deeper background hum',
+    'Latidos suaves de vez em quando': 'Occasional soft barks',
+    'Usar no foco': 'Play during focus', 'Prévia': 'Preview', 'Selecionado': 'Selected',
+    'Reproduzir': 'Play', 'Reproduzindo': 'Playing',
+    'Carregando áudio…': 'Loading audio…',
+    'O Windows ainda não confirmou a posição do áudio.': 'Windows has not confirmed the audio position yet.',
+    'O som acompanha o estudo e pausa nos intervalos.': 'Sound follows your session and pauses during breaks.',
+    'Fora do foco, a prévia termina ao sair.': 'Outside focus, the preview stops when you close this screen.',
+    'Arquivo de som indisponível.': 'Sound file unavailable.',
+    'Não foi possível tocar o som. Confira a saída de áudio e tente novamente.':
+        'Could not play sound. Check your audio output and try again.',
+})

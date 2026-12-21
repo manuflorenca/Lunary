@@ -1376,7 +1376,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
     def update_running(running, completed=False, stopped=False):
         studying = running and phase_kind() in ("free", "focus")
-        ambient.set_studying(studying)
+        paused = not running and not (completed or stopped) and phase_kind() in ("free", "focus")
+        ambient.set_studying(studying, paused=paused)
         set_live_progress(timer.elapsed() if studying else 0, studying)
         if alerts is not None:
             alerts.set_running(running)
@@ -2447,8 +2448,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 content=ft.Row(spacing=10, controls=[
                     ft.Icon(ft.Icons.HEADPHONES, color=PURPLE, size=22),
                     ft.Column(expand=True, spacing=2, controls=[
-                        cozy_title("Sons ambientes", size=16),
-                        live.make(ft.Text, 'value', live.source("Lunary Sounds"), size=11, color=MUTED),
+                        cozy_title("Lunary Sounds", size=16),
+                        live.make(ft.Text, 'value', live.source("Sons para acompanhar sua concentração."), size=11, color=MUTED),
                     ]),
                     ft.Icon(ft.Icons.CHEVRON_RIGHT, color=PURPLE, size=21),
                 ]),
