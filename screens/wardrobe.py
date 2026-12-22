@@ -6,6 +6,7 @@ from services.celebrations import snapshot, celebrate_new
 import sqlite3
 import flet as ft
 from styles.appearance import get_palette
+from styles.premium import room_art, room_fade, surface_border
 from services.wardrobe import get_wardrobe, equip_accessory
 from services.luna_accessories import accessory_icon, dressed_src
 from services.statistics import duration_label
@@ -158,7 +159,8 @@ def wardrobe_view(page: ft.Page, on_back):
         equipped = item['id'] == data['equipped']
         detail = ('Equipado' if equipped else 'Disponível' if unlocked else
                   'Faltam ' + duration_label(item['remaining']))
-        return ft.Container(bgcolor=p.surface, padding=12, border_radius=22,
+        return ft.Container(bgcolor=p.surface, padding=12, border_radius=20,
+            border=ft.Border.all(1, p.accent) if equipped else surface_border(p),
             content=ft.Column(spacing=9, controls=[
                 ft.Row(spacing=12, controls=[
                     ft.Container(width=82, height=82, bgcolor=p.lavender if unlocked else p.track,
@@ -192,8 +194,15 @@ def wardrobe_view(page: ft.Page, on_back):
 
     def render():
         equipped = data['equipped_item']
-        hero.controls = [note('✦  CAMARIM DA LUNA  ✦', 11, p.accent, True),
-                         avatar(equipped, size=205), title('Luna ♡', 25, p.accent, True),
+        night = page.theme_mode == ft.ThemeMode.DARK
+        portrait = ft.Container(height=208, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+            border_radius=18, content=ft.Stack(controls=[
+                ft.Container(left=0, right=0, top=0, bottom=0, content=room_art(night)),
+                ft.Container(left=0, right=0, top=0, bottom=0, gradient=room_fade(p.lavender, night)),
+                ft.Container(left=0, right=0, top=0, bottom=0, alignment=ft.Alignment.CENTER,
+                             content=avatar(equipped, size=196)),
+            ]))
+        hero.controls = [portrait, title('Luna', 25, p.accent, True),
                          ft.Container(bgcolor=p.surface, padding=8, border_radius=16,
                              content=note(equipped['name'] + ' · Equipado', 12, p.accent, True)),
                          note(duration_label(data['total']) + ' de estudo', center=True)]

@@ -1,23 +1,18 @@
 import flet as ft
 
 from styles import colors
-from styles import typography
+from styles.appearance import LIGHT, interface_theme
 
 
 def configure_theme(page: ft.Page):
 
     page.fonts = {
-        "Nunito": "fonts/Nunito-Regular.ttf",
-        "NunitoBold": "fonts/Nunito-Bold.ttf",
-        "NunitoMedium": "fonts/Nunito-Medium.ttf",
+        "Fredoka": "fonts/Fredoka.ttf",
     }
 
     page.theme_mode = ft.ThemeMode.LIGHT
 
-    page.theme = ft.Theme(
-        font_family=typography.FONT_FAMILY,
-        color_scheme_seed=colors.PRIMARY,
-    )
+    page.theme = interface_theme(LIGHT)
 
     page.bgcolor = colors.BACKGROUND
     page.padding = 24

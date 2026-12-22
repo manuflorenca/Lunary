@@ -8,6 +8,7 @@ from services.achievements import LEVELS
 from services.achievement_art import badge_image, phase_image, badge_progress_label
 from services.statistics import duration_label
 from styles.appearance import get_palette
+from styles.premium import surface_border
 
 
 def achievements_view(page: ft.Page, on_back):
@@ -28,7 +29,8 @@ def achievements_view(page: ft.Page, on_back):
         return ft.Text(tr(value), size=size, color=color or p.muted)
 
     def card(items, background=None, padding=15):
-        return ft.Container(bgcolor=background or p.surface, border_radius=24, padding=padding,
+        return ft.Container(bgcolor=background or p.surface, border_radius=21, padding=padding,
+                            border=surface_border(p),
             content=ft.Column(spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=items))
 
     def progress(value, color=None):

@@ -188,6 +188,8 @@ def splash_view(page: ft.Page):
     view = ft.Container(
         expand=True,
         bgcolor=colors.BACKGROUND,
+        gradient=ft.LinearGradient(begin=ft.Alignment.TOP_CENTER, end=ft.Alignment.BOTTOM_CENTER,
+                                   colors=[colors.SECONDARY, colors.BACKGROUND]),
 
         content=ft.Stack(
             expand=True,

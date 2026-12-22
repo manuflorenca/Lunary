@@ -15,6 +15,7 @@ from services.wardrobe import get_wardrobe
 from services.ambient import AmbientSounds
 from services.luna_mood import set_live_progress
 from styles.appearance import get_palette
+from styles.premium import room_art, room_fade, room_source
 
 from services.timer import FocusState, StudyTimer, suspend_inclusive_clock
 from services.pomodoro import PomodoroCycle
@@ -38,24 +39,24 @@ from services.preferences import (
 # IDENTIDADE VISUAL
 # ==========================
 
-PURPLE = "#756587"
-DEEP_PURPLE = "#59466D"
-LAVENDER = "#E8DEEF"
+PURPLE = "#79588F"
+DEEP_PURPLE = "#493253"
+LAVENDER = "#EDE0F2"
 
-GREEN = "#E3EBDC"
+GREEN = "#DDE5D8"
 GREEN_TEXT = "#526E50"
 
 GOLD = "#F4D38E"
 GOLD_TEXT = "#826339"
 CREAM_GOLD = "#FFF5DE"
 
-MUTED = "#81728C"
-WHITE = "#FFFDF9"
+MUTED = "#71637A"
+WHITE = "#FFFCF9"
 
 TITLE_FONT = "Fredoka"
 
 LUNA_SIZE = 250
-SCENE_HEIGHT = 245
+SCENE_HEIGHT = 188
 
 
 def cozy_title(text, size=20, color=PURPLE):
@@ -244,102 +245,17 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     # ELEMENTOS DECORATIVOS
     # ==========================
 
-    def star(top, left=None, right=None, size=15):
-
-        return ft.Container(
-            top=top,
-            left=left,
-            right=right,
-
-            content=live.make(ft.Text, 'value', 
-                live.source("✦"),
-                size=size,
-                color=GOLD,
-            ),
-        )
-
-    stars = [
-        star(top=15, right=25, size=22),
-        star(top=55, right=45, size=12),
-        star(top=100, left=23, size=15),
-        star(top=145, right=18, size=13),
-        star(top=9, left=106, size=10),
-    ]
-
-    sun_icon = ft.Icon(
-        ft.Icons.WB_SUNNY_ROUNDED,
-        size=48,
-        color="#E8B958",
-        visible=False,
-    )
-
-    moon_icon = ft.Icon(
-        ft.Icons.DARK_MODE_ROUNDED,
-        size=50,
-        color="#FFF0C6",
-        visible=True,
-    )
-
-    sky_clouds = ft.Image(
-        src="brand/lunary_clouds.png",
-        fit=ft.BoxFit.FILL,
-        opacity=0.45,
-    )
-
-    # ==========================
-    # CENÁRIO DIA E NOITE
-    # ==========================
+    room = room_art(is_night_time())
+    room_overlay = ft.Container()
 
     def apply_sky():
-
         nonlocal last_night
-
         night = is_night_time()
-
         if (night, dark_enabled) == last_night:
             return False
-
         last_night = (night, dark_enabled)
-
-        if night:
-
-            top_color = "#9484B5"
-            bottom_color = "#E8DEEF"
-
-            moon_icon.visible = True
-            sun_icon.visible = False
-
-            sky_clouds.opacity = 0.45
-
-        else:
-
-            top_color = "#C5DDEB"
-            bottom_color = "#F8E9D1"
-
-            moon_icon.visible = False
-            sun_icon.visible = True
-
-            sky_clouds.opacity = 0.30
-
-        if dark_enabled:
-            top_color, bottom_color = (
-                palette.night_sky if night else palette.day_sky
-            )
-            sky_clouds.opacity = 0.18 if night else 0.14
-
-        scene.gradient = ft.LinearGradient(
-            begin=ft.Alignment.TOP_CENTER,
-            end=ft.Alignment.BOTTOM_CENTER,
-
-            colors=[
-                top_color,
-                bottom_color,
-            ],
-        )
-
-        for item in stars:
-            item.visible = night
-
+        room.src = room_source(night)
+        room_overlay.gradient = room_fade(LAVENDER, dark_enabled)
         return True
 
     # ==========================
@@ -387,41 +303,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     scene = LivingScene(
         height=SCENE_HEIGHT,
 
-        gradient=ft.LinearGradient(
-            begin=ft.Alignment.TOP_CENTER,
-            end=ft.Alignment.BOTTOM_CENTER,
-            colors=["#BBA7D0", LAVENDER],
-        ),
-
         content=ft.Stack(
             height=SCENE_HEIGHT,
-
             controls=[
-
-                ft.Container(
-                    top=15,
-                    left=20,
-                    content=ft.Stack(
-                        width=52,
-                        height=52,
-                        controls=[
-                            sun_icon,
-                            moon_icon,
-                        ],
-                    ),
-                ),
-
-                *stars,
-
-                # Nuvens
-
-                ft.Container(
-                    left=0,
-                    right=0,
-                    bottom=0,
-                    height=75,
-                    content=sky_clouds,
-                ),
+                ft.Container(left=0, right=0, top=0, bottom=0, content=room),
+                ft.Container(left=0, right=0, top=0, bottom=0, content=room_overlay),
 
                 # Sombra da Luna
 
@@ -467,12 +353,6 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         size=30,
     )
 
-    subtitle = live.make(ft.Text, 'value', 
-        live.source("Um pequeno passo de cada vez."),
-        size=13,
-        color=MUTED,
-    )
-
     timer_text = cozy_title(
         "25:00",
         size=54,
@@ -513,7 +393,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
     timer_text.text_align = ft.TextAlign.CENTER
     direction = ft.Text(size=13, text_align=ft.TextAlign.CENTER)
-    progress = ft.ProgressRing(stroke_width=7, stroke_cap=ft.StrokeCap.ROUND,
+    progress = ft.ProgressRing(stroke_width=9, stroke_cap=ft.StrokeCap.ROUND,
                                track_gap=0, value=0, color=PURPLE, bgcolor=LAVENDER)
 
     # ==========================
@@ -1100,10 +980,6 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             else "Hora de focar")
 
         heading.color = accent
-
-        live.set(subtitle, 'value', "Descansar também faz parte da jornada."
-            if is_break
-            else "Um pequeno passo de cada vez.")
 
         focus_card.bgcolor = card_color
 
@@ -2420,15 +2296,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
                         controls=[
                             heading,
-                            subtitle,
                         ],
                     ),
 
-                    ft.Icon(
-                        ft.Icons.AUTO_AWESOME,
-                        size=28,
-                        color="#C9A665",
-                    ),
+                    ft.Icon(ft.Icons.TIMER_OUTLINED, size=24, color=PURPLE),
                 ],
             ),
 
@@ -2485,15 +2356,15 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
     dark_palette = get_palette(True)
     fixed_colors = {
-        "#756587": dark_palette.accent,
-        "#59466D": dark_palette.text,
-        "#81728C": dark_palette.muted,
-        "#E8DEEF": dark_palette.lavender,
-        "#E3EBDC": dark_palette.green,
+        "#79588F": dark_palette.accent,
+        "#493253": dark_palette.text,
+        "#71637A": dark_palette.muted,
+        "#EDE0F2": dark_palette.lavender,
+        "#DDE5D8": dark_palette.green,
         "#526E50": dark_palette.green_text,
         "#FFF5DE": dark_palette.gold_surface,
         "#826339": dark_palette.gold_text,
-        "#F7F4EE": dark_palette.background,
+        "#F8F2F1": dark_palette.background,
         "#D1C2DF": dark_palette.track,
         "#C0D1BA": "#40584B",
         "#E7D5AB": dark_palette.gold_track,
@@ -2521,7 +2392,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             if not isinstance(value, str):
                 continue
             key = value.upper()
-            if key in ("#FFFDF9", "#FFFFFF"):
+            if key in ("#FFFCF9", "#FFFFFF"):
                 target = (dark_palette.surface if attr == "bgcolor"
                           else dark_palette.button_text)
             else:

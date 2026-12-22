@@ -1,3 +1,4 @@
+from calendar import monthrange
 """Real SQLite data and Flet handlers, isolated from the user's history."""
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -76,23 +77,30 @@ class ActivityTests(IsolatedAsyncioTestCase):
         self.page.theme_mode = ft.ThemeMode.DARK
         database.save_session(self.subject["name"], 5401, "Manual")
         calendar = self.panel()[2].content.controls
-        previous, _, following = calendar[1].controls
+        previous, title, following = calendar[1].controls
         grid, detail = calendar[2], calendar[-1].content
         self.assertTrue(following.disabled)
         self.assertIn("1h 30m 01s", detail.value)
+        before = title.value
         await previous.on_click(None)
-        self.assertTrue(previous.disabled)
-        cell = grid.controls[1].controls[1]
+        self.assertNotEqual(title.value, before)
+        self.assertFalse(following.disabled)
+        cell = next(c for row in grid.controls[1:] for c in row.controls if c.data is not None)
         await cell.on_click(None)
         self.assertIn("0s", detail.value)
         self.assertIsNotNone(cell.content.border)
         await following.on_click(None)
         self.assertIn("1h 30m 01s", detail.value)
-        self.assertEqual(len(grid.controls), 8)
+        self.assertEqual(title.value, before)
+        self.assertTrue(following.disabled)
+        days = [c for row in grid.controls[1:] for c in row.controls if c.data is not None]
+        self.assertEqual(len(days), monthrange(self.today.year, self.today.month)[1])
+        self.assertTrue(all(c.on_click is None for c in days if c.data > self.today))
+        self.assertTrue(all(len(row.controls) == 7 for row in grid.controls))
 
     async def test_weekly_bars_use_actual_seconds_and_handle_taps(self):
         database.save_session(self.subject["name"], 28805, "Manual")
-        chart = self.panel()[3].content.controls
+        chart = self.panel()[0].content.controls[1].controls
         axis, plot = chart[2].controls
         bars = plot.content.controls[-1].content.controls
         self.assertEqual(len(bars), 7)
@@ -100,7 +108,46 @@ class ActivityTests(IsolatedAsyncioTestCase):
         for index, bar in enumerate(bars):
             fill = bar.content.controls[1].controls[0]
             self.assertEqual(fill.visible, index == self.today.weekday())
-            self.assertLessEqual(fill.height, 144)
+            self.assertLessEqual(fill.height, 126)
             await bar.on_click(None)
             self.assertEqual(chart[3].content.controls[1].value,
                              "8h 00m 05s" if index == self.today.weekday() else "0s")
+
+    def test_month_lengths_leap_year_six_weeks_and_old_records(self):
+        today = date(2026, 12, 22)
+        history.save_history_session(self.subject["id"], 3601, "29/02/2024", "10:30")
+        for year, month, count, weeks in ((2024, 2, 29, 5), (2021, 2, 28, 4),
+                                         (2026, 12, 31, 5), (2026, 8, 31, 6),
+                                         (2026, 4, 30, 5)):
+            with self.subTest(year=year, month=month):
+                grid = statistics.month_activity(date(year, month, 1), today)
+                self.assertEqual(len(grid), weeks)
+                self.assertTrue(all(len(row) == 7 for row in grid))
+                dates = [day for row in grid for day, time in row if day]
+                self.assertEqual([d.day for d in dates], list(range(1, count + 1)))
+                for row in grid:
+                    for column, (d, seconds) in enumerate(row):
+                        if d:
+                            self.assertEqual(d.weekday(), column)
+                        if d is None or d > today:
+                            self.assertIsNone(seconds)
+        leap = dict(cell for row in statistics.month_activity(date(2024, 2, 1), today)
+                    for cell in row if cell[0])
+        self.assertEqual(leap[date(2024, 2, 29)], 3601)
+
+    async def test_all_dashboard_filters_keep_real_chart_and_calendar(self):
+        database.save_session(self.subject["name"], 8, "Manual")
+        change = Mock()
+        view = screen.statistics_view(self.page, on_period_change=change)
+        filters = view.controls[1].content
+        for index, name in ((0, "Dia"), (1, "Semana"), (2, "Mês"), (3, "Ano")):
+            await filters.controls[index].on_click(None)
+            change.assert_called_with(name)
+            panel = view.controls[-1].content.controls
+            chart = panel[0].content.controls[1].controls
+            axis, plot = next(row.controls for row in chart if isinstance(row, ft.Row)
+                              and isinstance(row.controls[0], ft.Stack))
+            bars = plot.content.controls[-1].content.controls
+            self.assertEqual(len(bars), len(statistics.get_statistics(name)["values"]))
+            self.assertEqual(len(axis.controls), 5)
+            self.assertIsNotNone(panel[2].content.controls[2].controls[1])

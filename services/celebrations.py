@@ -156,7 +156,7 @@ def show_celebration(page, levels, badges, demo=False):
                               controls=[body, button]))))
     scene = ft.Container(width=width, height=height, gradient=ft.LinearGradient(
         begin=ft.Alignment.TOP_CENTER, end=ft.Alignment.BOTTOM_CENTER,
-        colors=['#3E2859', '#79509B', '#AD80C8', '#6B4D90']),
+        colors=['#36253F', '#5B3D71', '#895DA1', '#573E70']),
         content=ft.Stack(expand=True, controls=[
             ft.Container(left=0, right=0, top=0, bottom=0, content=ft.Image(src=sky, fit=ft.BoxFit.FILL)),
             ft.Container(left=0, right=0, top=0, bottom=0, content=front)]))

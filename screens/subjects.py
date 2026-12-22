@@ -42,7 +42,7 @@ def profile_view(page, on_subjects):
 
             ft.Container(
                 bgcolor=colors.SECONDARY,
-                border_radius=24,
+                border_radius=20,
                 padding=20,
 
                 content=ft.Column(
@@ -540,7 +540,7 @@ def subjects_view(page, on_back):
 
             ft.Container(
                 bgcolor=colors.WHITE,
-                border_radius=24,
+                border_radius=20,
                 padding=16,
 
                 content=ft.Column(

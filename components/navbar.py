@@ -14,7 +14,7 @@ def create_navbar(on_change):
         selected_index=0,
         bgcolor=colors.WHITE,
         indicator_color=colors.SECONDARY,
-        height=70,
+        height=68,
         label_padding=ft.Padding.symmetric(horizontal=1, vertical=3),
         animation_duration=160,
         on_change=on_change,
@@ -29,12 +29,12 @@ def create_navbar(on_change):
 
             ft.NavigationBarDestination(
                 icon=ft.Icons.TIMER_OUTLINED,
-                selected_icon=ft.Icons.TIMER,
+                selected_icon=ft.Icons.TIMER_OUTLINED,
                 label=tr("Foco"),
             ),
 
             ft.NavigationBarDestination(
-                icon=ft.Icons.BAR_CHART,
+                icon=ft.Icons.BAR_CHART_ROUNDED,
                 label=tr("Dados"),
             ),
 
@@ -45,7 +45,7 @@ def create_navbar(on_change):
 
             ft.NavigationBarDestination(
                 icon=ft.Icons.PERSON_OUTLINE,
-                selected_icon=ft.Icons.PERSON,
+                selected_icon=ft.Icons.PERSON_OUTLINE,
                 label=tr("Perfil"),
             ),
         ],

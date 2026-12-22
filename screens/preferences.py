@@ -51,6 +51,7 @@ def preferences_view(
 
         return ft.Container(
             bgcolor=colors.WHITE,
+            border=ft.Border.all(1, colors.DIVIDER),
             border_radius=20,
             padding=16,
 
