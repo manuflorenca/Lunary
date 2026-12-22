@@ -7,11 +7,20 @@ from services.database import DATA_DIR
 
 LANGUAGE_FILE = Path(DATA_DIR) / 'language.txt'
 LANGUAGES = {'pt-BR': 'Português (Brasil)', 'en': 'English'}
+MAX_LANGUAGE_BYTES = 64 * 1024
 
 
 def saved_language():
+    import stat
     try:
-        code = LANGUAGE_FILE.read_text(encoding='utf-8').strip()
+        st = os.lstat(LANGUAGE_FILE)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or st.st_size > MAX_LANGUAGE_BYTES:
+            return 'pt-BR'
+        with LANGUAGE_FILE.open('rb') as handle:
+            raw = handle.read(MAX_LANGUAGE_BYTES + 1)
+        if len(raw) > MAX_LANGUAGE_BYTES:
+            return 'pt-BR'
+        code = raw.decode('utf-8').strip()
         return code if code in LANGUAGES else 'pt-BR'
     except (OSError, UnicodeError):
         return 'pt-BR'
@@ -121,7 +130,11 @@ CATALOG.update({
 })
 
 
-def tr(value):
+MAX_TR_PATTERN_LEN = 2048
+MAX_TR_DEPTH = 4
+
+
+def tr(value, _depth=0):
     if isinstance(value, _Verbatim):
         return str(value)
     if LANGUAGE != 'en' or not isinstance(value, str) or not value:
@@ -129,11 +142,13 @@ def tr(value):
     key = ' '.join(value.split())
     if key in CATALOG:
         return CATALOG[key]
+    if _depth >= MAX_TR_DEPTH or len(key) > MAX_TR_PATTERN_LEN:
+        return value
     # Calendar date captions (the editable date format is intentionally unchanged).
     match = re.fullmatch(r'(?:(Hoje|Ontem), )?(\d{1,2}) de (janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?: de (\d{4}))?', key)
     if match:
         prefix, day, month, year = match.groups()
-        return ((tr(prefix) + ', ') if prefix else '') + f'{tr(month)} {day}' + (f', {year}' if year else '')
+        return ((tr(prefix, _depth + 1) + ', ') if prefix else '') + f'{tr(month, _depth + 1)} {day}' + (f', {year}' if year else '')
     for pattern, replacement in _PATTERNS:
         match = pattern.fullmatch(key)
         if match:
@@ -141,14 +156,14 @@ def tr(value):
             # A greeting or profile label may include an arbitrary user name.
             if pattern.pattern.startswith(('Olá,', 'Perfil:')):
                 return replacement.format(*values)
-            return replacement.format(*(tr(v) for v in values))
+            return replacement.format(*(tr(v, _depth + 1) for v in values))
     # Known composite tooltips: translate catalog entries only, never IDs.
     if ' — ' in value:
         parts = value.split(' — ')
         if all(' '.join(part.split()) in CATALOG for part in parts):
-            return ' — '.join(tr(part) for part in parts)
+            return ' — '.join(tr(part, _depth + 1) for part in parts)
     if ', ' in value and all(part in CATALOG for part in value.split(', ')):
-        return ', '.join(tr(part) for part in value.split(', '))
+        return ', '.join(tr(part, _depth + 1) for part in value.split(', '))
     return value
 
 # LUNARY_I18N_LIVE_V1

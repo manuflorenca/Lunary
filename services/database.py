@@ -37,6 +37,23 @@ def get_connection():
     return connection
 
 
+def check_database_health(db_path=None):
+    """Verify SQLite integrity without modifying, overwriting, or deleting the file."""
+    target = Path(db_path) if db_path is not None else Path(DB_PATH)
+    if not target.exists():
+        return True, "ok"
+    if target.is_symlink() or not target.is_file():
+        return False, "Banco de dados inacessível ou tipo de arquivo inválido."
+    try:
+        with closing(sqlite3.connect(f"file:{target}?mode=ro", uri=True)) as db:
+            row = db.execute("PRAGMA quick_check").fetchone()
+            if row and row[0] == "ok":
+                return True, "ok"
+            return False, str(row[0] if row else "integrity check failed")
+    except (sqlite3.Error, OSError) as exc:
+        return False, str(exc)
+
+
 # ==========================
 # INICIALIZAR BANCO
 # ==========================
@@ -271,7 +288,7 @@ def get_streak():
 
 def format_duration(seconds):
 
-    hours, remainder = divmod(int(seconds), 3600)
+    hours, remainder = divmod(max(0, int(seconds)), 3600)
 
     minutes = remainder // 60
 

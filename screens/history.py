@@ -927,18 +927,18 @@ def history_view(page: ft.Page):
             else datetime.now().astimezone()
         )
 
+        if session:
+            try:
+                initial_date_text = date.fromisoformat(session["study_date"]).strftime("%d/%m/%Y")
+            except (ValueError, TypeError):
+                initial_date_text = end.strftime("%d/%m/%Y")
+        else:
+            initial_date_text = end.strftime("%d/%m/%Y")
+
         date_field = cozy_input(
             "Data do estudo",
 
-            value=(
-                date.fromisoformat(
-                    session["study_date"]
-                ).strftime("%d/%m/%Y")
-
-                if session
-
-                else end.strftime("%d/%m/%Y")
-            ),
+            value=initial_date_text,
 
             hint_text="DD/MM/AAAA",
         )
@@ -955,8 +955,13 @@ def history_view(page: ft.Page):
         # SALVAR REGISTRO
         # ==========================
 
-        async def save_form(e):
+        saving = False
 
+        async def save_form(e):
+            nonlocal saving
+            if saving:
+                return
+            saving = True
             e.control.disabled = True
 
             try:
@@ -1007,6 +1012,7 @@ def history_view(page: ft.Page):
                     error=True,
                 )
 
+                saving = False
                 e.control.disabled = False
 
                 page.update()
@@ -1020,6 +1026,7 @@ def history_view(page: ft.Page):
                     error=True,
                 )
 
+                saving = False
                 e.control.disabled = False
 
                 page.update()
@@ -1224,9 +1231,13 @@ def history_view(page: ft.Page):
     # ==========================
 
     async def confirm_delete(session):
+        deleting = False
 
         async def delete(e):
-
+            nonlocal deleting
+            if deleting:
+                return
+            deleting = True
             e.control.disabled = True
 
             try:
@@ -1237,6 +1248,7 @@ def history_view(page: ft.Page):
 
             except (sqlite3.Error, ValueError):
 
+                deleting = False
                 e.control.disabled = False
 
                 show_message(
@@ -1257,6 +1269,11 @@ def history_view(page: ft.Page):
             )
 
             page.update()
+
+        try:
+            session_date_text = date.fromisoformat(session["study_date"]).strftime("%d/%m/%Y")
+        except (ValueError, TypeError):
+            session_date_text = str(session.get("study_date") or "--")
 
         editor.controls = [
 
@@ -1310,11 +1327,7 @@ def history_view(page: ft.Page):
                                 color=PURPLE,
                             ),
 
-                            small_text(
-                                date.fromisoformat(
-                                    session["study_date"]
-                                ).strftime("%d/%m/%Y")
-                            ),
+                            small_text(session_date_text),
                         ],
                     ),
                 ),

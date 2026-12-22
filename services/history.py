@@ -39,13 +39,17 @@ def ensure_history_schema():
 def session_end(session):
 
     stamp = (
-        session["ended_at"]
-        or session["created_at"]
+        session.get("ended_at")
+        or session.get("created_at")
     )
-
-    return datetime.fromisoformat(
-        stamp
-    ).astimezone()
+    if isinstance(stamp, str) and stamp:
+        try:
+            return datetime.fromisoformat(
+                stamp
+            ).astimezone()
+        except (ValueError, OverflowError, OSError):
+            pass
+    return datetime(1970, 1, 1, tzinfo=timezone.utc).astimezone()
 
 
 # ==========================
@@ -74,16 +78,23 @@ def get_history_sessions(start=None, end=None):
 def _timestamp_key(stamp):
     # Backups antigos podem ter fusos diferentes. Não ordenar pela string ISO
     # nem por julianday (que perde precisão abaixo de um milissegundo).
-    dt = datetime.fromisoformat(stamp).astimezone(timezone.utc)
-    delta = dt - datetime(1970, 1, 1, tzinfo=timezone.utc)
-    return (delta.days * 86400 + delta.seconds) * 1000000 + delta.microseconds
+    if not isinstance(stamp, str) or not stamp:
+        return 0
+    try:
+        dt = datetime.fromisoformat(stamp).astimezone(timezone.utc)
+        delta = dt - datetime(1970, 1, 1, tzinfo=timezone.utc)
+        return (delta.days * 86400 + delta.seconds) * 1000000 + delta.microseconds
+    except (ValueError, OverflowError, OSError):
+        return 0
 
 
 def get_history_page(index, page_size=20, *, subject=None, filter_subject=False,
                      period="all", specific_date=None, today=None):
     """Uma página e resumos consistentes, sem materializar todo o histórico."""
-    if not isinstance(page_size, int) or not 1 <= page_size <= 100:
+    if type(page_size) is not int or not 1 <= page_size <= 100:
         raise ValueError("Tamanho de página inválido")
+    if type(index) is not int:
+        raise ValueError("Índice de página inválido")
     today = today or date.today()
     clauses, params = [], []
     if filter_subject:
@@ -142,27 +153,36 @@ def save_history_session(
     session_id=None,
 ):
 
-    if not subject_id:
+    if not subject_id or not isinstance(subject_id, str):
         raise ValueError(
             "Selecione uma matéria."
         )
 
-    if not 0 < duration <= 86400:
+    if type(duration) is not int or not 0 < duration <= 86400:
         raise ValueError(
             "Informe uma duração entre "
             "1 segundo e 24 horas."
+        )
+
+    if not isinstance(date_text, str) or not isinstance(time_text, str):
+        raise ValueError(
+            "Informe data DD/MM/AAAA "
+            "e horário HH:MM válidos."
         )
 
     # Validar data e horário
 
     try:
 
-        local_end = datetime.strptime(
+        parsed = datetime.strptime(
             f"{date_text.strip()} {time_text.strip()}",
             "%d/%m/%Y %H:%M",
-        ).astimezone()
+        )
+        if parsed.year < 1970:
+            raise ValueError("Ano fora do intervalo suportado.")
+        local_end = parsed.astimezone()
 
-    except ValueError:
+    except (ValueError, OverflowError, OSError):
 
         raise ValueError(
             "Informe data DD/MM/AAAA "

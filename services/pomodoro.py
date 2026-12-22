@@ -30,7 +30,7 @@ class PomodoroCycle:
         ]:
 
             if (
-                not isinstance(value, int)
+                type(value) is not int
                 or not 1 <= value <= maximum
             ):
 

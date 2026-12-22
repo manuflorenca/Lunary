@@ -49,7 +49,10 @@ def open_sounds(page, ambient):
             action.bgcolor = p.accent if selected else p.background
             action.icon_color = p.button_text if selected else p.accent
             icon.color = p.accent if not selected else p.text
-        sheet.update()
+        try:
+            sheet.update()
+        except RuntimeError:
+            return
 
     async def apply():
         nonlocal save_error
@@ -66,7 +69,10 @@ def open_sounds(page, ambient):
 
     async def slider_change(e):
         percent.value = f'{round(e.control.value)}%'
-        percent.update()
+        try:
+            percent.update()
+        except RuntimeError:
+            return
 
     async def slider_end(e):
         track = ambient.preferences['tracks'][ambient.selected]
@@ -82,7 +88,10 @@ def open_sounds(page, ambient):
 
     async def close(e):
         sheet.open = False
-        sheet.update()
+        try:
+            sheet.update()
+        except RuntimeError:
+            pass
         await dismiss(e)
 
     def row(key, sound):

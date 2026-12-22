@@ -124,14 +124,24 @@ def save_profile(name, photo):
 def prepare_photo(raw):
     from PIL import Image, ImageOps, UnidentifiedImageError
 
-    if not raw or len(raw) > PHOTO_LIMIT:
+    if not isinstance(raw, (bytes, bytearray)) or not raw or len(raw) > PHOTO_LIMIT:
         raise ValueError("Escolha uma imagem de até 15 MB.")
     try:
+        with Image.open(BytesIO(raw)) as probe:
+            if probe.format not in {"JPEG", "PNG", "WEBP"}:
+                raise ValueError("Escolha uma imagem JPG, PNG ou WebP.")
+            if (
+                probe.width <= 0
+                or probe.height <= 0
+                or probe.width > 12_000
+                or probe.height > 12_000
+                or probe.width * probe.height > 25_000_000
+            ):
+                raise ValueError("A imagem é muito grande. Escolha uma menor.")
+            probe.verify()
         with Image.open(BytesIO(raw)) as source:
             if source.format not in {"JPEG", "PNG", "WEBP"}:
                 raise ValueError("Escolha uma imagem JPG, PNG ou WebP.")
-            if source.width * source.height > 25_000_000:
-                raise ValueError("A imagem é muito grande. Escolha uma menor.")
             oriented = ImageOps.exif_transpose(source).convert("RGBA")
             square = ImageOps.fit(oriented, (PHOTO_SIZE, PHOTO_SIZE),
                                   method=Image.Resampling.LANCZOS)
@@ -141,17 +151,38 @@ def prepare_photo(raw):
             output = BytesIO()
             result.save(output, format="JPEG", quality=90, optimize=True)
             return output.getvalue()
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+    except ValueError:
+        raise
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError, RuntimeError) as exc:
         raise ValueError("Não foi possível abrir essa imagem.") from exc
 
 
 def read_selected_photo(file):
-    if file.size > PHOTO_LIMIT:
+    import os, stat
+    size = getattr(file, "size", None)
+    if size is not None and size > PHOTO_LIMIT:
         raise ValueError("Escolha uma imagem de até 15 MB.")
-    raw = file.bytes
-    if raw is None and file.path:
-        with Path(file.path).open("rb") as stream:
-            raw = stream.read(PHOTO_LIMIT + 1)
+    raw = getattr(file, "bytes", None)
+    path = getattr(file, "path", None)
+    if raw is None and path:
+        target = Path(path)
+        try:
+            st = os.lstat(target)
+        except OSError as exc:
+            raise ValueError("Não foi possível abrir essa imagem.") from exc
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+            raise ValueError("Não foi possível abrir essa imagem.")
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+        fd = os.open(target, flags)
+        try:
+            with os.fdopen(fd, "rb") as stream:
+                raw = stream.read(PHOTO_LIMIT + 1)
+        except Exception:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            raise
     return prepare_photo(raw)
 
 
@@ -375,7 +406,12 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
 
     def choose_title(key):
         async def save(e):
-            equip_title(key)
+            try:
+                equip_title(key)
+            except (ValueError, sqlite3.Error):
+                page.pop_dialog()
+                page.update()
+                return
             selected.value = tr(journey['titles'].get(key, 'Sem título'))
             page.pop_dialog()
             page.update()

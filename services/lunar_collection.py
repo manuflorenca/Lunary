@@ -53,6 +53,9 @@ def export_collection(db):
     return dict(awards=owned(db), title=title_id(db))
 
 
+MAX_AWARDS = 5000
+
+
 def validate_collection(data):
     from services.universe import valid_key
     if not isinstance(data, dict) or set(data) != {'awards', 'title'}:
@@ -60,11 +63,20 @@ def validate_collection(data):
     awards, title = data['awards'], data['title']
     if not isinstance(awards, dict) or not isinstance(title, str):
         raise ValueError
+    if len(awards) > MAX_AWARDS:
+        raise ValueError
     if title and (title not in TITLES or title not in awards):
         raise ValueError
     for key, day in awards.items():
-        if not valid_key(key) or date.fromisoformat(day).isoformat() != day:
+        if not isinstance(key, str) or not isinstance(day, str):
             raise ValueError
+        if not valid_key(key):
+            raise ValueError
+        try:
+            if date.fromisoformat(day).isoformat() != day:
+                raise ValueError
+        except ValueError:
+            raise ValueError from None
     return data
 
 

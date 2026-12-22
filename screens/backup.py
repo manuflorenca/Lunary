@@ -336,14 +336,17 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
     # CONFIRMAR RESTAURAÇÃO
     # ==========================
 
+    restore_busy = False
+
     async def confirm_import(e):
 
-        nonlocal selected_raw
+        nonlocal selected_raw, restore_busy
 
-        if selected_raw is None:
+        if selected_raw is None or restore_busy:
 
             return
 
+        restore_busy = True
         try:
             result = on_restore(selected_raw)
             if result == "Backup restaurado com sucesso! ♡" or result == "Restauração incompleta. Reinicie o Lunary para concluir com segurança.":
@@ -355,6 +358,8 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
             print("Erro na restauração pela interface:", error)
             show_message(str(error) if isinstance(error, ValueError) else
                          "Não foi possível preparar a restauração.", error=True)
+        finally:
+            restore_busy = False
         refresh_pending()
         page.update()
 
@@ -432,7 +437,7 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
 
             file = files[0]
 
-            if file.size > MAX_BYTES:
+            if file.size is not None and file.size > MAX_BYTES:
 
                 raise ValueError(
                     "O arquivo ultrapassa 20 MB."

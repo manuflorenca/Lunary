@@ -108,7 +108,16 @@ def check(path, expect_ads=False, *, profile=None):
 
 
 def check_manifest(path, profile, code):
-    root = ElementTree.parse(path).getroot()
+    raw = Path(path).read_bytes()
+    if len(raw) > 2 * 1024 * 1024:
+        return ["Manifesto XML excede o limite permitido"]
+    text = raw.decode("utf-8", errors="replace")
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", text, re.I):
+        return ["Declaração DOCTYPE/ENTITY não permitida no manifesto XML"]
+    try:
+        root = ElementTree.fromstring(text)
+    except ElementTree.ParseError:
+        return ["Manifesto XML inválido"]
     android = "{http://schemas.android.com/apk/res/android}"
     app = root.find("application")
     errors = []

@@ -32,8 +32,9 @@ class StudyTimer:
 
     def pause(self):
         if self.running:
-            self.accumulated += (
-                self._clock() - self.started_at
+            self.accumulated += max(
+                0.0,
+                self._clock() - self.started_at,
             )
 
             self.running = False
@@ -46,7 +47,7 @@ class StudyTimer:
 
     def _elapsed_seconds(self):
         if self.running:
-            return self.accumulated + (self._clock() - self.started_at)
+            return self.accumulated + max(0.0, self._clock() - self.started_at)
         return self.accumulated
 
     def elapsed(self):
@@ -67,6 +68,7 @@ class StudyTimer:
 
     @staticmethod
     def format_time(seconds):
+        seconds = max(0, int(seconds))
         hours, remainder = divmod(seconds, 3600)
         minutes, seconds = divmod(remainder, 60)
 

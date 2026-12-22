@@ -51,7 +51,7 @@ class AnimatedGreeting(ft.Container):
             self.opacity = 1
             self.offset = ft.Offset(0, 0)
             self.update()
-        except asyncio.CancelledError:
+        except (asyncio.CancelledError, RuntimeError):
             return
 
 
@@ -240,7 +240,10 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
                     except Exception as exc:
                         print('Luna (humor):', exc)
                     if changed:
-                        self.update()
+                        try:
+                            self.update()
+                        except RuntimeError:
+                            return
             except asyncio.CancelledError:
                 return
 

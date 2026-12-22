@@ -90,6 +90,13 @@ def get_settings():
             WHERE id = 1
         """).fetchone()
 
+        if result is None:
+            return {
+                "display_name": "",
+                "daily_goal_minutes": DEFAULT_GOAL,
+                "onboarding_completed": 0,
+            }
+
         return dict(result)
 
 
@@ -97,9 +104,30 @@ def get_settings():
 # VALIDAR NOME
 # ==========================
 
+def _has_forbidden_control_chars(text):
+    import unicodedata
+    for ch in text:
+        cat = unicodedata.category(ch)
+        if cat == "Cc" or (cat == "Cf" and ch not in ("\u200d", "\ufe0e", "\ufe0f")):
+            return True
+    return False
+
+
 def validate_name(name):
 
+    if not isinstance(name, str):
+
+        raise ValueError(
+            "O nome deve ser um texto válido."
+        )
+
     name = " ".join(name.split())
+
+    if _has_forbidden_control_chars(name):
+
+        raise ValueError(
+            "O nome contém caracteres inválidos."
+        )
 
     if len(name) > 40:
 

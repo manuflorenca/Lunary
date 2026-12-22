@@ -207,6 +207,13 @@ def cozy_progress(value, color, background):
 # GRÁFICO CIRCULAR SVG
 # ==========================
 
+def _safe_svg_color(color, fallback="#A994BB"):
+    if isinstance(color, str) and len(color) == 7 and color.startswith("#"):
+        if all(ch in "0123456789abcdefABCDEF" for ch in color[1:]):
+            return color
+    return fallback
+
+
 def donut_chart(items, total):
 
     radius = 55
@@ -224,6 +231,7 @@ def donut_chart(items, total):
             if duration <= 0:
                 continue
 
+            safe_color = _safe_svg_color(color, FALLBACK_COLORS[0])
             fraction = duration / total
 
             length = circumference * fraction
@@ -235,7 +243,7 @@ def donut_chart(items, total):
                     <circle cx="80" cy="80"
                         r="{radius}"
                         fill="none"
-                        stroke="{color}"
+                        stroke="{safe_color}"
                         stroke-width="17"/>
                     """
                 )
@@ -247,7 +255,7 @@ def donut_chart(items, total):
                     <circle cx="80" cy="80"
                         r="{radius}"
                         fill="none"
-                        stroke="{color}"
+                        stroke="{safe_color}"
                         stroke-width="17"
                         stroke-dasharray="
                             {length}

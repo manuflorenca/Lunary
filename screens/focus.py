@@ -291,7 +291,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                     changed = not background and apply_sky()
 
                     if changed:
-                        self.update()
+                        try:
+                            self.update()
+                        except RuntimeError:
+                            return
 
                     # O céu muda por horário, não por quadro da animação WebP.
                     await asyncio.sleep(30)
