@@ -1,8 +1,8 @@
 """Temperamento local, sem mudanças no banco de estudos."""
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 import json
@@ -177,6 +177,28 @@ def set_live_progress(seconds=0, active=False):
     _live_seconds = max(0, int(seconds)) if active else 0
     _live_active = bool(active)
     _live_day = date.today()
+
+
+def is_live_active():
+    return _live_active and _live_day == date.today()
+
+
+def mood_from_metrics(today_duration, prior_day, goal_seconds, today=None, include_live=True):
+    """Calcula o humor usando totais já consultados, sem abrir novas conexões SQLite."""
+    today = today or date.today()
+    pref = read_preferences(today)
+    if not PREFS.exists():
+        try:
+            save_preferences(pref)
+        except OSError as exc:
+            print('Luna: não foi possível salvar preferências:', exc)
+    totals = {today: int(today_duration)}
+    if prior_day is not None:
+        totals[date.fromisoformat(prior_day)] = 1
+    ctx = Context(totals, max(1, int(goal_seconds)),
+                  date.fromisoformat(pref['first_seen']), pref['gentle'])
+    live = include_live and _live_active and _live_day == today
+    return calculate(ctx, today, _live_seconds if live else 0, live)
 
 
 def current_mood(include_live=True):

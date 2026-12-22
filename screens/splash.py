@@ -1,6 +1,6 @@
 
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr
 import asyncio
 import flet as ft
 
@@ -290,7 +290,10 @@ def splash_view(page: ft.Page):
 
             progress.value = i / 30
 
-            page.update()
+            try:
+                progress.update()
+            except RuntimeError:
+                page.update()
 
             await asyncio.sleep(0.035)
 

@@ -1,7 +1,7 @@
 # LUNARY_MOBILE_V1
 
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr, verbatim
 import sqlite3
 import flet as ft
 from services.clock_input import format_clock_field
@@ -245,12 +245,13 @@ def cozy_input(label, value="", **kwargs):
 # ==========================
 
 class CozyPicker:
-    def __init__(self, page, label, options, value=None, on_select=None):
+    def __init__(self, page, label, options, value=None, on_select=None, subject_colors=None):
         self.page = page
         self.label = label
         self.options = options
         self.on_select = on_select
         self._value = value
+        self._subject_colors = subject_colors
         self.is_subject = label == "Matéria"
         self.icon = (
             ft.Icons.BOOK_OUTLINED if self.is_subject
@@ -302,10 +303,13 @@ class CozyPicker:
         page = self.page
         subject_colors = {}
         if self.is_subject:
-            subject_colors = {
-                item["id"]: item.get("color") or LAVENDER
-                for item in list_subjects(active_only=False)
-            }
+            if self._subject_colors is not None:
+                subject_colors = self._subject_colors
+            else:
+                subject_colors = {
+                    item["id"]: item.get("color") or LAVENDER
+                    for item in list_subjects(active_only=False)
+                }
 
         def choose_option(option):
             async def handler(e):
@@ -375,8 +379,8 @@ class CozyPicker:
         page.show_dialog(dialog)
 
 
-def cozy_dropdown(page, label, options, value=None, on_select=None):
-    return CozyPicker(page, label, options, value, on_select)
+def cozy_dropdown(page, label, options, value=None, on_select=None, subject_colors=None):
+    return CozyPicker(page, label, options, value, on_select, subject_colors=subject_colors)
 
 
 # ==========================
@@ -529,6 +533,10 @@ def history_view(page: ft.Page):
         page,
         label="Matéria",
         value="all",
+        subject_colors={
+            item["id"]: item.get("color") or LAVENDER
+            for item in subjects
+        },
 
         options=[
 

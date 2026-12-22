@@ -1,13 +1,11 @@
 # LUNARY_DARKMODE_SECUNDARIAS_V1
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr
 from styles.appearance import secondary_colors
 
 import sqlite3
 import flet as ft
 from components.empty_state import luna_empty_state
-
-from styles import colors
 
 from services.subjects import (
     PALETTE,
@@ -17,96 +15,6 @@ from services.subjects import (
 )
 
 from services.statistics import duration_label
-
-
-# ==========================
-# TELA DE PERFIL
-# ==========================
-
-def profile_view(page, on_subjects):
-
-    return ft.Column(
-        expand=True,
-        spacing=16,
-        scroll=ft.ScrollMode.AUTO,
-        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-
-        controls=[
-
-            ft.Text(
-                tr("Meu perfil"),
-                size=28,
-                weight=ft.FontWeight.BOLD,
-                color=colors.TEXT_PRIMARY,
-            ),
-
-            ft.Container(
-                bgcolor=colors.SECONDARY,
-                border_radius=20,
-                padding=20,
-
-                content=ft.Column(
-                    horizontal_alignment=(
-                        ft.CrossAxisAlignment.CENTER
-                    ),
-
-                    controls=[
-
-                        ft.Image(
-                            src="luna/luna_default.png",
-                            width=130,
-                            height=130,
-                        ),
-
-                        ft.Text(
-                            tr("Meu cantinho ♡"),
-                            size=22,
-                            weight=ft.FontWeight.BOLD,
-                        ),
-
-                        ft.Text(
-                            tr("Sua jornada de estudos"),
-                            color=colors.PRIMARY,
-                        ),
-                    ],
-                ),
-            ),
-
-            ft.Container(
-                bgcolor=colors.WHITE,
-                border_radius=18,
-                padding=16,
-                on_click=on_subjects,
-
-                content=ft.Row(
-                    controls=[
-
-                        ft.Icon(
-                            ft.Icons.BOOK_OUTLINED,
-                            color=colors.PRIMARY,
-                        ),
-
-                        ft.Text(
-                            tr("Minhas matérias"),
-                            expand=True,
-                            weight=ft.FontWeight.BOLD,
-                        ),
-
-                        ft.Icon(
-                            ft.Icons.CHEVRON_RIGHT,
-                            color=colors.PRIMARY,
-                        ),
-                    ],
-                ),
-            ),
-
-            ft.Text(
-                tr("Mais configurações em breve."),
-                size=13,
-                color=colors.TEXT_SECONDARY,
-            ),
-        ],
-    )
 
 
 # ==========================

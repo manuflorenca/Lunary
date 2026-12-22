@@ -114,9 +114,10 @@ def missions(daily, today, rights):
     return result
 
 
-def session_metrics(db):
+def session_metrics(db, count=None, longest=None):
     """daily_parts grava a raiz e os segmentos UUID5 contíguos na mesma transação."""
-    count, longest = db.execute('SELECT COUNT(*), COALESCE(MAX(duration),0) FROM study_sessions').fetchone()
+    if count is None or longest is None:
+        count, longest = db.execute('SELECT COUNT(*), COALESCE(MAX(duration),0) FROM study_sessions').fetchone()
     # Nunca unir pela proximidade dos horários. Validar o vínculo do diário.
     parts = db.execute("""SELECT rowid,id,study_date,duration FROM study_sessions
                           WHERE substr(id,15,1)='5' ORDER BY rowid""")
@@ -141,12 +142,20 @@ def session_metrics(db):
 
 
 def evaluate(db, today):
-    daily = {date.fromisoformat(day): (seconds, focus) for day, seconds, focus in db.execute("""
-        SELECT study_date, SUM(duration), SUM(mode='Pomodoro' AND completed=1)
-        FROM study_sessions GROUP BY study_date""")}
+    daily = {}
+    raw_count = 0
+    raw_longest = 0
+    for day, seconds, focus_cnt, day_cnt, day_max in db.execute("""
+        SELECT study_date, SUM(duration), SUM(mode='Pomodoro' AND completed=1),
+               COUNT(*), COALESCE(MAX(duration), 0)
+        FROM study_sessions GROUP BY study_date"""):
+        daily[date.fromisoformat(day)] = (seconds, focus_cnt)
+        raw_count += day_cnt
+        if day_max > raw_longest:
+            raw_longest = day_max
     modes = {mode for mode, in db.execute('SELECT DISTINCT mode FROM study_sessions')}
     subjects = {s.strip().casefold() for s, in db.execute('SELECT DISTINCT subject FROM study_sessions')}
-    count, longest = session_metrics(db)
+    count, longest = session_metrics(db, raw_count, raw_longest)
     goal = db.execute('SELECT daily_goal_minutes FROM app_settings WHERE id=1').fetchone()[0] * 60
     outfit = db.execute('SELECT equipped FROM luna_wardrobe WHERE id=1').fetchone()[0]
     rights = owned(db)
@@ -194,5 +203,5 @@ def evaluate(db, today):
 
 def get_universe():
     with closing(get_connection()) as db, db:
-        db.execute('BEGIN IMMEDIATE')
+        db.execute('BEGIN')
         return evaluate(db, date.today())

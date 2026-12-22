@@ -153,6 +153,38 @@ def get_mood_totals(day):
     return totals
 
 
+def get_home_metrics(today=None):
+    """Consolida totais de hoje, contagem, sequência e último dia anterior em uma única conexão."""
+    today = today or date.today()
+    today_iso = today.isoformat()
+    with closing(get_connection()) as db:
+        today_duration, today_count = db.execute("""
+            SELECT COALESCE(SUM(duration), 0), COUNT(*)
+            FROM study_sessions
+            WHERE study_date = ?
+        """, (today_iso,)).fetchone()
+        prior = db.execute(
+            "SELECT MAX(study_date) FROM study_sessions WHERE study_date < ?",
+            (today_iso,),
+        ).fetchone()[0]
+        study_days = {
+            row[0] for row in db.execute("SELECT DISTINCT study_date FROM study_sessions")
+        }
+    current_day = today
+    if today_iso not in study_days:
+        current_day -= timedelta(days=1)
+    streak = 0
+    while current_day.isoformat() in study_days:
+        streak += 1
+        current_day -= timedelta(days=1)
+    return {
+        "today_duration": today_duration,
+        "today_count": today_count,
+        "streak": streak,
+        "prior_day": prior,
+    }
+
+
 def get_daily_totals(start=None, end=None):
     """Soma somente sessões salvas nas datas locais registradas no histórico."""
     sql = "SELECT study_date, SUM(duration) FROM study_sessions"

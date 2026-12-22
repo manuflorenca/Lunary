@@ -2,7 +2,7 @@
 # LUNARY_MOBILE_V1
 """Notificações locais Android e lembrete diário sugerido na primeira abertura."""
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr
 import asyncio
 from datetime import datetime, timedelta
 from pathlib import Path

@@ -1,7 +1,7 @@
 # LUNARY_CAMARIM_V3
 """Camarim: experimentar é visual; equipar continua validado no serviço."""
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr
 from services.celebrations import snapshot, celebrate_new
 import sqlite3
 import flet as ft

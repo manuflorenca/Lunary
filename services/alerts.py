@@ -1,7 +1,7 @@
 # LUNARY_MOBILE_V1
 
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr
 import asyncio
 import io
 import math

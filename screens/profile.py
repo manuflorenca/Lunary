@@ -1,5 +1,5 @@
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr, verbatim
 import asyncio
 import sqlite3
 from contextlib import closing
@@ -94,11 +94,13 @@ def ensure_photo_table(db):
 
 
 def get_profile_photo():
-    with closing(get_connection()) as db, db:
-        ensure_photo_table(db)
-        row = db.execute(
-            "SELECT image FROM profile_photo WHERE id = 1"
-        ).fetchone()
+    with closing(get_connection()) as db:
+        try:
+            row = db.execute(
+                "SELECT image FROM profile_photo WHERE id = 1"
+            ).fetchone()
+        except sqlite3.OperationalError:
+            return None
         return bytes(row[0]) if row else None
 
 

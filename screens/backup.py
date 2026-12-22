@@ -1,6 +1,6 @@
 # LUNARY_DARKMODE_SECUNDARIAS_V1
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr
 from styles.appearance import secondary_colors
 
 import sqlite3

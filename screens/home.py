@@ -4,7 +4,7 @@
 # LUNARY_TEMPERAMENTO_V1
 # LUNARY_MOBILE_V1
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr
 from services import i18n
 import asyncio
 from datetime import datetime
@@ -12,14 +12,14 @@ from datetime import datetime
 import flet as ft
 from services.luna_accessories import dressed_src
 from services.achievement_art import badge_image, phase_image
-from services.luna_mood import current_mood
+from services.luna_mood import current_mood, is_live_active, mood_from_metrics
 
-from services.database import get_today_duration, get_streak
+from services.database import get_home_metrics, get_today_duration
 from services.settings import get_settings
 from components.navbar import session_time
 from services.recovery import live_allocation, live_seconds
-from services.statistics import duration_label, get_statistics
-from services.wardrobe import get_wardrobe
+from services.statistics import duration_label
+from services.wardrobe import get_equipped_accessory
 from services.universe import get_universe
 from styles.appearance import get_palette
 from styles.premium import button_gradient, room_art, room_fade, room_source, soft_shadow, surface_border
@@ -108,9 +108,10 @@ def study_slot(start, state, on_start, palette, bind_home):
 def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, state=None, bind_home=None):
     initial_focus = state
     p = get_palette(dark)
-    fonts = dict(page.fonts or {})
-    fonts['Fredoka'] = 'fonts/Fredoka.ttf'
-    page.fonts = fonts
+    if not (page.fonts or {}).get('Fredoka'):
+        fonts = dict(page.fonts or {})
+        fonts['Fredoka'] = 'fonts/Fredoka.ttf'
+        page.fonts = fonts
 
     def title(value, size=20, color=None):
         return ft.Text(tr(value), size=size, color=color or p.text,
@@ -132,8 +133,10 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
     settings = get_settings()
     name = settings['display_name'] or 'estudante'
     goal = max(1, settings['daily_goal_minutes'] * 60)
-    day = datetime.now().date().isoformat()
-    committed = get_today_duration()
+    today_date = datetime.now().date()
+    day = today_date.isoformat()
+    metrics = get_home_metrics(today_date)
+    committed = metrics['today_duration']
     allocation = live_allocation(state.recovery_id) if state and state.recovery_id else None
 
     def daily_total(current):
@@ -148,10 +151,10 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
         return committed + live_seconds(allocation, elapsed, day)
 
     today = daily_total(state)
-    streak = get_streak()
+    streak = metrics['streak']
     ratio = min(1, today / goal)
     journey = get_universe()
-    accessory = get_wardrobe()['equipped_item']
+    accessory = get_equipped_accessory()
 
     # Hora do dispositivo e tema visual são independentes.
     def is_night():
@@ -168,7 +171,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
     header_scrim = ft.Container(height=144, gradient=ft.LinearGradient(
         begin=ft.Alignment.TOP_CENTER, end=ft.Alignment.BOTTOM_CENTER,
         colors=['#B1211B2B', '#69211B2B', '#00211B2B'], stops=[0, .69, 1]))
-    state = current_mood()
+    state = mood_from_metrics(committed, metrics['prior_day'], goal, today_date)
     mascot = ft.Image(src=dressed_src(state.mood.asset, accessory), width=250, height=250, fit=ft.BoxFit.CONTAIN,
                       error_content=ft.Image(src='luna/luna_front.png', width=250,
                                              height=250, fit=ft.BoxFit.CONTAIN))
@@ -198,7 +201,9 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
             heart.color = p.pink_text if index < filled else p.muted
             heart.opacity = 1.0 if index < filled else 0.65
         mood_hearts.tooltip = tr(f'{state.mood.label} · {filled} de 5 corações')
-        mascot.src = dressed_src(state.mood.asset, accessory)
+        target_src = dressed_src(state.mood.asset, accessory)
+        if mascot.src != target_src:
+            mascot.src = target_src
 
     apply_mood()
 
@@ -216,6 +221,8 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
             nonlocal night_now, state
             try:
                 while True:
+                    # Aguarda antes da primeira rechecagem, pois o estado inicial já foi renderizado.
+                    await asyncio.sleep(5 if is_live_active() else 15)
                     changed = False
                     night = is_night()
                     if night != night_now:
@@ -234,9 +241,6 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
                         print('Luna (humor):', exc)
                     if changed:
                         self.update()
-                    # Humor já era consultado a cada cinco segundos; evita
-                    # despertar a cada segundo apenas para consultar o céu.
-                    await asyncio.sleep(5)
             except asyncio.CancelledError:
                 return
 
@@ -296,7 +300,7 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
     live_note.visible = bool(allocation)
     summary = ft.Row(spacing=7, vertical_alignment=ft.CrossAxisAlignment.START, controls=[
         metric(ft.Icons.ACCESS_TIME, duration_label(today), 'Estudado hoje', p.lavender),
-        metric(ft.Icons.LAYERS_OUTLINED, str(get_statistics('Dia')['count']), 'Sessões', p.lavender),
+        metric(ft.Icons.LAYERS_OUTLINED, str(metrics['today_count']), 'Sessões', p.lavender),
         metric(ft.Icons.LOCAL_FIRE_DEPARTMENT_OUTLINED, f'{streak} ' + ('dia' if streak == 1 else 'dias'),
                'Minha sequência', p.gold_track)])
 

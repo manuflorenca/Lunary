@@ -22,7 +22,16 @@ exclude = [
     "screens/atualizar_darkmode_telas.py", "screens/atualizar_darkmode_secundarias.py",
     "screens/atualizar_darkmode_foco.py",
     "android-res", "backups", "lunary_backup_2026-12-04_15-06-10.json",
-
+    "assets/achievements/beyond_250.png", "assets/achievements/bloom_25.png",
+    "assets/achievements/book.png", "assets/achievements/calendar.png",
+    "assets/achievements/constellation.png", "assets/achievements/explorer_5.png",
+    "assets/achievements/first_focus.png", "assets/achievements/horizons_500.png",
+    "assets/achievements/journey_1000.png", "assets/achievements/master_25.png",
+    "assets/achievements/moon.png", "assets/achievements/orbit_14.png",
+    "assets/achievements/paw.png", "assets/achievements/shower_100.png",
+    "assets/achievements/star.png", "assets/achievements/stellar.png",
+    "assets/achievements/steps_10.png", "assets/achievements/timer.png",
+    "assets/achievements/trophy.png", "assets/achievements/universe_30.png",
 ]
 
 [tool.flet.android]

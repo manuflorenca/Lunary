@@ -1,7 +1,6 @@
 """Lunary's offline UI translations. Database identifiers stay in Portuguese."""
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-import json
 import os
 import re
 from services.database import DATA_DIR

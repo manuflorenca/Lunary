@@ -3,7 +3,6 @@
 import flet as ft
 from services.luna_accessories import dressed_src, WEARABLE_IDS
 
-from styles import colors
 from services.wardrobe import get_wardrobe
 
 
@@ -21,7 +20,7 @@ def luna_avatar(size=165, accessory=None):
 
     image_path = (
         accessory["image"]
-        or "luna/luna_default.png"
+        or "luna/luna_front.png"
     )
 
     image = ft.Image(
