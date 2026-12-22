@@ -1,7 +1,7 @@
 # LUNARY_BOW_V1
 """Cores e prévia dos estados da Luna, com as artes do app."""
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr
 import flet as ft
 from services.luna_accessories import dressed_src
 from services.luna_mood import MOODS

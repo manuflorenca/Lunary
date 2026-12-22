@@ -3,7 +3,7 @@
 # LUNARY_MOBILE_V1
 # LUNARY_DARKMODE_SECUNDARIAS_V1
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr, language_card
 from styles.appearance import secondary_colors
 from services.luna_mood import read_preferences as mood_preferences, set_gentle
 from services.luna_mood_ui import open_mood_preview

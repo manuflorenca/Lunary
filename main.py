@@ -3,7 +3,7 @@
 # LUNARY_DARKMODE_SECUNDARIAS_V1
 # LUNARY_DARKMODE_TELAS_V1
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr
 import asyncio
 import sqlite3
 import sys
@@ -17,18 +17,7 @@ from styles.appearance import (
     apply_appearance, configure_dark_theme, load_dark_mode, save_dark_mode, secondary_colors,
 )
 
-from screens.home import home_view
 from screens.splash import splash_view
-from screens.focus import focus_view
-from screens.history import history_view
-from screens.statistics import statistics_view
-from screens.subjects import subjects_view
-from screens.onboarding import onboarding_view
-from screens.achievements import achievements_view
-from screens.wardrobe import wardrobe_view
-from screens.preferences import preferences_view
-from screens.backup import backup_view
-from screens.profile import profile_view, goals_view, menu_card
 
 from components.navbar import create_navbar, session_shortcut
 from services.database import init_db
@@ -46,6 +35,71 @@ from services.alerts import AlertService
 from services.ads import StudyAds
 from services.ambient import AmbientSounds, read_preferences as read_ambient_preferences
 from services.settings import init_settings, is_onboarding_completed
+
+
+def home_view(*args, **kwargs):
+    from screens.home import home_view as _view
+    return _view(*args, **kwargs)
+
+
+def focus_view(*args, **kwargs):
+    from screens.focus import focus_view as _view
+    return _view(*args, **kwargs)
+
+
+def history_view(*args, **kwargs):
+    from screens.history import history_view as _view
+    return _view(*args, **kwargs)
+
+
+def statistics_view(*args, **kwargs):
+    from screens.statistics import statistics_view as _view
+    return _view(*args, **kwargs)
+
+
+def subjects_view(*args, **kwargs):
+    from screens.subjects import subjects_view as _view
+    return _view(*args, **kwargs)
+
+
+def onboarding_view(*args, **kwargs):
+    from screens.onboarding import onboarding_view as _view
+    return _view(*args, **kwargs)
+
+
+def achievements_view(*args, **kwargs):
+    from screens.achievements import achievements_view as _view
+    return _view(*args, **kwargs)
+
+
+def wardrobe_view(*args, **kwargs):
+    from screens.wardrobe import wardrobe_view as _view
+    return _view(*args, **kwargs)
+
+
+def preferences_view(*args, **kwargs):
+    from screens.preferences import preferences_view as _view
+    return _view(*args, **kwargs)
+
+
+def backup_view(*args, **kwargs):
+    from screens.backup import backup_view as _view
+    return _view(*args, **kwargs)
+
+
+def profile_view(*args, **kwargs):
+    from screens.profile import profile_view as _view
+    return _view(*args, **kwargs)
+
+
+def goals_view(*args, **kwargs):
+    from screens.profile import goals_view as _view
+    return _view(*args, **kwargs)
+
+
+def menu_card(*args, **kwargs):
+    from screens.profile import menu_card as _card
+    return _card(*args, **kwargs)
 
 
 async def review_interruption(page, item):

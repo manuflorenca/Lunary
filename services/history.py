@@ -12,23 +12,24 @@ from services.database import get_connection
 # ATUALIZAR BANCO DE DADOS
 # ==========================
 
+def _ensure_schema(db):
+    columns = {row[1] for row in db.execute("PRAGMA table_info(study_sessions)")}
+    indexes = {row[1] for row in db.execute("PRAGMA index_list(study_sessions)")}
+    if "ended_at" in columns and "idx_sessions_subject_date" in indexes:
+        return
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
+    columns = {row[1] for row in db.execute("PRAGMA table_info(study_sessions)")}
+    if "ended_at" not in columns:
+        db.execute("ALTER TABLE study_sessions ADD COLUMN ended_at TEXT")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_subject_date "
+               "ON study_sessions(subject, study_date)")
+
+
 def ensure_history_schema():
     """Migração aditiva; não adquire bloqueio de escrita em leituras normais."""
     with closing(get_connection()) as db, db:
-        def columns():
-            return {row[1] for row in db.execute("PRAGMA table_info(study_sessions)")}
-
-        def indexes():
-            return {row[1] for row in db.execute("PRAGMA index_list(study_sessions)")}
-
-        if "ended_at" in columns() and "idx_sessions_subject_date" in indexes():
-            return
-
-        db.execute("BEGIN IMMEDIATE")
-        if "ended_at" not in columns():
-            db.execute("ALTER TABLE study_sessions ADD COLUMN ended_at TEXT")
-        db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_subject_date "
-                   "ON study_sessions(subject, study_date)")
+        _ensure_schema(db)
 
 
 # ==========================
@@ -53,7 +54,6 @@ def session_end(session):
 
 def get_history_sessions(start=None, end=None):
     """Consulta legada completa, ou somente o intervalo de datas solicitado."""
-    ensure_history_schema()
     clauses, params = [], []
     if start is not None:
         clauses.append("study_date >= ?")
@@ -62,7 +62,8 @@ def get_history_sessions(start=None, end=None):
         clauses.append("study_date <= ?")
         params.append(end.isoformat())
     where = " WHERE " + " AND ".join(clauses) if clauses else ""
-    with closing(get_connection()) as db:
+    with closing(get_connection()) as db, db:
+        _ensure_schema(db)
         rows = db.execute("SELECT * FROM study_sessions" + where + """
             ORDER BY study_date DESC,
                 COALESCE(ended_at, created_at) DESC, id DESC
@@ -98,10 +99,11 @@ def get_history_page(index, page_size=20, *, subject=None, filter_subject=False,
     elif period != "all":
         raise ValueError("Período inválido")
     where = " WHERE " + " AND ".join(clauses) if clauses else ""
-    ensure_history_schema()
     with closing(get_connection()) as db, db:
+        _ensure_schema(db)
         db.create_function("lunary_timestamp_key", 1, _timestamp_key)
-        db.execute("BEGIN")  # resumo, página e cabeçalhos usam o mesmo snapshot
+        if not db.in_transaction:
+            db.execute("BEGIN")  # resumo, página e cabeçalhos usam o mesmo snapshot
         summary = db.execute("SELECT COUNT(*), COALESCE(SUM(duration), 0) "
                              "FROM study_sessions" + where, params).fetchone()
         count, total = summary

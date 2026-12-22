@@ -1,13 +1,13 @@
 # LUNARY_WEARABLES_V2
 """Escolhe as animações vestidas sem modificar os arquivos originais."""
-from services.wardrobe import get_wardrobe
+from services.wardrobe import get_equipped_accessory
 
 WEARABLE_IDS = frozenset({'bow', 'glasses', 'hat', 'scarf', 'crown'})
 BOW_SOURCES = frozenset({
     'luna_idle.webp', 'luna_carente_animated.webp', 'luna_triste_animated.webp',
     'luna_bravinha_animated.webp', 'luna_esperancosa_animated.webp',
     'luna_celebrating_animated.webp', 'luna_studying_animated.webp',
-    'luna_sleeping_animated.webp', 'luna_default.png', 'luna_front.png',
+    'luna_sleeping_animated.webp', 'luna_front.png',
 })
 BOW_ICON = 'accessories/bow.png'
 
@@ -21,7 +21,7 @@ def accessory_icon(accessory_id):
 def dressed_src(src, accessory=None):
     if accessory is None:
         try:
-            accessory = get_wardrobe()['equipped_item']
+            accessory = get_equipped_accessory()
         except Exception as exc:
             print('Luna (acessório):', exc)
             return src

@@ -17,7 +17,7 @@ ACCESSORIES = [
         "hours": 0,
         "icon": "🌙",
         "color": "#DDD7E7",
-        "image": "luna/luna_default.png",
+        "image": None,
     },
     {
         "id": "bow",
@@ -97,6 +97,19 @@ def total_seconds(db):
     return result[0]
 
 
+def get_equipped_accessory():
+    """Leitura leve e somente-leitura do acessório equipado, sem varrer sessões."""
+    with closing(get_connection()) as db:
+        row = db.execute(
+            "SELECT equipped FROM luna_wardrobe WHERE id = 1"
+        ).fetchone()
+    equipped = row[0] if row else "original"
+    return next(
+        (item for item in ACCESSORIES if item["id"] == equipped),
+        ACCESSORIES[0],
+    )
+
+
 # ==========================
 # BUSCAR GUARDA-ROUPA
 # ==========================
@@ -105,7 +118,7 @@ def get_wardrobe():
 
     with closing(get_connection()) as db, db:
 
-        db.execute("BEGIN IMMEDIATE")
+        db.execute("BEGIN")
 
         total = total_seconds(db)
 
@@ -120,8 +133,10 @@ def get_wardrobe():
         if equipped in ACCESSORY_BADGES:
             eligible.update(("item_" + equipped, "outfit"))
         rights = {key for key, in db.execute("SELECT badge FROM lunar_awards WHERE instr(badge, ':')=0")}
-        grant(db, sorted(eligible - rights), date.today())
-        rights = eligible.union(rights)
+        missing = sorted(eligible - rights)
+        if missing:
+            grant(db, missing, date.today())
+            rights = eligible.union(rights)
         items = []
 
         for accessory in ACCESSORIES:

@@ -4,14 +4,14 @@
 # LUNARY_MOBILE_V1
 
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card, LiveTranslations
+from services.i18n import tr, LiveTranslations
 import asyncio
 import sqlite3
 from datetime import datetime, timedelta
 
 import flet as ft
 from services.luna_accessories import dressed_src
-from services.wardrobe import get_wardrobe
+from services.wardrobe import get_equipped_accessory, get_wardrobe
 from services.ambient import AmbientSounds
 from services.luna_mood import set_live_progress
 from styles.appearance import get_palette
@@ -33,6 +33,8 @@ from services.preferences import (
     get_preferences,
     save_preference,
 )
+
+_DEFAULT_GET_WARDROBE = get_wardrobe
 
 
 # ==========================
@@ -161,6 +163,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
     def read_accessory():
         try:
+            if get_wardrobe is _DEFAULT_GET_WARDROBE:
+                return get_equipped_accessory()
             return get_wardrobe()["equipped_item"]
         except (sqlite3.Error, KeyError, ValueError):
             return {"id": "original"}
@@ -771,26 +775,36 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         seconds = elapsed if target is None else max(0, target - elapsed)
         return FocusState(subject_display.value, mode, status, seconds, target, recovery_id)
 
+    last_clock_layout = None
+
     def refresh_clock():
+        nonlocal last_clock_layout
 
         target = phase_limit()
         elapsed = timer.elapsed()
         finished = mode == "Contínuo" and continuous_finished
         seconds = elapsed if target is None else max(0, target - elapsed)
-        timer_text.value = timer.format_time(0 if finished else seconds)
+        formatted = timer.format_time(0 if finished else seconds)
+        if timer_text.value != formatted:
+            timer_text.value = formatted
         # Leave room for both card margins and extra hour digits.
         width = getattr(page, "width", None) or 320
-        diameter = max(144, min(244, width - 112))
-        dial.width = dial.height = face.width = face.height = diameter
-        progress.width = progress.height = diameter - 14
-        available = diameter - 44
-        timer_text.size = min(48, int(available / (0.72 * len(timer_text.value))))
-        phase_text.size = min(14, diameter / 16)
-        direction.size = min(12, diameter / 18)
-        progress.visible = target is not None
-        progress.value = min(elapsed / target, 1) if target else 0
-        if finished:
-            progress.value = 1
+        layout_key = (width, len(formatted))
+        if layout_key != last_clock_layout:
+            last_clock_layout = layout_key
+            diameter = max(144, min(244, width - 112))
+            dial.width = dial.height = face.width = face.height = diameter
+            progress.width = progress.height = diameter - 14
+            available = diameter - 44
+            timer_text.size = min(48, int(available / (0.72 * len(formatted))))
+            phase_text.size = min(14, diameter / 16)
+            direction.size = min(12, diameter / 18)
+        show_progress = target is not None
+        if progress.visible != show_progress:
+            progress.visible = show_progress
+        next_value = 1 if finished else (min(elapsed / target, 1) if target else 0)
+        if progress.value != next_value:
+            progress.value = next_value
 
     # ==========================
     # ATUALIZAR INTERFACE

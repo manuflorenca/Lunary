@@ -1,9 +1,10 @@
 
+from contextlib import closing
 from datetime import date, timedelta
 from calendar import Calendar, monthrange
 from collections import defaultdict
 
-from services.database import get_daily_totals
+from services.database import get_connection, get_daily_totals
 from services.history import (
     get_history_sessions,
     session_end,
@@ -142,61 +143,42 @@ def get_statistics(period="Semana"):
     # PROCESSAR SESSÕES
     # ==========================
 
-    sessions = get_history_sessions(start, min(end, today))
-
+    upper = min(end, today)
     values = [0] * len(labels)
-
     subjects = defaultdict(int)
-
     count = 0
 
-    for session in sessions:
-
-        study_day = date.fromisoformat(
-            session["study_date"]
-        )
-
-        if not (
-            start <= study_day <= min(end, today)
-        ):
-
-            continue
-
-        duration = int(
-            session["duration"]
-        )
-
-        # Utilizar o horário real de encerramento
-
-        if period == "Dia":
-
-            end_time = session_end(session)
-
-            index = end_time.hour // 4
-
-        elif period == "Semana":
-
-            index = (
-                study_day - start
-            ).days
-
-        elif period == "Mês":
-
-            index = (
-                study_day.day - 1
-            ) // 7
-
-        else:
-
-            index = study_day.month - 1
-
-        values[index] += duration
-
-        subjects[
-            session["subject"]
-        ] += duration
-
-        count += 1
+    if period == "Dia":
+        sessions = get_history_sessions(start, upper)
+        for session in sessions:
+            study_day = date.fromisoformat(session["study_date"])
+            if not (start <= study_day <= upper):
+                continue
+            duration = int(session["duration"])
+            # Utilizar o horário real de encerramento
+            index = session_end(session).hour // 4
+            values[index] += duration
+            subjects[session["subject"]] += duration
+            count += 1
+    else:
+        with closing(get_connection()) as db:
+            rows = db.execute("""
+                SELECT study_date, subject, SUM(duration), COUNT(*)
+                FROM study_sessions
+                WHERE study_date BETWEEN ? AND ?
+                GROUP BY study_date, subject
+            """, (start.isoformat(), upper.isoformat())).fetchall()
+        for day_iso, subject, duration, row_count in rows:
+            study_day = date.fromisoformat(day_iso)
+            if period == "Semana":
+                index = (study_day - start).days
+            elif period == "Mês":
+                index = (study_day.day - 1) // 7
+            else:
+                index = study_day.month - 1
+            values[index] += int(duration)
+            subjects[subject] += int(duration)
+            count += int(row_count)
 
     # ==========================
     # ORGANIZAR MATÉRIAS

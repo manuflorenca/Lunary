@@ -1,12 +1,11 @@
 
 # LUNARY_I18N_V1
-from services.i18n import tr, verbatim, language_card
+from services.i18n import tr
 import math
 from datetime import date, timedelta
 import flet as ft
 from components.empty_state import luna_empty_state
 
-from styles import colors
 
 from services.statistics import (
     get_statistics, month_activity, activity_level, exact_duration,
@@ -370,16 +369,23 @@ def activity_calendar(page, today):
         cell.content.content.weight = (ft.FontWeight.BOLD if day in (selected, today)
                                        else ft.FontWeight.NORMAL)
 
-    cells = []
+    cells = {}
 
     def choose(day, seconds):
         async def select(event):
             nonlocal selected
+            previous_day = selected
             selected = day
             detail.value = description(day, seconds)
-            for cell in cells:
-                mark(cell)
-            page.update()
+            for target in (previous_day, day):
+                cell = cells.get(target)
+                if cell is not None:
+                    mark(cell)
+            try:
+                grid.update()
+                detail.update()
+            except RuntimeError:
+                page.update()
         return select
 
     def change(offset):
@@ -430,7 +436,7 @@ def activity_calendar(page, today):
                     tooltip=None if future else description(day, seconds),
                     on_click=None if future else choose(day, seconds))
                 mark(cell)
-                cells.append(cell)
+                cells[day] = cell
                 row.append(cell)
                 if day == selected:
                     detail.value = description(day, seconds)
