@@ -104,8 +104,8 @@ def backup_view(page: ft.Page, on_back, picker, on_restore, on_manage):
 
         return ft.Container(
             bgcolor=colors.WHITE,
-            border_radius=20,
-            padding=16,
+            border_radius=18,
+            padding=14,
             on_click=action,
 
             content=ft.Row(

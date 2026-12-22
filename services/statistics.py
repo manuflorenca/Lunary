@@ -1,6 +1,6 @@
 
 from datetime import date, timedelta
-from calendar import monthrange
+from calendar import Calendar, monthrange
 from collections import defaultdict
 
 from services.database import get_daily_totals
@@ -243,6 +243,19 @@ def activity_weeks(today):
         weeks.append([(day, totals.get(day.isoformat(), 0) if day <= today else None)
                       for day in days])
     return weeks
+
+
+def month_activity(month, today):
+    """Semanas de segunda a domingo. Datas externas e futuras não têm total."""
+    year, number = month.year, month.month
+    start = date(year, number, 1)
+    end = date(year, number, monthrange(year, number)[1])
+    totals = get_daily_totals(start, min(today, end)) if start <= today else {}
+    return [
+        [(day, totals.get(day.isoformat(), 0) if day and day <= today else None)
+         for day in (date(year, number, value) if value else None for value in week)]
+        for week in Calendar().monthdayscalendar(year, number)
+    ]
 
 
 def activity_level(seconds):

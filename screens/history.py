@@ -25,22 +25,22 @@ from services.history import (
 # IDENTIDADE VISUAL
 # ==========================
 
-PURPLE = "#756587"
-DEEP_PURPLE = "#59466D"
-LAVENDER = "#E8DEEF"
+PURPLE = "#79588F"
+DEEP_PURPLE = "#493253"
+LAVENDER = "#EDE0F2"
 
-GREEN = "#E3EBDC"
+GREEN = "#DDE5D8"
 GREEN_TEXT = "#526E50"
 
-PINK = "#F4E0E3"
+PINK = "#F2DEE5"
 PINK_TEXT = "#965F60"
 
 CREAM_GOLD = "#FFF5DE"
 GOLD_TEXT = "#826339"
 
-MUTED = "#81728C"
-WHITE = "#FFFDF9"
-BACKGROUND = "#F7F4EE"
+MUTED = "#71637A"
+WHITE = "#FFFCF9"
+BACKGROUND = "#F8F2F1"
 
 ERROR = "#AD6262"
 
@@ -54,10 +54,11 @@ HISTORY_PAGE_SIZE = 20
 
 # LUNARY_DARKMODE_TELAS_V1
 from styles.appearance import get_palette as _get_lunary_palette
+from styles.premium import STUDY_TIME_ICON, button_gradient, page_heading, surface_border
 
 _theme_dark = False
 _theme_palette = _get_lunary_palette(False)
-_light_colors = {'PURPLE': '#756587', 'DEEP_PURPLE': '#59466D', 'LAVENDER': '#E8DEEF', 'GREEN': '#E3EBDC', 'GREEN_TEXT': '#526E50', 'PINK': '#F4E0E3', 'PINK_TEXT': '#965F60', 'CREAM_GOLD': '#FFF5DE', 'GOLD_TEXT': '#826339', 'MUTED': '#81728C', 'WHITE': '#FFFDF9', 'BACKGROUND': '#F7F4EE', 'ERROR': '#AD6262'}
+_light_colors = {'PURPLE': '#79588F', 'DEEP_PURPLE': '#493253', 'LAVENDER': '#EDE0F2', 'GREEN': '#DDE5D8', 'GREEN_TEXT': '#526E50', 'PINK': '#F2DEE5', 'PINK_TEXT': '#965F60', 'CREAM_GOLD': '#FFF5DE', 'GOLD_TEXT': '#826339', 'MUTED': '#71637A', 'WHITE': '#FFFCF9', 'BACKGROUND': '#F8F2F1', 'ERROR': '#AD6262'}
 _palette_fields = {'PURPLE': 'accent', 'DEEP_PURPLE': 'text', 'LAVENDER': 'lavender', 'GREEN': 'green', 'GREEN_TEXT': 'green_text', 'PINK': 'pink', 'PINK_TEXT': 'pink_text', 'CREAM_GOLD': 'gold_surface', 'GOLD_TEXT': 'gold_text', 'MUTED': 'muted', 'WHITE': 'surface', 'BACKGROUND': 'background', 'ERROR': 'pink_text'}
 
 
@@ -85,7 +86,7 @@ def _subject_ink(background):
         rgb = [int(background[i:i+2], 16)/255 for i in (1, 3, 5)]
         linear = [x/12.92 if x <= .04045 else ((x+.055)/1.055)**2.4 for x in rgb]
         luminance = sum(x*w for x,w in zip(linear, (.2126,.7152,.0722)))
-        return '#211E2C' if luminance > .22 else '#F0E5F6'
+        return '#211B2B' if luminance > .22 else '#F4EDF7'
     except (ValueError, TypeError, IndexError):
         return _theme_palette.text
 
@@ -233,7 +234,7 @@ def cozy_input(label, value="", **kwargs):
         value=value,
         color=DEEP_PURPLE,
         filled=True,
-        fill_color=_shade('#F8F4FA', '#352D44'),
+        fill_color=_shade('#F8F4FA', '#3C3048'),
         border=input_border(),
         **kwargs,
     )
@@ -260,7 +261,7 @@ class CozyPicker:
             weight=ft.FontWeight.BOLD, color=DEEP_PURPLE,
         )
         self.control = ft.Container(
-            bgcolor=_shade('#F3EDF6', '#352D44'), border_radius=22, padding=12,
+            bgcolor=_shade('#F3EDF6', '#3C3048'), border_radius=22, padding=12,
             on_click=self.open_picker,
             content=ft.Row(
                 spacing=10,
@@ -412,7 +413,7 @@ def history_view(page: ft.Page):
 
     total_text = cozy_title(
         "0s",
-        size=38,
+        size=30,
         color=DEEP_PURPLE,
     )
 
@@ -764,10 +765,7 @@ def history_view(page: ft.Page):
 
                 controls=[
 
-                    icon_box(
-                        ft.Icons.TUNE,
-                        size=42,
-                    ),
+                    icon_box(ft.Icons.TUNE, size=36),
 
                     ft.Column(
                         expand=True,
@@ -777,7 +775,7 @@ def history_view(page: ft.Page):
 
                             cozy_title(
                                 "Filtrar sessões",
-                                size=18,
+                                size=16,
                             ),
 
                             filter_summary,
@@ -790,7 +788,9 @@ def history_view(page: ft.Page):
         ),
 
         filter_body,
-    ])
+    ], padding=11)
+    filter_area.border = surface_border(_theme_palette)
+    filter_area.border_radius = 17
 
     # ==========================
     # FORMULÁRIO DE REGISTRO
@@ -1392,163 +1392,44 @@ def history_view(page: ft.Page):
     # ==========================
 
     def session_card(session, subject_color):
+        mode_name, mode_icon, mode_bg, mode_fg = mode_styles.get(
+            session["mode"], (session["mode"], ft.Icons.BOOK_OUTLINED, LAVENDER, PURPLE))
+        end_time = session_end(session).strftime("%H:%M")
+        duration = duration_label(session["duration"])
 
-        mode_name, mode_icon, mode_bg, mode_fg = (
+        mode_chip = ft.Container(bgcolor=mode_bg, border_radius=11,
+            padding=ft.Padding.symmetric(horizontal=7, vertical=5),
+            content=ft.Row(tight=True, spacing=4, controls=[
+                ft.Icon(mode_icon, color=mode_fg, size=13),
+                ft.Text(tr(mode_name), color=mode_fg, size=11),
+            ]))
 
-            mode_styles.get(
-                session["mode"],
-
-                (
-                    session["mode"],
-                    ft.Icons.BOOK_OUTLINED,
-                    LAVENDER,
-                    PURPLE,
-                ),
-            )
-        )
-
-        end_time = session_end(
-            session
-        ).strftime("%H:%M")
-
-        mode_chip = ft.Container(
-            bgcolor=mode_bg,
-            border_radius=15,
-            padding=7,
-
-            content=ft.Row(
-                tight=True,
-                spacing=5,
-
-                controls=[
-
-                    ft.Icon(
-                        mode_icon,
-                        color=mode_fg,
-                        size=14,
-                    ),
-
-                    ft.Text(
-                        tr(mode_name),
-                        size=11,
-                        color=mode_fg,
-                        weight=ft.FontWeight.BOLD,
-                    ),
-                ],
-            ),
-        )
-
-        return cozy_card(
-
-            [
-
-                ft.Row(
-                    spacing=10,
-
-                    controls=[
-
-                        icon_box(
-                            ft.Icons.BOOK_OUTLINED,
-                            subject_color,
-                            _subject_ink(subject_color),
-                            size=46,
-                        ),
-
-                        ft.Column(
-                            expand=True,
-                            spacing=4,
-
-                            controls=[
-
-                                cozy_title(
-                                    verbatim(session["subject"]),
-                                    size=18,
-                                    color=DEEP_PURPLE,
-                                ),
-
-                                ft.Row(
-                                    spacing=4,
-
-                                    controls=[
-
-                                        ft.Icon(
-                                            ft.Icons.ACCESS_TIME,
-                                            size=12,
-                                            color=MUTED,
-                                        ),
-
-                                        small_text(
-                                            end_time,
-                                            size=11,
-                                        ),
-                                    ],
-                                ),
-                            ],
-                        ),
-
-                        cozy_title(
-                            duration_label(
-                                session["duration"]
-                            ),
-
-                            size=16,
-                            color=PURPLE,
-                        ),
-                    ],
-                ),
-
-                ft.Divider(
-                    color=_shade('#F0EAF2', '#494056'),
-                    height=1,
-                ),
-
-                ft.Row(
-                    spacing=6,
-
-                    alignment=(
-                        ft.MainAxisAlignment.SPACE_BETWEEN
-                    ),
-
-                    controls=[
-
-                        mode_chip,
-
-                        ft.Row(
-                            spacing=2,
-
-                            controls=[
-
-                                ft.IconButton(
-                                    icon=ft.Icons.EDIT_OUTLINED,
-                                    icon_color=PURPLE,
-                                    icon_size=19,
-
-                                    tooltip=tr("Editar sessão"),
-
-                                    on_click=edit_handler(
-                                        session
-                                    ),
-                                ),
-
-                                ft.IconButton(
-                                    icon=ft.Icons.DELETE_OUTLINE,
-                                    icon_color=ERROR,
-                                    icon_size=19,
-
-                                    tooltip=tr("Excluir sessão"),
-
-                                    on_click=delete_handler(
-                                        session
-                                    ),
-                                ),
-                            ],
-                        ),
-                    ],
-                ),
-            ],
-
-            padding=13,
-        )
+        return ft.Container(bgcolor=WHITE, border_radius=18,
+            border=surface_border(_theme_palette),
+            padding=ft.Padding(10, 10, 8, 5),
+            content=ft.Column(spacing=5, horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
+                ft.Row(spacing=8, controls=[
+                    icon_box(ft.Icons.BOOK_OUTLINED, subject_color,
+                             _subject_ink(subject_color), size=35),
+                    ft.Column(expand=True, spacing=2, controls=[
+                        cozy_title(verbatim(session["subject"]), size=16, color=DEEP_PURPLE),
+                        ft.Row(spacing=4, controls=[
+                            ft.Icon(STUDY_TIME_ICON, size=12, color=MUTED),
+                            small_text(end_time, size=11)]),
+                    ]),
+                    cozy_title(duration, size=15 if len(duration) < 12 else 13, color=PURPLE),
+                ]),
+                ft.Divider(color=_theme_palette.track, height=1),
+                ft.Row(spacing=1, controls=[
+                    ft.Container(expand=True, content=ft.Row(wrap=True, controls=[mode_chip])),
+                    ft.IconButton(icon=ft.Icons.EDIT_OUTLINED, icon_color=PURPLE,
+                                  icon_size=16, width=44, height=44,
+                                  tooltip=tr("Editar sessão"), on_click=edit_handler(session)),
+                    ft.IconButton(icon=ft.Icons.DELETE_OUTLINE, icon_color=ERROR,
+                                  icon_size=16, width=44, height=44,
+                                  tooltip=tr("Excluir sessão"), on_click=delete_handler(session)),
+                ]),
+            ]))
 
     # ==========================
     # ORGANIZAR POR DATA
@@ -1836,83 +1717,16 @@ def history_view(page: ft.Page):
     # RESUMO PRINCIPAL
     # ==========================
 
-    summary = ft.Container(
-        border_radius=30,
-        padding=18,
-
-        gradient=ft.LinearGradient(
-            begin=ft.Alignment.TOP_LEFT,
-            end=ft.Alignment.BOTTOM_RIGHT,
-
-            colors=[
-                _shade('#E4D8ED', '#403452'),
-                _shade('#F0E6F2', '#352D44'),
-            ],
-        ),
-
-        content=ft.Column(
-            spacing=9,
-
-            horizontal_alignment=(
-                ft.CrossAxisAlignment.STRETCH
-            ),
-
-            controls=[
-
-                ft.Row(
-                    spacing=8,
-
-                    controls=[
-
-                        ft.Text(
-                            tr("Minha dedicação"),
-                            size=14,
-                            color=PURPLE,
-                            expand=True,
-                        ),
-
-                        icon_box(
-                            ft.Icons.ACCESS_TIME,
-                            BACKGROUND,
-                            PURPLE,
-                            size=40,
-                        ),
-                    ],
-                ),
-
-                total_text,
-
-                count_text,
-
-                ft.Divider(
-                    color=_shade('#D6C8E0', '#494056'),
-                    height=10,
-                ),
-
-                ft.Row(
-                    spacing=8,
-
-                    controls=[
-
-                        ft.Icon(
-                            ft.Icons.AUTO_AWESOME,
-                            size=18,
-                            color=_shade('#B89A60', '#F4D38E'),
-                        ),
-
-                        ft.Text(
-                            tr("Todo minuto faz parte "
-                            "da sua jornada."),
-
-                            size=12,
-                            color=PURPLE,
-                            expand=True,
-                        ),
-                    ],
-                ),
-            ],
-        ),
-    )
+    summary = ft.Container(bgcolor=LAVENDER, border_radius=21, padding=12,
+        border=surface_border(_theme_palette),
+        content=ft.Row(spacing=12, controls=[
+            icon_box(STUDY_TIME_ICON, _shade("#E2D1EB", "#4D3B59"), PURPLE, size=45),
+            ft.Column(expand=True, spacing=3, controls=[total_text, count_text]),
+        ]))
+    register_button = cozy_button("Registrar estudo", ft.Icons.ADD, add_session)
+    register_button.gradient = button_gradient(_theme_palette)
+    register_button.bgcolor = None
+    register_button.border_radius = 19
 
     # ==========================
     # CONTEÚDO PRINCIPAL
@@ -1929,12 +1743,7 @@ def history_view(page: ft.Page):
 
             summary,
 
-            cozy_button(
-                "Registrar estudo",
-                ft.Icons.ADD,
-                add_session,
-            ),
-
+            register_button,
             filter_area,
 
             ft.Row(
@@ -1982,38 +1791,8 @@ def history_view(page: ft.Page):
 
         controls=[
 
-            ft.Row(
-                spacing=8,
-
-                controls=[
-
-                    ft.Column(
-                        expand=True,
-                        spacing=4,
-
-                        controls=[
-
-                            cozy_title(
-                                "Meu histórico",
-                                size=30,
-                            ),
-
-                            small_text(
-                                "Cada sessão, "
-                                "uma pequena conquista.",
-
-                                size=13,
-                            ),
-                        ],
-                    ),
-
-                    ft.Icon(
-                        ft.Icons.BOOK_OUTLINED,
-                        size=28,
-                        color=_shade('#C9A665', '#F4D38E'),
-                    ),
-                ],
-            ),
+            page_heading(cozy_title("Meu histórico", 27, DEEP_PURPLE),
+                         _theme_palette, _theme_dark, ft.Icons.CALENDAR_TODAY),
 
             message_box,
 

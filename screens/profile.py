@@ -7,7 +7,7 @@ from io import BytesIO
 from pathlib import Path
 
 import flet as ft
-from services.achievement_art import badge_image
+from services.achievement_art import badge_image, phase_image
 
 from components.animated_luna import animated_luna
 from services.settings import (
@@ -20,15 +20,15 @@ from services.lunar_collection import equip_title
 from services.wardrobe import get_wardrobe
 
 # Identidade visual do Lunary
-PURPLE = "#756587"
-DEEP_PURPLE = "#59466D"
-LAVENDER = "#E8DEEF"
-CREAM = "#F7F4EE"
-WHITE = "#FFFDF9"
-MUTED = "#81728C"
-GREEN = "#E3EBDC"
+PURPLE = "#79588F"
+DEEP_PURPLE = "#493253"
+LAVENDER = "#EDE0F2"
+CREAM = "#F8F2F1"
+WHITE = "#FFFCF9"
+MUTED = "#71637A"
+GREEN = "#DDE5D8"
 GREEN_TEXT = "#526E50"
-PINK = "#F4E0E3"
+PINK = "#F2DEE5"
 PINK_TEXT = "#965F60"
 GOLD = "#F4D38E"
 GOLD_BG = "#FFF5DE"
@@ -45,10 +45,13 @@ PHOTO_SIZE = 512
 
 # LUNARY_DARKMODE_TELAS_V1
 from styles.appearance import get_palette as _get_lunary_palette
+from styles.premium import (
+    STUDY_STREAK_ICON, STUDY_TIME_ICON, metric_tile, page_heading, surface_border,
+)
 
 _theme_dark = False
 _theme_palette = _get_lunary_palette(False)
-_light_colors = {'PURPLE': '#756587', 'DEEP_PURPLE': '#59466D', 'LAVENDER': '#E8DEEF', 'CREAM': '#F7F4EE', 'WHITE': '#FFFDF9', 'MUTED': '#81728C', 'GREEN': '#E3EBDC', 'GREEN_TEXT': '#526E50', 'PINK': '#F4E0E3', 'PINK_TEXT': '#965F60', 'GOLD': '#F4D38E', 'GOLD_BG': '#FFF5DE', 'GOLD_TEXT': '#826339', 'ERROR': '#AD6262'}
+_light_colors = {'PURPLE': '#79588F', 'DEEP_PURPLE': '#493253', 'LAVENDER': '#EDE0F2', 'CREAM': '#F8F2F1', 'WHITE': '#FFFCF9', 'MUTED': '#71637A', 'GREEN': '#DDE5D8', 'GREEN_TEXT': '#526E50', 'PINK': '#F2DEE5', 'PINK_TEXT': '#965F60', 'GOLD': '#F4D38E', 'GOLD_BG': '#FFF5DE', 'GOLD_TEXT': '#826339', 'ERROR': '#AD6262'}
 _palette_fields = {'PURPLE': 'accent', 'DEEP_PURPLE': 'text', 'LAVENDER': 'lavender', 'CREAM': 'background', 'WHITE': 'surface', 'MUTED': 'muted', 'GREEN': 'green', 'GREEN_TEXT': 'green_text', 'PINK': 'pink', 'PINK_TEXT': 'pink_text', 'GOLD': 'gold_text', 'GOLD_BG': 'gold_surface', 'GOLD_TEXT': 'gold_text', 'ERROR': 'pink_text'}
 
 
@@ -76,7 +79,7 @@ def _subject_ink(background):
         rgb = [int(background[i:i+2], 16)/255 for i in (1, 3, 5)]
         linear = [x/12.92 if x <= .04045 else ((x+.055)/1.055)**2.4 for x in rgb]
         luminance = sum(x*w for x,w in zip(linear, (.2126,.7152,.0722)))
-        return '#211E2C' if luminance > .22 else '#F0E5F6'
+        return '#211B2B' if luminance > .22 else '#F4EDF7'
     except (ValueError, TypeError, IndexError):
         return _theme_palette.text
 
@@ -210,45 +213,14 @@ def primary_button(label, action):
 
 # O main.py usa esta função para inserir atalhos extras.
 def menu_card(title_text, subtitle, icon, action):
-    accents = {
-        "Minhas matérias": (GREEN, GREEN_TEXT),
-        "Minhas metas": (GOLD_BG, GOLD_TEXT),
-        "Minha jornada lunar": (LAVENDER, PURPLE),
-        "Minha Luna": (PINK, PINK_TEXT),
-        "Configurações": (LAVENDER, PURPLE),
-        "Meus dados": (GREEN, GREEN_TEXT),
-    }
-    bg, fg = accents.get(title_text, (LAVENDER, PURPLE))
-    return ft.Container(bgcolor=WHITE, border_radius=22, padding=12, on_click=action,
-        content=ft.Row(spacing=11, controls=[
-            icon_box(icon, bg, fg),
+    return ft.Container(bgcolor=WHITE, border_radius=16, padding=11, on_click=action,
+                        border=surface_border(_theme_palette),
+        content=ft.Row(spacing=10, controls=[
+            ft.Icon(icon, size=20, color=PURPLE),
             ft.Column(expand=True, spacing=3, controls=[
-                title(title_text, 17, DEEP_PURPLE), note(subtitle, 11)]),
-            ft.Icon(ft.Icons.CHEVRON_RIGHT, size=20, color=PURPLE),
+                title(title_text, 16, DEEP_PURPLE), note(subtitle, 11)]),
+            ft.Icon(ft.Icons.CHEVRON_RIGHT, size=17, color=PURPLE),
         ]))
-
-
-def metric(value, label, icon, bg, fg):
-    return ft.Container(expand=True, bgcolor=bg, border_radius=23, padding=12,
-        content=ft.Column(spacing=6, controls=[
-            icon_box(icon, WHITE, fg, 36),
-            title(value, 21 if len(value) < 10 else 16, fg), note(label, 11, fg)]))
-
-
-def moon_image(level_index, size=51):
-    lit = ["", '<path d="M32 6 A26 26 0 0 1 32 58 A20 26 0 0 0 32 6Z"/>',
-           '<path d="M32 6 A26 26 0 0 1 32 58Z"/>',
-           '<path d="M32 6 A26 26 0 0 1 32 58 A14 26 0 0 1 32 6Z"/>',
-           '<circle cx="32" cy="32" r="26"/>']
-    index = max(0, min(level_index, 4))
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-    <circle cx="32" cy="32" r="26" fill="#756587"/>
-    <g fill="#F4D38E">{lit[index]}</g>
-    <g fill="#59466D" opacity=".2"><circle cx="23" cy="21" r="5"/>
-    <circle cx="40" cy="35" r="7"/><circle cx="24" cy="45" r="3"/></g>
-    <path d="M53 0 Q53 9 62 9 Q53 9 53 18 Q53 9 44 9Z" fill="#F4D38E"/>
-    </svg>'''
-    return ft.Image(src=svg, width=size, height=size, fit=ft.BoxFit.CONTAIN)
 
 
 def avatar(name, photo, size=134):
@@ -278,12 +250,13 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
     unlocked = sum(bool(badge["unlocked"]) for badge in badges)
     streak = get_streak()
     photo = get_profile_photo()
-    profile_name = title(verbatim(settings["display_name"]) if settings["display_name"] else tr("Estudante"), 29,
-                         DEEP_PURPLE, text_align=ft.TextAlign.CENTER)
+    profile_name = title(verbatim(settings["display_name"]) if settings["display_name"] else tr("Estudante"), 23,
+                         DEEP_PURPLE)
     saved_message = note("", 12, GREEN_TEXT, visible=False,
                          text_align=ft.TextAlign.CENTER)
+    portrait_size = 66 if (getattr(page, 'width', None) or 390) < 355 else 80
     portrait = ft.Container(alignment=ft.Alignment.CENTER,
-                            content=avatar(profile_name.value, photo))
+                            content=avatar(profile_name.value, photo, portrait_size))
 
     async def edit_profile(e):
         nonlocal photo
@@ -291,7 +264,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
         busy = False
         field = ft.TextField(label=tr("Como podemos chamar você?"),
             value=get_settings()["display_name"], max_length=40,
-            color=DEEP_PURPLE, filled=True, fill_color=_shade('#F8F4FA', '#352D44'),
+            color=DEEP_PURPLE, filled=True, fill_color=_shade('#F8F4FA', '#3C3048'),
             border=ft.OutlineInputBorder(border_radius=16,
                 side=ft.BorderSide(width=1, color=_shade('#DFD5E8', '#60536E'))))
         preview = ft.Container(alignment=ft.Alignment.CENTER,
@@ -370,7 +343,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
                 return
             photo = draft_photo
             profile_name.value = name or tr("Estudante")
-            portrait.content = avatar(profile_name.value, photo)
+            portrait.content = avatar(profile_name.value, photo, portrait_size)
             saved_message.value = tr("Seu perfil foi atualizado!")
             saved_message.visible = True
             page.pop_dialog()
@@ -396,26 +369,6 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
                          text_align=ft.TextAlign.CENTER),
                 ])), actions=[cancel_button, save_button]))
 
-    scene = ft.Container(height=172, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
-        gradient=ft.LinearGradient(begin=ft.Alignment.TOP_CENTER,
-                                   end=ft.Alignment.BOTTOM_CENTER,
-                                   colors=[_shade('#BBA7D0', '#403452'), _shade('#F1E5F0', '#352D44')]),
-        content=ft.Stack(height=172, controls=[
-            ft.Container(top=15, left=19, content=ft.Icon(
-                ft.Icons.DARK_MODE_ROUNDED, size=39, color="#FFF0C6")),
-            ft.Container(top=13, right=57, content=ft.Icon(ft.Icons.AUTO_AWESOME, size=19, color=GOLD)),
-            ft.Container(top=62, right=25, content=ft.Icon(ft.Icons.AUTO_AWESOME, size=13, color="#FFFDF9")),
-            ft.Container(top=94, left=23, content=ft.Icon(ft.Icons.AUTO_AWESOME, size=14, color="#FFFDF9")),
-            ft.Container(left=0, right=0, bottom=0, height=65,
-                         content=ft.Image(src="brand/lunary_clouds.png", fit=ft.BoxFit.FILL, opacity=.18 if _theme_dark else .65)),
-            ft.Container(left=0, right=0, top=0, height=172, alignment=ft.Alignment.CENTER,
-                content=ft.Stack(width=144, height=144,
-                    alignment=ft.Alignment.CENTER, controls=[portrait])),
-            ft.Container(top=5, right=5, content=ft.IconButton(
-                icon=ft.Icons.EDIT_OUTLINED, icon_color=DEEP_PURPLE,
-                tooltip=tr("Editar perfil"), on_click=edit_profile)),
-        ]))
-
     selected = note(tr(journey['titles'].get(journey['title'], 'Sem título')), 14, PURPLE)
 
     def choose_title(key):
@@ -434,31 +387,46 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
                 *[ft.TextButton(tr(label), on_click=choose_title(key)) for key, label in choices.items()]]),
             actions=[ft.TextButton(tr('Fechar'), on_click=lambda e: page.pop_dialog())]))
 
-    identity = ft.Container(bgcolor=_shade('#F1E5F0', '#352D44'), border_radius=30,
-        clip_behavior=ft.ClipBehavior.ANTI_ALIAS, content=column([
-            scene,
-            ft.Container(padding=14, content=ft.Column(spacing=5,
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER, controls=[
-                    profile_name, selected, ft.TextButton(tr("Título do perfil"), on_click=open_titles),
-                    saved_message])),
-        ], spacing=0))
+    identity = ft.Column(spacing=7, horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
+        ft.Row(spacing=9, controls=[
+            portrait,
+            ft.Column(expand=True, spacing=4, controls=[
+                profile_name, selected,
+                ft.Container(border_radius=13, bgcolor=LAVENDER, on_click=open_titles,
+                    padding=ft.Padding.symmetric(horizontal=8, vertical=7),
+                    content=ft.Row(tight=True, spacing=3, controls=[
+                        ft.Text(tr("Título do perfil"), size=12, color=DEEP_PURPLE),
+                        ft.Icon(ft.Icons.CHEVRON_RIGHT, color=PURPLE, size=14),
+                    ])),
+            ]),
+            ft.IconButton(icon=ft.Icons.EDIT_OUTLINED, icon_color=PURPLE, icon_size=18,
+                          bgcolor=LAVENDER, width=44, height=44,
+                          tooltip=tr("Editar perfil"), on_click=edit_profile),
+        ]),
+        saved_message,
+        ft.Divider(color=_theme_palette.track, height=9),
+    ])
 
     next_level = journey["next_level"]
     remaining_text = (f'Faltam {duration_label(journey["remaining"])} para {next_level["name"]}.'
                       if next_level else "Você chegou à Lua cheia!")
+    level_bar = progress_bar(journey["progress"], _theme_palette.progress, CREAM)
+    level_bar.height = level_bar.bar_height = 5
     lunar_card = card([
-        ft.Row(spacing=12, controls=[
-            ft.Container(width=66, height=66, bgcolor=GOLD_BG, border_radius=33,
-                         alignment=ft.Alignment.CENTER, content=moon_image(level_index)),
+        ft.Text(tr(f"MINHA JORNADA · NÍVEL {level_index + 1}"), size=11, color=PURPLE),
+        ft.Row(spacing=10, controls=[
+            ft.Container(width=51, height=51, bgcolor=WHITE, border_radius=16,
+                         alignment=ft.Alignment.CENTER, content=phase_image(level_index, 45)),
             ft.Column(expand=True, spacing=3, controls=[
-                note(f"MINHA JORNADA · NÍVEL {level_index + 1}", 10, PURPLE),
-                title(journey["level"]["name"], 23, DEEP_PURPLE), note(remaining_text, 11, PURPLE)]),
+                title(journey["level"]["name"], 21, DEEP_PURPLE), note(remaining_text, 11)]),
         ]),
-        progress_bar(journey["progress"], _shade('#9B89B3', '#B9A1D2'), CREAM),
-        ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
-            note("Próxima fase" if next_level else "Nível máximo", 11, PURPLE),
-            title(f'{int(journey["progress"] * 100)}%', 15)]),
-    ], LAVENDER)
+        ft.Row(spacing=8, controls=[
+            ft.Container(expand=True, content=level_bar),
+            note(f'{int(journey["progress"] * 100)}%', 12, PURPLE)]),
+        note("Próxima fase" if next_level else "Nível máximo", 11, PURPLE),
+    ], LAVENDER, padding=13)
+    lunar_card.border = surface_border(_theme_palette)
+    lunar_card.border_radius = 20
 
     medals = []
     for badge in badges[:5]:
@@ -467,12 +435,12 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
             content=ft.Column(spacing=3, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[badge_image(badge, 43),
                     ft.Icon(ft.Icons.CHECK if earned else ft.Icons.LOCK_OUTLINE,
-                            size=12, color=GOLD_TEXT if earned else _shade('#AFA4B1', '#B7A9C6'))])))
+                            size=12, color=GOLD_TEXT if earned else _shade('#AFA4B1', '#C0B2CA'))])))
     collection = card([
         ft.Row(controls=[ft.Container(expand=True, content=title("Minhas estrelinhas", 19)),
                          title(f"{unlocked}/{len(badges)}", 16)]),
         ft.Row(spacing=6, wrap=True, alignment=ft.MainAxisAlignment.CENTER, controls=medals),
-        progress_bar(unlocked / max(len(badges), 1), _shade('#A894BB', '#B9A1D2'), _shade('#EEE7F1', '#494056')),
+        progress_bar(unlocked / max(len(badges), 1), _shade('#A894BB', '#C8A3E0'), _shade('#EBE1EC', '#504159')),
         note(f'{wardrobe["unlocked_count"]} de {len(wardrobe["items"])} acessórios desbloqueados.'),
         note("Explore sua coleção nos atalhos abaixo.", 11)])
 
@@ -484,13 +452,16 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
                  12, GREEN_TEXT, expand=True)]))
     return ft.Column(expand=True, spacing=12, scroll=ft.ScrollMode.AUTO,
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
-            ft.Row(controls=[ft.Column(expand=True, spacing=3, controls=[
-                title("Meu perfil", 30), note("Seu cantinho no Lunary.", 13)]),
-                ft.Icon(ft.Icons.AUTO_AWESOME, size=27, color=_shade('#C9A665', '#F4D38E'))]),
+            page_heading(title("Meu perfil", 27, DEEP_PURPLE), _theme_palette, _theme_dark),
             identity, lunar_card,
-            ft.Row(spacing=10, controls=[
-                metric(duration_label(journey["total"]), "Tempo acumulado", ft.Icons.ACCESS_TIME, GREEN, GREEN_TEXT),
-                metric(f"{streak} {'dia' if streak == 1 else 'dias'}", "Minha sequência", ft.Icons.LOCAL_FIRE_DEPARTMENT, PINK, PINK_TEXT)]),
+            ft.Row(spacing=8, intrinsic_height=True, controls=[
+                metric_tile(STUDY_TIME_ICON, title(duration_label(journey["total"]), 20),
+                            note("Tempo acumulado", 12), _theme_palette,
+                            _shade("#F4F6F1", "#303930"), GREEN_TEXT),
+                metric_tile(STUDY_STREAK_ICON, title(f"{streak} {'dia' if streak == 1 else 'dias'}", 20),
+                            note("Minha sequência", 12), _theme_palette,
+                            _shade("#F8EFF1", "#41313E"), PINK_TEXT),
+            ]),
             collection, title("Minha organização", 22),
             menu_card("Minhas matérias", "Organize suas disciplinas", ft.Icons.BOOK_OUTLINED, on_subjects),
             menu_card("Minhas metas", "Meta diária: " + duration_label(settings["daily_goal_minutes"] * 60), ft.Icons.TRACK_CHANGES, on_goals),

@@ -38,12 +38,12 @@ def onboarding_view(page: ft.Page, on_finished, on_language_changed=None):
     dark = load_dark_mode()
     p = get_palette(dark)
     # Cores locais: o restante do aplicativo mantém a paleta compartilhada.
-    ink = p.text if dark else '#493653'
-    violet = p.accent if dark else '#705486'
-    line = '#594A6B' if dark else '#E2D6EB'
-    soft = '#392F49' if dark else '#F2EAF6'
+    ink = p.text
+    violet = p.accent
+    line = p.track
+    soft = p.lavender
     night_top = '#33283F' if dark else '#6D558E'
-    button_colors = [p.button_start, p.button_end] if dark else ['#806398', '#654D7B']
+    button_colors = [p.button_start, p.button_end]
     step = 0
     language = None  # até a opção já ativa precisa de um toque explícito
     name = settings['display_name'] or ''

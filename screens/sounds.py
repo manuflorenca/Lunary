@@ -5,6 +5,7 @@ from services.ambient import available
 from services.i18n import tr
 from services.sound_catalog import SOUNDS
 from styles.appearance import get_palette
+from styles.premium import surface_border
 
 
 def open_sounds(page, ambient):
@@ -98,7 +99,7 @@ def open_sounds(page, ambient):
         info = ft.Container(expand=True, on_click=select, content=ft.Row(spacing=11, controls=[
             icon, ft.Column(expand=True, tight=True, spacing=2, controls=[
                 heading(sound.name, 16), caption(sound.caption)])]))
-        card = ft.Container(border_radius=20, padding=ft.Padding.symmetric(horizontal=13, vertical=9),
+        card = ft.Container(border_radius=17, border=surface_border(p), padding=ft.Padding.symmetric(horizontal=13, vertical=9),
                             content=ft.Row(spacing=6, controls=[info, action]))
         cards[key] = card, action, icon
         return card
@@ -111,7 +112,7 @@ def open_sounds(page, ambient):
                        inactive_color=p.track, on_change=slider_change, on_change_end=slider_end)
     summary = ft.Container(border_radius=24, padding=14, gradient=ft.LinearGradient(
         begin=ft.Alignment.TOP_LEFT, end=ft.Alignment.BOTTOM_RIGHT,
-        colors=['#49365E', '#352D44'] if dark else ['#E6D7F2', '#F8E9E8']),
+        colors=['#4A3459', p.surface] if dark else [p.lavender, p.surface]),
         content=ft.Column(spacing=0, controls=[
             ft.Row(controls=[
                 ft.Column(expand=True, spacing=3, controls=[state, name]),
