@@ -163,13 +163,32 @@ def get_subject_name(subject_id):
 # CRIAR OU EDITAR MATÉRIA
 # ==========================
 
+def _has_forbidden_control_chars(text):
+    import unicodedata
+    for ch in text:
+        cat = unicodedata.category(ch)
+        if cat == "Cc" or (cat == "Cf" and ch not in ("\u200d", "\ufe0e", "\ufe0f")):
+            return True
+    return False
+
+
 def save_subject(name, color, subject_id=None):
+
+    if not isinstance(name, str):
+        raise ValueError(
+            "Informe um nome de 1 a 40 caracteres."
+        )
 
     name = " ".join(name.split())
 
     if not name or len(name) > 40:
         raise ValueError(
             "Informe um nome de 1 a 40 caracteres."
+        )
+
+    if _has_forbidden_control_chars(name):
+        raise ValueError(
+            "O nome contém caracteres inválidos."
         )
 
     if color not in PALETTE:
@@ -275,6 +294,13 @@ def save_subject(name, color, subject_id=None):
 
 def set_subject_active(subject_id, active):
 
+    if isinstance(active, bool):
+        flag = int(active)
+    elif type(active) is int and active in (0, 1):
+        flag = active
+    else:
+        raise ValueError("Estado de matéria inválido.")
+
     with closing(get_connection()) as db, db:
 
         db.execute("""
@@ -282,7 +308,7 @@ def set_subject_active(subject_id, active):
             SET active=?, updated_at=?
             WHERE id=?
         """, (
-            int(active),
+            flag,
             now(),
             subject_id,
         ))

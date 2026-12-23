@@ -18,7 +18,7 @@ from services.history import (
 def duration_label(seconds):
 
     hours, remainder = divmod(
-        int(seconds), 3600
+        max(0, int(seconds)), 3600
     )
 
     minutes, seconds = divmod(
@@ -151,10 +151,13 @@ def get_statistics(period="Semana"):
     if period == "Dia":
         sessions = get_history_sessions(start, upper)
         for session in sessions:
-            study_day = date.fromisoformat(session["study_date"])
+            try:
+                study_day = date.fromisoformat(session["study_date"])
+                duration = max(0, int(session["duration"]))
+            except (ValueError, TypeError):
+                continue
             if not (start <= study_day <= upper):
                 continue
-            duration = int(session["duration"])
             # Utilizar o horário real de encerramento
             index = session_end(session).hour // 4
             values[index] += duration
@@ -169,16 +172,23 @@ def get_statistics(period="Semana"):
                 GROUP BY study_date, subject
             """, (start.isoformat(), upper.isoformat())).fetchall()
         for day_iso, subject, duration, row_count in rows:
-            study_day = date.fromisoformat(day_iso)
+            try:
+                study_day = date.fromisoformat(day_iso)
+                dur = max(0, int(duration))
+            except (ValueError, TypeError):
+                continue
+            if not (start <= study_day <= upper):
+                continue
             if period == "Semana":
                 index = (study_day - start).days
             elif period == "Mês":
                 index = (study_day.day - 1) // 7
             else:
                 index = study_day.month - 1
-            values[index] += int(duration)
-            subjects[subject] += int(duration)
-            count += int(row_count)
+            if 0 <= index < len(values):
+                values[index] += dur
+                subjects[subject] += dur
+                count += int(row_count)
 
     # ==========================
     # ORGANIZAR MATÉRIAS
@@ -247,5 +257,6 @@ def activity_level(seconds):
 
 
 def exact_duration(seconds):
+    seconds = max(0, int(seconds))
     label = duration_label(seconds)
     return f"{label} {seconds % 60:02d}s" if seconds >= 3600 and seconds % 60 else label

@@ -73,10 +73,21 @@ def get_palette(dark=False):
 APPEARANCE_PATH = Path(DATA_DIR) / 'appearance.txt'
 
 
+MAX_APPEARANCE_BYTES = 64 * 1024
+
+
 def load_dark_mode():
+    import stat
     try:
-        return APPEARANCE_PATH.read_text(encoding='utf-8').strip() == 'dark'
-    except OSError:
+        st = os.lstat(APPEARANCE_PATH)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or st.st_size > MAX_APPEARANCE_BYTES:
+            return False
+        with APPEARANCE_PATH.open('rb') as handle:
+            raw = handle.read(MAX_APPEARANCE_BYTES + 1)
+        if len(raw) > MAX_APPEARANCE_BYTES:
+            return False
+        return raw.decode('utf-8').strip() == 'dark'
+    except (OSError, UnicodeError):
         return False
 
 

@@ -1,7 +1,9 @@
 """Um único serviço de áudio por página. O relógio nunca espera pelo player."""
 import asyncio
 import json
+import math
 import os
+import stat
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -14,12 +16,19 @@ from services.sound_catalog import SOUNDS
 PATH = Path(DATA_DIR) / 'ambient_sounds.json'
 ASSETS = Path(os.getenv('FLET_ASSETS_DIR') or Path(__file__).resolve().parents[1] / 'assets')
 ERROR = 'Não foi possível tocar o som. Confira a saída de áudio e tente novamente.'
+MAX_PREFS_BYTES = 64 * 1024
 
 
 def read_preferences():
     try:
-        saved = json.loads(PATH.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
+        st = os.lstat(PATH)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or st.st_size > MAX_PREFS_BYTES:
+            saved = {}
+        else:
+            with PATH.open('rb') as handle:
+                raw = handle.read(MAX_PREFS_BYTES + 1)
+            saved = json.loads(raw.decode('utf-8')) if len(raw) <= MAX_PREFS_BYTES else {}
+    except (OSError, UnicodeError, ValueError):
         saved = {}
     if not isinstance(saved, dict) or not isinstance(saved.get('tracks'), dict):
         saved = {}
@@ -90,13 +99,17 @@ class AmbientSounds:
 
     @property
     def selected(self):
-        return next(k for k, track in self.preferences['tracks'].items() if track['enabled'])
+        return next((k for k, track in self.preferences['tracks'].items() if track.get('enabled')), 'rain')
 
     @property
     def volume(self):
         key = self.selected
         limit = .40 if key == 'luna' else .65
-        return self.preferences['tracks'][key]['volume'] / 100 * limit
+        raw = self.preferences['tracks'][key].get('volume', SOUNDS[key].volume)
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
+            raw = SOUNDS[key].volume
+        clamped = max(0, min(100, raw))
+        return clamped / 100 * limit
 
     def select(self, key):
         if key not in SOUNDS:
@@ -134,8 +147,8 @@ class AmbientSounds:
             self.preview = True
 
     def set_enabled(self, enabled):
-        self.preferences['enabled'] = enabled
-        if not enabled or not self.preview:
+        self.preferences['enabled'] = bool(enabled)
+        if not self.preferences['enabled'] or not self.preview:
             self.user_paused = self.preview = False
 
     def target(self):
@@ -251,7 +264,7 @@ class AmbientSounds:
         async with self.lock:
             self.last_error = ''
             try:
-                while True:
+                for _ in range(16):
                     request = self.selected, self.target(), self.volume
                     await self.reconcile()
                     if request == (self.selected, self.target(), self.volume):

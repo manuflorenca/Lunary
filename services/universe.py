@@ -71,12 +71,20 @@ def end_of(start, scope):
 
 
 def valid_key(key):
+    if not isinstance(key, str):
+        return False
     if key in {'item_' + item for item in ACCESSORY_BADGES}:
         return True
     if key in STYLE or key in SEASONS or any(key == row[0] for row in EXTRA):
         return True
-    scope, raw, metric = key.split(':')
-    start = date.fromisoformat(raw)
+    parts = key.split(':')
+    if len(parts) != 3:
+        return False
+    scope, raw, metric = parts
+    try:
+        start = date.fromisoformat(raw)
+    except ValueError:
+        return False
     return (scope in MISSIONS and start.isoformat() == raw and start_of(start, scope) == start
             and any(metric == row[0] for row in MISSIONS[scope]))
 
@@ -96,9 +104,17 @@ def missions(daily, today, rights):
             totals['focus'] += focus
             totals['weeks'].add(start_of(day, 'week'))
     for key in rights:
-        if ':' in key:
-            scope, raw, _ = key.split(':')
-            periods[scope, date.fromisoformat(raw)]
+        if isinstance(key, str) and ':' in key:
+            parts = key.split(':')
+            if len(parts) != 3:
+                continue
+            scope, raw, _ = parts
+            if scope not in MISSIONS:
+                continue
+            try:
+                periods[scope, date.fromisoformat(raw)]
+            except ValueError:
+                continue
     result = dict(week=[], month=[], history=[])
     for (scope, start), totals in sorted(periods.items(), key=lambda pair: pair[0][1], reverse=True):
         totals['weeks'] = len(totals['weeks'])
@@ -123,6 +139,8 @@ def session_metrics(db, count=None, longest=None):
                           WHERE substr(id,15,1)='5' ORDER BY rowid""")
     previous = None
     for rowid, key, day, seconds in parts:
+        if not isinstance(day, str):
+            continue
         if previous != rowid - 1:
             parent = db.execute('SELECT id,duration FROM study_sessions WHERE rowid < ? ORDER BY rowid DESC LIMIT 1',
                                 (rowid,)).fetchone()
@@ -130,7 +148,7 @@ def session_metrics(db, count=None, longest=None):
                 continue
             try:
                 root = uuid.UUID(parent[0])
-            except ValueError:
+            except (ValueError, TypeError):
                 continue
             combined = parent[1]
         if key == str(uuid.uuid5(root, day)):
@@ -149,15 +167,22 @@ def evaluate(db, today):
         SELECT study_date, SUM(duration), SUM(mode='Pomodoro' AND completed=1),
                COUNT(*), COALESCE(MAX(duration), 0)
         FROM study_sessions GROUP BY study_date"""):
-        daily[date.fromisoformat(day)] = (seconds, focus_cnt)
-        raw_count += day_cnt
-        if day_max > raw_longest:
-            raw_longest = day_max
-    modes = {mode for mode, in db.execute('SELECT DISTINCT mode FROM study_sessions')}
-    subjects = {s.strip().casefold() for s, in db.execute('SELECT DISTINCT subject FROM study_sessions')}
+        try:
+            parsed_day = date.fromisoformat(day)
+        except (ValueError, TypeError):
+            continue
+        dur = max(0, int(seconds or 0))
+        daily[parsed_day] = (dur, int(focus_cnt or 0))
+        raw_count += int(day_cnt or 0)
+        if int(day_max or 0) > raw_longest:
+            raw_longest = int(day_max or 0)
+    modes = {mode for mode, in db.execute('SELECT DISTINCT mode FROM study_sessions') if isinstance(mode, str)}
+    subjects = {s.strip().casefold() for s, in db.execute('SELECT DISTINCT subject FROM study_sessions') if isinstance(s, str) and s.strip()}
     count, longest = session_metrics(db, raw_count, raw_longest)
-    goal = db.execute('SELECT daily_goal_minutes FROM app_settings WHERE id=1').fetchone()[0] * 60
-    outfit = db.execute('SELECT equipped FROM luna_wardrobe WHERE id=1').fetchone()[0]
+    goal_row = db.execute('SELECT daily_goal_minutes FROM app_settings WHERE id=1').fetchone()
+    goal = max(1, int(goal_row[0]) if goal_row and goal_row[0] is not None else 240) * 60
+    outfit_row = db.execute('SELECT equipped FROM luna_wardrobe WHERE id=1').fetchone()
+    outfit = outfit_row[0] if outfit_row else 'original'
     rights = owned(db)
     total = sum(s for s, _ in daily.values())
     focus = sum(n for _, n in daily.values())

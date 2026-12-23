@@ -53,37 +53,53 @@ def longest_streak(days):
 # CALCULAR CONQUISTAS
 # ==========================
 
+def _field(record, key, default=None):
+    if record is None:
+        return default
+    if hasattr(record, "get"):
+        return record.get(key, default)
+    try:
+        return record[key]
+    except (KeyError, IndexError, TypeError):
+        return default
+
+
 def calculate_achievements(sessions):
 
-    total = sum(
-        s["duration"] for s in sessions
-    )
+    total = max(0, sum(
+        max(0, int(_field(s, "duration") or 0)) for s in sessions
+    ))
 
     count = len(sessions)
 
-    days = [
-        date.fromisoformat(s["study_date"])
-        for s in sessions
-    ]
+    days = []
+    for s in sessions:
+        try:
+            days.append(date.fromisoformat(_field(s, "study_date")))
+        except (ValueError, TypeError, KeyError):
+            continue
 
     streak = longest_streak(days)
 
     subjects = len({
-        s["subject"].strip().casefold()
+        subj.strip().casefold()
         for s in sessions
+        for subj in (_field(s, "subject"),)
+        if isinstance(subj, str) and subj.strip()
     })
 
     pomodoros = sum(
         1 for s in sessions
 
-        if s["mode"] == "Pomodoro"
-        and s["completed"] == 1
+        if _field(s, "mode") == "Pomodoro"
+        and _field(s, "completed") == 1
     )
 
     return _journey(total, count, streak, subjects, pomodoros)
 
 
 def _journey(total, count, streak, subjects, pomodoros):
+    total = max(0, int(total or 0))
     # Identificar nível atual
 
     level_index = max(
@@ -266,8 +282,12 @@ def get_achievements():
         days = []
         total = 0
         for day, duration in daily:
-            days.append(date.fromisoformat(day))
-            total += duration
+            try:
+                days.append(date.fromisoformat(day))
+            except (ValueError, TypeError):
+                continue
+            total += max(0, int(duration or 0))
         subjects = {row[0].strip().casefold() for row in
-                    db.execute("SELECT DISTINCT subject FROM study_sessions")}
+                    db.execute("SELECT DISTINCT subject FROM study_sessions")
+                    if isinstance(row[0], str) and row[0].strip()}
     return _journey(total, count, longest_streak(days), len(subjects), pomodoros)

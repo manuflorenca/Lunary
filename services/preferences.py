@@ -85,7 +85,7 @@ def get_preferences():
 
                 minimum, maximum = LIMITS[key]
 
-                if minimum <= value <= maximum:
+                if type(value) is int and minimum <= value <= maximum:
 
                     preferences[key] = value
 
@@ -104,7 +104,7 @@ def save_preference(key, value):
             "Preferência desconhecida."
         )
 
-    if not isinstance(value, int):
+    if type(value) is not int:
 
         raise ValueError(
             "Valor inválido."

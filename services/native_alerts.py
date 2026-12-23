@@ -344,15 +344,27 @@ class NativeAlerts:
                 return False
 
     def saved_time(self):
+        import os, stat
         try:
-            return REMINDER_FILE.read_text(encoding='utf-8').strip()
-        except OSError:
+            st = os.lstat(REMINDER_FILE)
+            if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or st.st_size > 64 * 1024:
+                return ''
+            with REMINDER_FILE.open('rb') as handle:
+                raw = handle.read(64 * 1024 + 1)
+            if len(raw) > 64 * 1024:
+                return ''
+            value = raw.decode('utf-8').strip()
+            self._clock(value)
+            return value
+        except (OSError, UnicodeError, ValueError):
             return ''
 
     @staticmethod
     def _clock(value):
+        if not isinstance(value, str):
+            raise ValueError('Informe um horário válido (HH:MM).')
         value = value.strip()
-        if len(value) == 4 and value.isdecimal():
+        if len(value) == 4 and value.isascii() and value.isdecimal():
             value = value[:2] + ':' + value[2:]
         try:
             return datetime.strptime(value, '%H:%M').time()
@@ -417,7 +429,20 @@ class NativeAlerts:
             raise ValueError('Permita as notificações nas configurações do Android.')
         async with self._reminder_lock:
             await self._apply_plan(clock, replace=True)
-            REMINDER_FILE.write_text(clock.strftime('%H:%M'), encoding='utf-8')
+            import os
+            from pathlib import Path as _Path
+            from tempfile import NamedTemporaryFile
+            REMINDER_FILE.parent.mkdir(parents=True, exist_ok=True)
+            temp = None
+            try:
+                with NamedTemporaryFile(mode='w', encoding='utf-8', dir=REMINDER_FILE.parent,
+                                        prefix='.reminder-', delete=False) as handle:
+                    temp = _Path(handle.name)
+                    handle.write(clock.strftime('%H:%M'))
+                os.replace(temp, REMINDER_FILE)
+            finally:
+                if temp is not None:
+                    temp.unlink(missing_ok=True)
             REMINDER_DEFAULT_MARKER.touch(exist_ok=True)
         return clock.strftime('%H:%M')
 
@@ -444,7 +469,20 @@ class NativeAlerts:
                 if generation != self._reminder_generation or REMINDER_SYNC.exists() or self.saved_time():
                     return False
                 await self._apply_plan(self._clock(DEFAULT_REMINDER_TIME), replace=True)
-                REMINDER_FILE.write_text(DEFAULT_REMINDER_TIME, encoding='utf-8')
+                import os
+                from pathlib import Path as _Path
+                from tempfile import NamedTemporaryFile
+                REMINDER_FILE.parent.mkdir(parents=True, exist_ok=True)
+                temp = None
+                try:
+                    with NamedTemporaryFile(mode='w', encoding='utf-8', dir=REMINDER_FILE.parent,
+                                            prefix='.reminder-', delete=False) as handle:
+                        temp = _Path(handle.name)
+                        handle.write(DEFAULT_REMINDER_TIME)
+                    os.replace(temp, REMINDER_FILE)
+                finally:
+                    if temp is not None:
+                        temp.unlink(missing_ok=True)
             return True
         except Exception as exc:
             print('Lembrete padrão:', exc)

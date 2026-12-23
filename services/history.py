@@ -36,16 +36,59 @@ def ensure_history_schema():
 # HORÁRIO DA SESSÃO
 # ==========================
 
+from collections.abc import Mapping
+
+
+def _row_value(record, key, default=None):
+    """Safely read a column from sqlite3.Row, dict, or Mapping."""
+    if record is None:
+        return default
+    if isinstance(record, Mapping):
+        return record.get(key, default)
+    try:
+        return record[key]
+    except (KeyError, IndexError, TypeError):
+        return default
+
+
+def _local_tz():
+    """Deslocamento local atual do aparelho (apenas para fallback)."""
+    return datetime.now().astimezone().tzinfo
+
+
+def _to_local(dt):
+    """Converte para o fuso do aparelho usando as regras do sistema.
+
+    Datas com fuso (UTC/ISO com offset) são convertidas para o horário local
+    do instante correspondente, respeitando horário de verão e offsets não
+    inteiros. Datas sem fuso (registros legados) são interpretadas como
+    horário local. No Windows, datas próximas de 1970 podem gerar OSError no
+    mktime; nesse caso usa o deslocamento local atual.
+    """
+    try:
+        return dt.astimezone()
+    except (OSError, OverflowError):
+        tz = _local_tz()
+        return dt.replace(tzinfo=tz) if dt.tzinfo is None else dt.astimezone(tz)
+
+
+def _local_epoch():
+    """Sentinela 01/01/1970 00:00 no horário local, em qualquer fuso."""
+    return _to_local(datetime(1970, 1, 1))
+
+
 def session_end(session):
 
     stamp = (
-        session["ended_at"]
-        or session["created_at"]
+        _row_value(session, "ended_at")
+        or _row_value(session, "created_at")
     )
-
-    return datetime.fromisoformat(
-        stamp
-    ).astimezone()
+    if isinstance(stamp, str) and stamp:
+        try:
+            return _to_local(datetime.fromisoformat(stamp))
+        except (ValueError, OverflowError, OSError):
+            pass
+    return _local_epoch()
 
 
 # ==========================
@@ -74,16 +117,24 @@ def get_history_sessions(start=None, end=None):
 def _timestamp_key(stamp):
     # Backups antigos podem ter fusos diferentes. Não ordenar pela string ISO
     # nem por julianday (que perde precisão abaixo de um milissegundo).
-    dt = datetime.fromisoformat(stamp).astimezone(timezone.utc)
-    delta = dt - datetime(1970, 1, 1, tzinfo=timezone.utc)
-    return (delta.days * 86400 + delta.seconds) * 1000000 + delta.microseconds
+    if not isinstance(stamp, str) or not stamp:
+        return 0
+    try:
+        parsed = datetime.fromisoformat(stamp)
+        dt = (_to_local(parsed) if parsed.tzinfo is None else parsed).astimezone(timezone.utc)
+        delta = dt - datetime(1970, 1, 1, tzinfo=timezone.utc)
+        return (delta.days * 86400 + delta.seconds) * 1000000 + delta.microseconds
+    except (ValueError, OverflowError, OSError):
+        return 0
 
 
 def get_history_page(index, page_size=20, *, subject=None, filter_subject=False,
                      period="all", specific_date=None, today=None):
     """Uma página e resumos consistentes, sem materializar todo o histórico."""
-    if not isinstance(page_size, int) or not 1 <= page_size <= 100:
+    if type(page_size) is not int or not 1 <= page_size <= 100:
         raise ValueError("Tamanho de página inválido")
+    if type(index) is not int:
+        raise ValueError("Índice de página inválido")
     today = today or date.today()
     clauses, params = [], []
     if filter_subject:
@@ -116,7 +167,7 @@ def get_history_page(index, page_size=20, *, subject=None, filter_subject=False,
             LIMIT ? OFFSET ?
         """, [*params, page_size, index * page_size]).fetchall()
         sessions = [dict(row) for row in rows]
-        days = sorted({row["study_date"] for row in sessions})
+        days = sorted({row["study_date"] for row in sessions if isinstance(row.get("study_date"), str)})
         daily_totals = {}
         if days:
             day_where = where + (" AND " if where else " WHERE ")
@@ -142,27 +193,36 @@ def save_history_session(
     session_id=None,
 ):
 
-    if not subject_id:
+    if not subject_id or not isinstance(subject_id, str):
         raise ValueError(
             "Selecione uma matéria."
         )
 
-    if not 0 < duration <= 86400:
+    if type(duration) is not int or not 0 < duration <= 86400:
         raise ValueError(
             "Informe uma duração entre "
             "1 segundo e 24 horas."
+        )
+
+    if not isinstance(date_text, str) or not isinstance(time_text, str):
+        raise ValueError(
+            "Informe data DD/MM/AAAA "
+            "e horário HH:MM válidos."
         )
 
     # Validar data e horário
 
     try:
 
-        local_end = datetime.strptime(
+        parsed = datetime.strptime(
             f"{date_text.strip()} {time_text.strip()}",
             "%d/%m/%Y %H:%M",
-        ).astimezone()
+        )
+        if parsed.year < 1970:
+            raise ValueError("Ano fora do intervalo suportado.")
+        local_end = _to_local(parsed)
 
-    except ValueError:
+    except (ValueError, OverflowError, OSError):
 
         raise ValueError(
             "Informe data DD/MM/AAAA "
@@ -213,7 +273,13 @@ def save_history_session(
         if other_seconds + duration > 86400:
             old = (db.execute("SELECT duration, study_date FROM study_sessions WHERE id=?",
                               (session_id,)).fetchone() if session_id else None)
-            reducing = old is not None and old["study_date"] == study_date and duration < old["duration"]
+            old_dur = _row_value(old, "duration")
+            reducing = (
+                old is not None
+                and _row_value(old, "study_date") == study_date
+                and isinstance(old_dur, int)
+                and duration < old_dur
+            )
             if not reducing:
                 remaining = max(0, 86400 - other_seconds)
                 h, r = divmod(remaining, 3600)
@@ -278,13 +344,14 @@ def save_history_session(
             ) == local_end:
 
                 ended_at = (
-                    old["ended_at"]
-                    or old["created_at"]
+                    _row_value(old, "ended_at")
+                    or _row_value(old, "created_at")
+                    or ended_at
                 )
 
             completed = (
-                old["completed"]
-                if duration == old["duration"]
+                _row_value(old, "completed", 0)
+                if duration == _row_value(old, "duration")
                 else 0
             )
 

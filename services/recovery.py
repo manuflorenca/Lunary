@@ -65,13 +65,25 @@ def start_checkpoint(subject_id, subject, mode, *, phase=None, limit=None, numbe
     return key
 
 
+MAX_ALLOCATE_SECONDS = 366 * 86400  # Up to 1 leap year per uninterrupted checkpoint
+
+
 def _allocate(state, delta):
     # Pin the UTC offset for each uninterrupted run. Neither a clock correction
     # nor a timezone change can increase the measured number of seconds.
-    cursor = datetime.fromisoformat(state['cursor'])
+    if type(delta) is not int or delta < 0 or delta > MAX_ALLOCATE_SECONDS:
+        raise ValueError('Intervalo de recuperação inválido')
+    if delta == 0:
+        return
+    cursor = datetime.fromisoformat(state['cursor']).replace(microsecond=0)
     while delta > 0:
-        midnight = (cursor + timedelta(days=1)).replace(hour=0, minute=0, second=0)
+        try:
+            midnight = (cursor + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        except OverflowError:
+            raise ValueError('Data de recuperação fora do limite') from None
         amount = min(delta, int((midnight - cursor).total_seconds()))
+        if amount <= 0:
+            raise ValueError('Intervalo de recuperação inválido')
         day = cursor.date().isoformat()
         cursor += timedelta(seconds=amount)
         bucket = state['days'].setdefault(day, [0, None])
@@ -82,6 +94,16 @@ def _allocate(state, delta):
     state['cursor'] = cursor.isoformat()
 
 
+def _parse_journal(raw):
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except (ValueError, TypeError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def _update(db, key, seconds, running=None):
     row = db.execute('SELECT * FROM study_recovery WHERE id=?', (key,)).fetchone()
     if not row or seconds < 0:
@@ -89,10 +111,12 @@ def _update(db, key, seconds, running=None):
     day, stamp = _stamp()
     journal = row['journal']
     if journal:
-        state = json.loads(journal)
+        state = _parse_journal(journal)
+        if state is None or 'days' not in state or 'cursor' not in state:
+            raise ValueError('Registro de recuperação corrompido')
         if 'offer' in state:
             raise ValueError('Revisão pendente')
-        if state['limit']:
+        if state.get('limit'):
             seconds = min(seconds, state['limit'])
         if seconds < row['duration']:
             return
@@ -121,8 +145,15 @@ def daily_parts(row):
         return []
     if 'journal' not in row.keys() or not row['journal']:
         return [(row['id'], row['study_date'], row['duration'], row['ended_at'])]
-    days = json.loads(row['journal'])['days']
-    if sum(value[0] for value in days.values()) != row['duration']:
+    state = _parse_journal(row['journal'])
+    if state is None or not isinstance(state.get('days'), dict):
+        raise ValueError('Diário de recuperação corrompido')
+    days = state['days']
+    try:
+        total = sum(value[0] for value in days.values())
+    except (TypeError, IndexError):
+        raise ValueError('Diário de recuperação corrompido') from None
+    if total != row['duration']:
         raise ValueError('Total diário inconsistente')
     return [(row['id'] if i == 0 else str(uuid.uuid5(uuid.UUID(row['id']), day)),
              day, seconds, end) for i, (day, (seconds, end)) in enumerate(days.items())]
@@ -154,12 +185,12 @@ def finish_checkpoint(key, seconds, completed=False):
 def _offer(row, state):
     wall = (datetime.fromisoformat(_stamp()[1]) - datetime.fromisoformat(row['ended_at'])).total_seconds()
     boot = _boot()
-    inconsistent = wall < 0 or (boot is not None and state['boot'] is not None
+    inconsistent = wall < 0 or (boot is not None and state.get('boot') is not None
                                 and abs(boot - state['boot'] - wall) > 5)
     # A reboot and an edited clock cannot reliably be distinguished.
-    extra = 0 if inconsistent else int(wall)
-    if state['limit']:
-        extra = min(extra, state['limit'] - row['duration'])
+    extra = 0 if inconsistent else min(int(wall), MAX_ALLOCATE_SECONDS)
+    if state.get('limit'):
+        extra = min(extra, max(0, state['limit'] - row['duration']))
     return extra, inconsistent
 
 
@@ -170,20 +201,36 @@ def recover_interrupted(reviews=None):
         db.execute('BEGIN IMMEDIATE')
         recovered = 0
         for row in db.execute('SELECT * FROM study_recovery').fetchall():
-            state = json.loads(row['journal']) if row['journal'] else {}
+            state = _parse_journal(row['journal']) if row['journal'] else {}
+            if row['journal'] and state is None:
+                # Corrupted journal: preserve the already-confirmed duration without inventing extra time.
+                fallback = dict(row)
+                fallback['journal'] = None
+                if fallback['duration'] > 0:
+                    recovered += 1
+                _commit(db, fallback, False)
+                continue
             complete = state.get('limit') == row['duration']
             if state.get('running') and not complete:
                 if 'offer' not in state:
-                    state['offer'], state['clock_changed'] = _offer(row, state)
+                    try:
+                        state['offer'], state['clock_changed'] = _offer(row, state)
+                    except (ValueError, TypeError, OverflowError):
+                        state['offer'], state['clock_changed'] = 0, True
                     db.execute('UPDATE study_recovery SET journal=? WHERE id=?',
                                (json.dumps(state), row['id']))
                 pending.append(dict(id=row['id'], subject=row['subject'], mode=row['mode'],
-                    safe=row['duration'], extra=state['offer'], changed=state['clock_changed'],
-                    number=state['number'], stamp=row['ended_at'], legacy=state.get('legacy', False)))
+                    safe=row['duration'], extra=state['offer'], changed=state.get('clock_changed', True),
+                    number=state.get('number'), stamp=row['ended_at'], legacy=state.get('legacy', False)))
                 continue
             if row['duration'] > 0:
                 recovered += 1
-            _commit(db, row, complete)
+            try:
+                _commit(db, row, complete)
+            except ValueError:
+                fallback = dict(row)
+                fallback['journal'] = None
+                _commit(db, fallback, False)
     if reviews is not None:
         reviews.extend(pending)
     return recovered
@@ -195,13 +242,15 @@ def confirm_review(key, extra):
         row = db.execute('SELECT * FROM study_recovery WHERE id=?', (key,)).fetchone()
         if not row:
             return
-        state = json.loads(row['journal'])
+        state = _parse_journal(row['journal'])
+        if state is None or 'offer' not in state or 'days' not in state or 'cursor' not in state:
+            raise ValueError('Registro de recuperação corrompido')
         if type(extra) is not int or not 0 <= extra <= state['offer']:
             raise ValueError('Intervalo inválido')
         _allocate(state, extra)
         result = dict(row)
         result.update(duration=row['duration'] + extra, journal=json.dumps(state))
-        _commit(db, result, state['limit'] == result['duration'])
+        _commit(db, result, state.get('limit') == result['duration'])
 
 
 def live_allocation(key):
@@ -209,7 +258,9 @@ def live_allocation(key):
     with closing(get_connection()) as db:
         row = db.execute("SELECT duration,journal FROM study_recovery WHERE id=?", (key,)).fetchone()
     if row and row['journal']:
-        return [row['duration'], json.loads(row['journal'])]
+        state = _parse_journal(row['journal'])
+        if state is not None and isinstance(state.get('days'), dict) and 'cursor' in state:
+            return [row['duration'], state]
     return None
 
 
@@ -217,7 +268,7 @@ def live_seconds(snapshot, elapsed, day):
     if snapshot is None:
         return 0
     saved, state = snapshot
-    if state['limit']:
+    if state.get('limit'):
         elapsed = min(elapsed, state['limit'])
     if elapsed > saved:
         _allocate(state, elapsed - saved)

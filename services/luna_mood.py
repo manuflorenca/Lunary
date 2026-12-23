@@ -80,15 +80,26 @@ MOODS = {
 }
 
 
+MAX_PREFS_BYTES = 64 * 1024
+
+
 def read_preferences(today=None):
+    import stat
     today = today or date.today()
     try:
-        raw = json.loads(PREFS.read_text(encoding='utf-8'))
+        st = os.lstat(PREFS)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or st.st_size > MAX_PREFS_BYTES:
+            raise ValueError('invalid prefs file')
+        with PREFS.open('rb') as handle:
+            data = handle.read(MAX_PREFS_BYTES + 1)
+        if len(data) > MAX_PREFS_BYTES:
+            raise ValueError('prefs file too large')
+        raw = json.loads(data.decode('utf-8'))
         first = date.fromisoformat(raw['first_seen'])
         if first > today:
             first = today
         return {'first_seen': first.isoformat(), 'gentle': bool(raw.get('gentle', False))}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (OSError, UnicodeError, ValueError, KeyError, TypeError, AttributeError):
         return {'first_seen': today.isoformat(), 'gentle': False}
 
 
@@ -128,7 +139,12 @@ def get_context(current_day=None):
         except OSError as exc:
             print('Luna: não foi possível salvar preferências:', exc)
     history = get_mood_totals(current_day) if current_day else get_daily_totals()
-    totals = {date.fromisoformat(day): int(seconds) for day, seconds in history.items()}
+    totals = {}
+    for day, seconds in history.items():
+        try:
+            totals[date.fromisoformat(day)] = max(0, int(seconds))
+        except (ValueError, TypeError):
+            continue
     return Context(totals, max(1, int(get_settings()['daily_goal_minutes']) * 60),
                    date.fromisoformat(pref['first_seen']), pref['gentle'])
 
@@ -192,9 +208,12 @@ def mood_from_metrics(today_duration, prior_day, goal_seconds, today=None, inclu
             save_preferences(pref)
         except OSError as exc:
             print('Luna: não foi possível salvar preferências:', exc)
-    totals = {today: int(today_duration)}
+    totals = {today: max(0, int(today_duration or 0))}
     if prior_day is not None:
-        totals[date.fromisoformat(prior_day)] = 1
+        try:
+            totals[date.fromisoformat(prior_day)] = 1
+        except (ValueError, TypeError):
+            pass
     ctx = Context(totals, max(1, int(goal_seconds)),
                   date.fromisoformat(pref['first_seen']), pref['gentle'])
     live = include_live and _live_active and _live_day == today

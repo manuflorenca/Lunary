@@ -48,6 +48,54 @@ def ensure_extra_schema(db):
         id INTEGER PRIMARY KEY CHECK(id = 1), files TEXT NOT NULL)""")
 
 
+import stat
+
+
+def _read_regular_limited(path, limit):
+    target = Path(path)
+    st = os.lstat(target)
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        raise ValueError("Arquivo inválido ou não permitido.")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(target, flags)
+    try:
+        stream = os.fdopen(fd, "rb")
+    except Exception:
+        os.close(fd)
+        raise
+    with stream:
+        raw = stream.read(limit + 1)
+    require(len(raw) <= limit)
+    return raw
+
+
+def _validate_extra_file(name, value):
+    if value is None:
+        return None
+    require(isinstance(value, str) and len(value.encode("utf-8")) <= MAX_SETTING)
+    if name == "language.txt":
+        require(value.strip() in ("pt-BR", "en"))
+    elif name == "appearance.txt":
+        require(value.strip() in ("light", "dark"))
+    elif name == "study_reminder.txt":
+        require(bool(re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value.strip())))
+    elif name == "luna_mood.json":
+        obj = json.loads(value)
+        require(isinstance(obj, dict) and set(obj) == {"first_seen", "gentle"})
+        require(isinstance(obj["first_seen"], str) and date.fromisoformat(obj["first_seen"]).isoformat() == obj["first_seen"])
+        require(type(obj["gentle"]) is bool)
+    elif name == "ambient_sounds.json":
+        obj = json.loads(value)
+        require(isinstance(obj, dict) and set(obj) == {"enabled", "tracks"})
+        require(type(obj["enabled"]) is bool and isinstance(obj["tracks"], dict))
+        require(set(obj["tracks"]) in (LEGACY_TRACKS, set(SOUNDS)))
+        for track in obj["tracks"].values():
+            require(isinstance(track, dict) and set(track) == {"enabled", "volume"})
+            require(type(track["enabled"]) is bool)
+            integer(track["volume"], 0, 100)
+    return value
+
+
 def validate_extras(extras):
     require(isinstance(extras, dict) and set(extras) == {"photo", *FILES})
     photo = extras["photo"]
@@ -62,46 +110,35 @@ def validate_extras(extras):
                 source.verify()
             with Image.open(io.BytesIO(image)) as source:
                 source.load()
-        except (OSError, Image.DecompressionBombError) as error:
+        except (OSError, Image.DecompressionBombError, SyntaxError, ValueError) as error:
             raise ValueError("Foto de perfil inválida.") from error
     for name in FILES:
-        value = extras[name]
-        if value is None:
-            continue
-        require(isinstance(value, str) and len(value.encode("utf-8")) <= MAX_SETTING)
-        if name == "language.txt":
-            require(value.strip() in ("pt-BR", "en"))
-        elif name == "appearance.txt":
-            require(value.strip() in ("light", "dark"))
-        elif name == "study_reminder.txt":
-            require(bool(re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value.strip())))
-        elif name == "luna_mood.json":
-            obj = json.loads(value)
-            require(isinstance(obj, dict) and set(obj) == {"first_seen", "gentle"})
-            require(date.fromisoformat(obj["first_seen"]).isoformat() == obj["first_seen"])
-            require(type(obj["gentle"]) is bool)
-        elif name == "ambient_sounds.json":
-            obj = json.loads(value)
-            require(isinstance(obj, dict) and set(obj) == {"enabled", "tracks"})
-            require(type(obj["enabled"]) is bool and isinstance(obj["tracks"], dict))
-            require(set(obj["tracks"]) in (LEGACY_TRACKS, set(SOUNDS)))
-            for track in obj["tracks"].values():
-                require(isinstance(track, dict) and set(track) == {"enabled", "volume"})
-                require(type(track["enabled"]) is bool)
-                integer(track["volume"], 0, 100)
+        _validate_extra_file(name, extras[name])
     return extras
 
 
 def snapshot_extras(db):
     row = db.execute("SELECT image FROM profile_photo WHERE id=1").fetchone()
-    extras = {"photo": base64.b64encode(row[0]).decode("ascii") if row else None}
+    photo_b64 = None
+    if row and row[0]:
+        candidate = base64.b64encode(row[0]).decode("ascii")
+        try:
+            validate_extras({"photo": candidate, **{n: None for n in FILES}})
+            photo_b64 = candidate
+        except (ValueError, TypeError, binascii.Error):
+            print("Lunary (backup): foto local ignorada por estar inválida.")
+    extras = {"photo": photo_b64}
     for name in FILES:
         try:
-            with (FOLDER / name).open("rb") as stream:
-                raw = stream.read(MAX_SETTING + 1)
-            require(len(raw) <= MAX_SETTING)
-            extras[name] = raw.decode("utf-8")
+            raw = _read_regular_limited(FOLDER / name, MAX_SETTING)
+            value = raw.decode("utf-8")
+            _validate_extra_file(name, value)
+            extras[name] = value
         except FileNotFoundError:
+            extras[name] = None
+        except (OSError, UnicodeError, ValueError, TypeError, KeyError):
+            # A corrupted local preference file must never block export or recovery restore.
+            print(f"Lunary (backup): arquivo local inválido ignorado ({name}).")
             extras[name] = None
     return validate_extras(extras)
 
@@ -257,8 +294,10 @@ def decode_backup(raw):
         for row in data["subjects"]:
 
             string(row["id"])
+            require(len(row["id"]) <= 128)
             string(row["name"])
             string(row["name_key"])
+            validate_name(row["name"])
 
             require(
                 row["name_key"] == normalize(row["name"])
@@ -495,16 +534,7 @@ def atomic_write(path, raw):
 
 
 def read_limited(path):
-
-    with Path(path).open("rb") as file:
-
-        raw = file.read(MAX_BYTES + 1)
-
-    require(
-        len(raw) <= MAX_BYTES
-    )
-
-    return raw
+    return _read_regular_limited(path, MAX_BYTES)
 
 
 # ==========================
@@ -580,10 +610,13 @@ def finish_restore_files():
         if operation == "delete":
             RECOVERY.unlink(missing_ok=True)
             # Remove abandoned temporary copies created by our atomic writers.
-            for prefix in (".backup-", ".language-", ".appearance-", ".luna-", ".ambient-"):
+            for prefix in (".backup-", ".language-", ".appearance-", ".luna-", ".ambient-", ".reminder-"):
                 for path in FOLDER.glob(prefix + "*"):
                     if path.is_file() or path.is_symlink():
-                        path.unlink()
+                        try:
+                            path.unlink(missing_ok=True)
+                        except OSError:
+                            pass
         db.execute("DELETE FROM backup_restore_journal WHERE id=1")
         return {"restore": "Backup restaurado com sucesso! ♡",
                 "reset": "Configurações padrão restauradas.",

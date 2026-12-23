@@ -111,7 +111,10 @@ async def review_interruption(page, item):
         return en if english else pt
 
     fmt = StudyTimer.format_time
-    stamp = datetime.fromisoformat(item["stamp"]).astimezone().strftime("%d/%m/%Y %H:%M:%S")
+    try:
+        stamp = datetime.fromisoformat(item["stamp"]).astimezone().strftime("%d/%m/%Y %H:%M:%S")
+    except (ValueError, TypeError, OverflowError, OSError):
+        stamp = "--"
     safe = fmt(item["safe"])
     extra = fmt(item["extra"])
     phase = f" · {tr('Foco')} {item['number']}" if item["number"] else ""
@@ -123,7 +126,7 @@ async def review_interruption(page, item):
         if done.is_set():
             return
         try:
-            hours, minutes, seconds = map(int, field.value.split(":"))
+            hours, minutes, seconds = map(int, (field.value or "").strip().split(":"))
             if hours < 0 or not 0 <= minutes < 60 or not 0 <= seconds < 60:
                 raise ValueError
             amount = hours * 3600 + minutes * 60 + seconds
@@ -186,12 +189,31 @@ async def main(page: ft.Page):
     page.add(splash)
     page.update()
 
-    init_db()
-    init_subjects()
-    init_settings()
-    init_wardrobe()
-    init_preferences()
-    ensure_history_schema()
+    try:
+        init_db()
+        init_subjects()
+        init_settings()
+        init_wardrobe()
+        init_preferences()
+        ensure_history_schema()
+    except (sqlite3.DatabaseError, OSError) as error:
+        # Never silently delete or overwrite a corrupted database; preserve the original file intact.
+        print("Lunary (banco de dados):", type(error).__name__)
+        page.controls.clear()
+        page.add(ft.SafeArea(expand=True, content=ft.Container(
+            padding=24, alignment=ft.Alignment.CENTER,
+            content=ft.Column(spacing=16, tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Icon(ft.Icons.STORAGE, size=54, color=secondary_colors(page).PRIMARY),
+                    ft.Text(tr("Não foi possível abrir o banco de dados local."),
+                            size=22, weight=ft.FontWeight.BOLD, text_align=ft.TextAlign.CENTER),
+                    ft.Text(tr("O arquivo original foi preservado sem alterações para proteger seus registros. Feche o aplicativo, faça uma cópia de segurança do arquivo de dados antes de tentar restaurar um backup."),
+                            size=14, text_align=ft.TextAlign.CENTER),
+                ]))))
+        page.update()
+        return
+
     # Recover before restoring so the pre-restore safety copy contains the study.
     reviews = []
     recovered_count = 0
@@ -199,7 +221,7 @@ async def main(page: ft.Page):
     try:
         init_recovery()
         recovered_count = recover_interrupted(reviews)
-    except (sqlite3.Error, ValueError) as error:
+    except (sqlite3.Error, ValueError, TypeError, KeyError) as error:
         print("Lunary (recuperação):", error)
         recovery_error = True
     # Do not replace the database while an interrupted phase could not be recovered.

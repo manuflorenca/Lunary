@@ -120,13 +120,14 @@ def get_wardrobe():
 
         db.execute("BEGIN")
 
-        total = total_seconds(db)
+        total = max(0, int(total_seconds(db) or 0))
 
-        equipped = db.execute("""
+        equipped_row = db.execute("""
             SELECT equipped
             FROM luna_wardrobe
             WHERE id = 1
-        """).fetchone()[0]
+        """).fetchone()
+        equipped = equipped_row[0] if equipped_row else "original"
 
         eligible = {ACCESSORY_BADGES[a["id"]] for a in ACCESSORIES
                     if a["hours"] and total >= a["hours"] * 3600}
@@ -155,9 +156,8 @@ def get_wardrobe():
             equipped = "original"
 
             db.execute("""
-                UPDATE luna_wardrobe
-                SET equipped = ?
-                WHERE id = 1
+                INSERT OR REPLACE INTO luna_wardrobe (id, equipped)
+                VALUES (1, ?)
             """, (equipped,))
 
         equipped_item = next(
@@ -203,11 +203,13 @@ def equip_accessory(accessory_id):
 
         db.execute("BEGIN IMMEDIATE")
 
-        total = total_seconds(db)
+        total = max(0, int(total_seconds(db) or 0))
 
         required = item["hours"] * 3600
 
-        if total < required and not {ACCESSORY_BADGES[accessory_id], 'item_' + accessory_id}.intersection(owned(db)):
+        badge_key = ACCESSORY_BADGES.get(accessory_id)
+        required_rights = {k for k in (badge_key, 'item_' + accessory_id) if k}
+        if total < required and not required_rights.intersection(owned(db)):
 
             raise ValueError(
                 "Este acessório ainda está bloqueado."
@@ -217,9 +219,6 @@ def equip_accessory(accessory_id):
             grant(db, ['item_' + accessory_id, 'outfit'], date.today())
 
         db.execute("""
-            UPDATE luna_wardrobe
-
-            SET equipped = ?
-
-            WHERE id = 1
+            INSERT OR REPLACE INTO luna_wardrobe (id, equipped)
+            VALUES (1, ?)
         """, (accessory_id,))

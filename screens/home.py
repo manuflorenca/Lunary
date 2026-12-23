@@ -51,7 +51,7 @@ class AnimatedGreeting(ft.Container):
             self.opacity = 1
             self.offset = ft.Offset(0, 0)
             self.update()
-        except asyncio.CancelledError:
+        except (asyncio.CancelledError, RuntimeError):
             return
 
 
@@ -97,7 +97,10 @@ def study_slot(start, state, on_start, palette, bind_home):
             if current.target:
                 bar.value = max(0, min(1, 1 - current.seconds / current.target))
         if tick:
-            slot.update()
+            try:
+                slot.update()
+            except RuntimeError:
+                pass
 
     refresh(state)
     if bind_home:
@@ -240,7 +243,10 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
                     except Exception as exc:
                         print('Luna (humor):', exc)
                     if changed:
-                        self.update()
+                        try:
+                            self.update()
+                        except RuntimeError:
+                            return
             except asyncio.CancelledError:
                 return
 
@@ -342,8 +348,11 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
             remaining.value = tr("Meta concluída! Parabéns!" if fraction >= 1 else
                                  f"Faltam {duration_label(goal - total)} para sua meta.")
             if tick:
-                metric_text.update()
-                goal_card.update()
+                try:
+                    metric_text.update()
+                    goal_card.update()
+                except RuntimeError:
+                    pass
         bind_home(update)
 
     start = study_slot(start, initial_focus, on_start, p, bind_clock if bind_home else None)

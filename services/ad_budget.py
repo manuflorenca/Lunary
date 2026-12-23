@@ -22,10 +22,12 @@ class AdBudget:
         return self._check(True, now)
 
     def _check(self, reserve, now):
-        now = time() if now is None else now
-        today = date.fromtimestamp(now).isoformat()
-
+        import math
         try:
+            now = time() if now is None else float(now)
+            if not math.isfinite(now):
+                return False
+            today = date.fromtimestamp(now).isoformat()
             with closing(sqlite3.connect(self.path, timeout=0.2)) as db, db:
                 db.execute("BEGIN IMMEDIATE")
 
@@ -47,6 +49,15 @@ class AdBudget:
 
                 if row is not None:
                     day, previous_total, last_ad = row
+                    if (
+                        not isinstance(day, str)
+                        or type(previous_total) is not int
+                        or previous_total < 0
+                        or isinstance(last_ad, bool)
+                        or not isinstance(last_ad, (int, float))
+                        or not math.isfinite(last_ad)
+                    ):
+                        return False
                     total = previous_total if day == today else 0
                     elapsed = now - last_ad
 
@@ -62,6 +73,6 @@ class AdBudget:
 
                 return True
 
-        except sqlite3.Error:
+        except (sqlite3.Error, ValueError, TypeError, OverflowError, OSError):
             logger.exception("Ad budget unavailable")
             return False

@@ -182,8 +182,13 @@ def subjects_view(page, on_back):
     # ARQUIVAR OU RESTAURAR
     # ==========================
 
-    async def toggle_archive(item):
+    busy = False
 
+    async def toggle_archive(item):
+        nonlocal busy
+        if busy:
+            return
+        busy = True
         try:
 
             set_subject_active(
@@ -204,12 +209,14 @@ def subjects_view(page, on_back):
 
             render_cards()
 
-        except sqlite3.Error:
+        except (ValueError, sqlite3.Error):
 
             message.value = (
                 tr("Não foi possível atualizar "
                 "a matéria. Tente novamente.")
             )
+        finally:
+            busy = False
 
         page.update()
 
@@ -218,7 +225,10 @@ def subjects_view(page, on_back):
     # ==========================
 
     async def save(e):
-
+        nonlocal busy
+        if busy:
+            return
+        busy = True
         try:
 
             save_subject(
@@ -249,6 +259,8 @@ def subjects_view(page, on_back):
                 else "Não foi possível salvar. "
                      "Tente novamente.")
             )
+        finally:
+            busy = False
 
         page.update()
 
