@@ -39,7 +39,7 @@ class ClockTests(unittest.TestCase):
             self.assertEqual(suspend_inclusive_clock()(),17)
 
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):
-    def make_handler(self, *, limit=60, elapsed=7, running=True, visual=True):
+    def make_handler(self, *, limit=60, elapsed=7, running=True, visual=True, sound=True):
         now=[100.0]; timer=StudyTimer(lambda:now[0]); timer.start(); now[0]+=elapsed
         if not running: timer.pause()
         calls=NS(checkpoint=Mock(), finish=Mock(), render=Mock(), running=Mock(),
@@ -54,7 +54,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 checkpoint=calls.checkpoint, sqlite3=sqlite3, page=calls.page,
                 update_timer=Mock(), update_running=calls.running,
                 alerts=NS(native=NS(request_phase=calls.sync, request_study_notification=Mock()),play_background_alarm=Mock(),sound_epoch=3),
-                get_preferences=lambda:{'visual_alerts':visual,'sound':True},
+                get_preferences=lambda:{'visual_alerts':visual,'sound':sound},
                 datetime=datetime,timedelta=timedelta,mode='Contínuo',phase_kind=lambda:'focus',
                 cycle=None,finish_phase=calls.finish,render=calls.render)
         exec(compile(ast.fix_missing_locations(ast.Module(body=[wrapper],type_ignores=[])), 'focus.py','exec'),ns)
@@ -69,13 +69,13 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         await self.event(h,'HIDE'); await self.event(h,'PAUSE')
         c.checkpoint.assert_called_once_with('abc',7)
         deadline,message,sound=c.sync.call_args.args
-        self.assertFalse(sound)
+        self.assertTrue(sound)
         self.assertGreater((deadline-datetime.now().astimezone()).total_seconds(),51)
         self.assertIn('contínuo',message)
         now[0]+=20; await self.event(h,'RESUME'); await self.event(h,'SHOW')
         c.checkpoint.assert_called_with('abc',27)
         self.assertEqual(c.sync.call_count,2)
-        self.assertFalse(c.sync.call_args.args[2])
+        self.assertTrue(c.sync.call_args.args[2])
         c.finish.assert_not_called()
         self.assertEqual(c.page.run_task.call_count,2)
 
@@ -87,7 +87,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         c.finish.assert_called_once_with('advance'); c.sync.assert_called_once()
 
     async def test_free_paused_and_disabled_visual_no_schedule(self):
-        for kwargs in ({'limit':None},{'running':False},{'visual':False}):
+        for kwargs in ({'limit':None},{'running':False},{'visual':False,'sound':False}):
             h,now,c=self.make_handler(**kwargs)
             await self.event(h,'HIDE')
             c.sync.assert_called_once_with()

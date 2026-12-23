@@ -100,10 +100,11 @@ class AlertService:
         self._playing_epoch = None
         self._last_started_epoch = None
         self._auto_stop_task = None
+        self._ambient = None
 
         alarm_context = fta.AudioContext(
             focus=fta.AudioFocus.MIX_WITH_OTHERS,
-            respect_silence=page.platform == ft.PagePlatform.ANDROID,
+            respect_silence=False,
         )
         self.audio = fta.Audio(
             src="sounds/lunary_alarm.ogg",
@@ -119,10 +120,14 @@ class AlertService:
                                    context=alarm_context)
         page.services.append(self.rest_audio)
         self.native = NativeAlerts(page)
+        self.native.on_stop_alarm = self.request_stop_sound
 
         self.haptic = ft.HapticFeedback()
 
         self.wakelock = ft.Wakelock()
+
+    def set_ambient(self, ambient):
+        self._ambient = ambient
 
     # ==========================
     # SOM
@@ -159,6 +164,17 @@ class AlertService:
         if task is not None and task is not asyncio.current_task():
             task.cancel()
 
+    def _set_ambient_paused(self, paused):
+        ambient = getattr(self, "_ambient", None)
+        if ambient is None:
+            return
+        fn = getattr(ambient, "pause_for_alarm" if paused else "resume_after_alarm", None)
+        if fn is not None:
+            try:
+                fn()
+            except Exception as exc:
+                print("Alarme (ambiente):", exc)
+
     async def _stop_before(self, epoch):
         async with self.sound_lock:
             # Não interromper um alarme novo iniciado depois do pedido de parada.
@@ -167,6 +183,9 @@ class AlertService:
             self._cancel_auto_stop()
             self._playing_epoch = None
             await self._silence_players()
+            self._set_ambient_paused(False)
+            if self.native.supported:
+                await self.native.dismiss_active_alarm()
 
     def request_stop_sound(self):
         # Invalida imediatamente avisos antigos, inclusive os ainda na fila.
@@ -186,6 +205,7 @@ class AlertService:
                 self._auto_stop_task = None
                 self._playing_epoch = None
                 await self._silence_players()
+                self._set_ambient_paused(False)
         except asyncio.CancelledError:
             return
 
@@ -203,14 +223,19 @@ class AlertService:
             await self._silence_players()
             if sound_epoch != self._sound_epoch:
                 return False
+            pause_ambient = getattr(self, "_set_ambient_paused", None)
+            if pause_ambient is not None:
+                pause_ambient(True)
             player = self.rest_audio if rest else self.audio
             player.volume = 0.85
             try:
                 player.update()
-                # Os WAVs existentes não são colocados em loop.
+                # Os arquivos existentes não são colocados em loop.
                 await player.play(position=0)
                 if sound_epoch != self._sound_epoch:
                     await self._silence_players()
+                    if pause_ambient is not None:
+                        pause_ambient(False)
                     return False
                 self._playing_epoch = sound_epoch
                 self._last_started_epoch = sound_epoch
@@ -218,6 +243,8 @@ class AlertService:
                 return True
             except Exception:
                 await self._silence_players()
+                if pause_ambient is not None:
+                    pause_ambient(False)
                 raise
 
     async def play_background_alarm(self, rest, sound_epoch):
@@ -282,30 +309,32 @@ class AlertService:
             return []
         sound = allow_sound and bool(preferences["sound"]) and not played
         vibration = bool(preferences.get("vibration", False))
+        visual = bool(preferences["visual_alerts"])
         errors = []
         native_owned = False
-        if preferences["visual_alerts"]:
+        if visual:
             try:
                 self.show_message(message)
             except Exception as error:
                 print("Erro no aviso visual:", error)
                 errors.append("aviso visual")
-            if self.native.supported and sound_epoch == self._sound_epoch:
-                try:
-                    if revision is None:  # Manual save, never a Pomodoro deadline.
+        if self.native.supported and (visual or sound) and sound_epoch == self._sound_epoch:
+            try:
+                if revision is None:  # Manual save, never a Pomodoro/Continuous deadline.
+                    if visual:
                         native_owned = await self.native.show(
                             message, sound=False, vibration=vibration, rest=rest)
-                    else:
-                        native_owned = await self.native.complete_phase(
-                            revision, message, rest, sound, vibration)
-                    if not native_owned:
-                        errors.append("permissão de notificações do Android")
-                except Exception as error:
-                    # A transport failure after posting is ambiguous. Do not
-                    # play over a native alert or a channel silenced by the user.
-                    native_owned = True
-                    print("Erro na notificação nativa:", error)
-                    errors.append("notificação Android")
+                else:
+                    native_owned = await self.native.complete_phase(
+                        revision, message, rest, sound, vibration)
+                if not native_owned and (visual or sound):
+                    errors.append("permissão de notificações do Android")
+            except Exception as error:
+                # A transport failure after posting is ambiguous. Do not
+                # play over a native alert or a channel silenced by the user.
+                native_owned = True
+                print("Erro na notificação nativa:", error)
+                errors.append("notificação Android")
         if sound and not native_owned and sound_epoch == self._sound_epoch:
             try:
                 await self.play_sound(rest, sound_epoch, reuse=True)

@@ -162,7 +162,7 @@ class AndroidVersions(IsolatedAsyncioTestCase):
                     self.assertTrue(await n.sync_background_phase(
                         datetime.now().astimezone() + timedelta(minutes=1), 'Fim'))
                     mode = ftn.AndroidScheduleMode
-                    expected = (mode.EXACT_ALLOW_WHILE_IDLE if sdk < 31 or allowed
+                    expected = (mode.ALARM_CLOCK if sdk < 31 or allowed
                                 else mode.INEXACT_ALLOW_WHILE_IDLE)
                     self.assertEqual(n.client.schedule.call_args.kwargs['schedule_mode'], expected)
                     self.assertEqual(n.client.can_schedule_exact_alarms.await_count, int(sdk >= 31))

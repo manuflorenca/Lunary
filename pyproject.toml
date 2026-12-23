@@ -47,3 +47,4 @@ dataExtractionRules = "@xml/lunary_data_extraction_rules"
 
 [tool.flet.android.permission]
 "android.permission.SCHEDULE_EXACT_ALARM" = true
+"android.permission.VIBRATE" = true
