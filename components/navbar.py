@@ -92,6 +92,9 @@ def session_shortcut(on_return):
                 bar.tooltip = " · ".join((tr("Voltar ao estudo"), tr(state.mode),
                                           tr("Tempo decorrido" if elapsed else "Tempo restante")))
             if tick:
-                clock.update()
+                try:
+                    clock.update()
+                except RuntimeError:
+                    pass
 
     return bar, refresh

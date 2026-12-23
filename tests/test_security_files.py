@@ -67,9 +67,13 @@ class SecurityFilesTests(unittest.TestCase):
         Image.new("RGB", (64, 64), (100, 100, 100)).save(ok_buf, format="JPEG")
         canary.write_bytes(ok_buf.getvalue())
         link = self.root / "link.jpg"
-        link.symlink_to(canary)
-        with self.assertRaises(ValueError):
-            read_selected_photo(NS(size=len(ok_buf.getvalue()), bytes=None, path=str(link)))
+        try:
+            link.symlink_to(canary)
+        except (OSError, NotImplementedError):
+            link = None
+        if link is not None:
+            with self.assertRaises(ValueError):
+                read_selected_photo(NS(size=len(ok_buf.getvalue()), bytes=None, path=str(link)))
         png_buf = io.BytesIO()
         Image.new("RGBA", (120, 80), (100, 120, 140, 200)).save(png_buf, format="PNG")
         out = prepare_photo(png_buf.getvalue())

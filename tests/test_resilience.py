@@ -4,7 +4,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
@@ -30,10 +30,11 @@ class ResilienceTests(unittest.IsolatedAsyncioTestCase):
         recovery.init_recovery()
 
     def test_corrupt_recovery_journal_recovers_protected_time_without_crash(self):
-        with sqlite3.connect(database.DB_PATH) as db:
+        with closing(sqlite3.connect(database.DB_PATH)) as db, db:
             db.execute("""INSERT INTO study_recovery
                 (id, subject_id, subject, mode, duration, study_date, ended_at, journal)
                 VALUES ('rec-bad-1', 'sub-1', 'Programação', 'Livre', 300, '2026-12-22', '2026-12-22T10:00:00+00:00', '{bad json')""")
+        self.assertIsNone(recovery.live_allocation("rec-bad-1"))
         reviews = []
         recovered = recovery.recover_interrupted(reviews)
         self.assertEqual(recovered, 1)
@@ -60,7 +61,7 @@ class ResilienceTests(unittest.IsolatedAsyncioTestCase):
 
     def test_ad_budget_fails_closed_on_corrupted_row(self):
         db_path = self.root / "ad_budget_corrupt.db"
-        with sqlite3.connect(db_path) as db:
+        with closing(sqlite3.connect(db_path)) as db, db:
             db.execute("CREATE TABLE ad_budget (id INTEGER PRIMARY KEY, day TEXT, total INTEGER, last_ad REAL)")
             db.execute("INSERT INTO ad_budget VALUES (1, '2026-12-22', 'bad_int', 'bad_float')")
         budget = ad_budget.AdBudget(db_path)

@@ -53,10 +53,21 @@ def longest_streak(days):
 # CALCULAR CONQUISTAS
 # ==========================
 
+def _field(record, key, default=None):
+    if record is None:
+        return default
+    if hasattr(record, "get"):
+        return record.get(key, default)
+    try:
+        return record[key]
+    except (KeyError, IndexError, TypeError):
+        return default
+
+
 def calculate_achievements(sessions):
 
     total = max(0, sum(
-        max(0, int(s.get("duration") or 0)) for s in sessions
+        max(0, int(_field(s, "duration") or 0)) for s in sessions
     ))
 
     count = len(sessions)
@@ -64,23 +75,24 @@ def calculate_achievements(sessions):
     days = []
     for s in sessions:
         try:
-            days.append(date.fromisoformat(s["study_date"]))
+            days.append(date.fromisoformat(_field(s, "study_date")))
         except (ValueError, TypeError, KeyError):
             continue
 
     streak = longest_streak(days)
 
     subjects = len({
-        s["subject"].strip().casefold()
+        subj.strip().casefold()
         for s in sessions
-        if isinstance(s.get("subject"), str) and s["subject"].strip()
+        for subj in (_field(s, "subject"),)
+        if isinstance(subj, str) and subj.strip()
     })
 
     pomodoros = sum(
         1 for s in sessions
 
-        if s.get("mode") == "Pomodoro"
-        and s.get("completed") == 1
+        if _field(s, "mode") == "Pomodoro"
+        and _field(s, "completed") == 1
     )
 
     return _journey(total, count, streak, subjects, pomodoros)

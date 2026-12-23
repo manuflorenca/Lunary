@@ -51,7 +51,10 @@ class SecurityBackupTests(unittest.TestCase):
             canary.write_text("pt-BR\n", encoding="utf-8")
             link = self.root / "language.txt"
             link.unlink(missing_ok=True)
-            link.symlink_to(canary)
+            try:
+                link.symlink_to(canary)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks indisponíveis sem privilégio neste ambiente.")
             exported = backup.export_backup()
             doc = json.loads(exported)
             self.assertIsNone(doc["extras"]["language.txt"])

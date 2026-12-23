@@ -104,7 +104,10 @@ def wardrobe_view(page: ft.Page, on_back):
 
         async def close(e):
             dialog.open = False
-            dialog.update()
+            try:
+                dialog.update()
+            except RuntimeError:
+                pass
 
         async def save(e):
             if await equip(item['id']):

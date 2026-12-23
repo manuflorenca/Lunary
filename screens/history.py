@@ -820,6 +820,8 @@ def history_view(page: ft.Page):
         page.update()
 
     async def open_form(session=None):
+        if session is not None and not isinstance(session, dict):
+            session = dict(session)
 
         editing_id = (
             session["id"]
@@ -1231,6 +1233,8 @@ def history_view(page: ft.Page):
     # ==========================
 
     async def confirm_delete(session):
+        if session is not None and not isinstance(session, dict):
+            session = dict(session)
         deleting = False
 
         async def delete(e):
@@ -1695,17 +1699,26 @@ def history_view(page: ft.Page):
             key=lambda item: item["study_date"],
         ):
 
-            daily_sessions = list(group)
+            daily_sessions = [
+                item if isinstance(item, dict) else dict(item)
+                for item in group
+            ]
 
-            daily_total = daily_totals[day]
+            daily_total = daily_totals.get(day, 0)
 
-            result.append(
+            try:
+                parsed_day = date.fromisoformat(day)
+            except (ValueError, TypeError):
+                parsed_day = None
 
-                day_header(
-                    date.fromisoformat(day),
-                    daily_total,
+            if parsed_day is not None:
+                result.append(
+
+                    day_header(
+                        parsed_day,
+                        daily_total,
+                    )
                 )
-            )
 
             for session in daily_sessions:
 

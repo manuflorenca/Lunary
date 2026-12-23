@@ -175,14 +175,12 @@ def read_selected_photo(file):
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
         fd = os.open(target, flags)
         try:
-            with os.fdopen(fd, "rb") as stream:
-                raw = stream.read(PHOTO_LIMIT + 1)
+            stream = os.fdopen(fd, "rb")
         except Exception:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
+            os.close(fd)
             raise
+        with stream:
+            raw = stream.read(PHOTO_LIMIT + 1)
     return prepare_photo(raw)
 
 

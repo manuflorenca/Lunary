@@ -59,14 +59,12 @@ def _read_regular_limited(path, limit):
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     fd = os.open(target, flags)
     try:
-        with os.fdopen(fd, "rb") as stream:
-            raw = stream.read(limit + 1)
+        stream = os.fdopen(fd, "rb")
     except Exception:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
+        os.close(fd)
         raise
+    with stream:
+        raw = stream.read(limit + 1)
     require(len(raw) <= limit)
     return raw
 

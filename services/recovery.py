@@ -258,7 +258,9 @@ def live_allocation(key):
     with closing(get_connection()) as db:
         row = db.execute("SELECT duration,journal FROM study_recovery WHERE id=?", (key,)).fetchone()
     if row and row['journal']:
-        return [row['duration'], json.loads(row['journal'])]
+        state = _parse_journal(row['journal'])
+        if state is not None and isinstance(state.get('days'), dict) and 'cursor' in state:
+            return [row['duration'], state]
     return None
 
 
@@ -266,7 +268,7 @@ def live_seconds(snapshot, elapsed, day):
     if snapshot is None:
         return 0
     saved, state = snapshot
-    if state['limit']:
+    if state.get('limit'):
         elapsed = min(elapsed, state['limit'])
     if elapsed > saved:
         _allocate(state, elapsed - saved)

@@ -45,12 +45,13 @@ def check_database_health(db_path=None):
     if target.is_symlink() or not target.is_file():
         return False, "Banco de dados inacessível ou tipo de arquivo inválido."
     try:
-        with closing(sqlite3.connect(f"file:{target}?mode=ro", uri=True)) as db:
+        uri = f"{target.resolve().as_uri()}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
             row = db.execute("PRAGMA quick_check").fetchone()
             if row and row[0] == "ok":
                 return True, "ok"
             return False, str(row[0] if row else "integrity check failed")
-    except (sqlite3.Error, OSError) as exc:
+    except (sqlite3.Error, OSError, ValueError) as exc:
         return False, str(exc)
 
 
