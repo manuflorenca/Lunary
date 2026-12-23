@@ -68,6 +68,7 @@ class AmbientSounds:
                         and not getattr(page, 'web', False))
         self.preferences = read_preferences()
         self.studying = self.study_paused = self.user_paused = self.preview = False
+        self._alarm_paused = False
         self.lock = asyncio.Lock()
         self.loaded = None
         self.state = 'idle'
@@ -137,6 +138,18 @@ class AmbientSounds:
         self.preview = False
         self.page.run_task(self.sync)
 
+    def pause_for_alarm(self):
+        if not self._alarm_paused:
+            self._alarm_paused = True
+            if self.state in ('playing', 'loading'):
+                self.page.run_task(self.sync)
+
+    def resume_after_alarm(self):
+        if self._alarm_paused:
+            self._alarm_paused = False
+            if self.target() == 'playing':
+                self.page.run_task(self.sync)
+
     def toggle(self, key):
         pause = key == self.selected and self.state in ('playing', 'loading')
         self.select(key)
@@ -153,7 +166,7 @@ class AmbientSounds:
 
     def target(self):
         if self.preview or (self.studying and self.preferences['enabled']):
-            return 'paused' if self.user_paused else 'playing'
+            return 'paused' if (self.user_paused or self._alarm_paused) else 'playing'
         if self.study_paused and self.preferences['enabled']:
             return 'paused'
         return 'idle'

@@ -8,10 +8,10 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 if __package__:
-    from .prepare_play_build import ANDROID_SOUNDS, inventory
+    from .prepare_play_build import ANDROID_ICONS, ANDROID_SOUNDS, inventory
     from .profiles import identifiers, PACKAGE, PROFILES, DEMO
 else:
-    from prepare_play_build import ANDROID_SOUNDS, inventory
+    from prepare_play_build import ANDROID_ICONS, ANDROID_SOUNDS, inventory
     from profiles import identifiers, PACKAGE, PROFILES, DEMO
 
 SENSITIVE = re.compile(
@@ -48,6 +48,13 @@ def check(path, expect_ads=False, *, profile=None):
             resource = prefix + source.replace("android-res/", "res/")
             if resource not in names or hashlib.sha256(package.read(resource)).hexdigest() != approved.get(source):
                 errors.append(f"Som Android ausente ou divergente: {resource}")
+        # Drawables may be crunched or renamed in resource-shrunk AABs; verify presence in res/.
+        has_notif_icon = any(
+            n.startswith(prefix + "res/") and "ic_lunary_notification" in n
+            for n in names
+        )
+        if not has_notif_icon:
+            errors.append("Ícone de notificação Android ausente: ic_lunary_notification")
         for name in names:
             if name.startswith(assets) and not name.endswith("/"):
                 rel = name[len(assets):]
@@ -89,7 +96,7 @@ def check(path, expect_ads=False, *, profile=None):
                         expected = {banner.encode(), inter.encode()} if app_id else set()
                         if ids != expected or profile.encode() not in data:
                             errors.append("Perfil ou blocos AdMob incorretos")
-        if set(approved) - ANDROID_SOUNDS - {"pyproject.toml", "android-res/xml/lunary_data_extraction_rules.xml"} - found:
+        if set(approved) - ANDROID_SOUNDS - ANDROID_ICONS - {"pyproject.toml", "android-res/xml/lunary_data_extraction_rules.xml"} - found:
             errors.append("Código ou mídia obrigatória ausente")
         sdk = any(n.endswith("/play-services-ads.properties") or n == "play-services-ads.properties" for n in names)
         ump = any(n.endswith("user-messaging-platform.properties") for n in names)
@@ -133,7 +140,7 @@ def check_manifest(path, profile, code):
         if app.get(android+key, default) != "false":
             errors.append(key)
     rules = app.get(android+"dataExtractionRules", "")
-    if not re.fullmatch(r"@(?:xml/lunary_data_extraction_rules|(?:0x)?[0-9a-fA-F]+)", rules):
+    if not re.fullmatch(r"@(?:xml/lunary_data_extraction_rules|(?:ref/)?(?:0x)?[0-9a-fA-F]+)", rules):
         errors.append("dataExtractionRules")
     values = [n.get(android+"value") for n in app.findall("meta-data")
               if n.get(android+"name") == APP_KEY]

@@ -21,6 +21,13 @@ ANDROID_RULES = "android-res/xml/lunary_data_extraction_rules.xml"
 
 
 ANDROID_SOUNDS = {"android-res/raw/lunary_focus.ogg", "android-res/raw/lunary_break.ogg"}
+ANDROID_ICONS = {
+    "android-res/drawable-mdpi/ic_lunary_notification.png",
+    "android-res/drawable-hdpi/ic_lunary_notification.png",
+    "android-res/drawable-xhdpi/ic_lunary_notification.png",
+    "android-res/drawable-xxhdpi/ic_lunary_notification.png",
+    "android-res/drawable-xxxhdpi/ic_lunary_notification.png",
+}
 
 
 def allowed_path(path):
@@ -44,7 +51,7 @@ def stage(root, destination, profile="dev"):
         raise ValueError("Use uma pasta de destino nova.")
     approved = inventory()
     selected = [Path(name) for name in approved]
-    if any(not allowed_path(p) and p.as_posix() not in ANDROID_SOUNDS | {ANDROID_RULES} or
+    if any(not allowed_path(p) and p.as_posix() not in ANDROID_SOUNDS | ANDROID_ICONS | {ANDROID_RULES} or
            p.is_absolute() or ".." in p.parts for p in selected):
         raise ValueError("Lista de arquivos inválida")
     if not APP_FILES <= {path.as_posix() for path in selected}:

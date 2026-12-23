@@ -88,8 +88,8 @@ def is_night_time():
 # ==========================
 
 def completion_sound(mode, natural=True):
-    """Only a completed Pomodoro phase may request a sound."""
-    return natural and mode == "Pomodoro"
+    """Pomodoro phases and Continuous sessions with a target duration alert on natural completion."""
+    return natural and mode in ("Pomodoro", "Contínuo")
 
 
 def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None, focus_visible=None, on_tick=None):
@@ -1091,7 +1091,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         if not hint:
             hint = {
                 "Livre": "Conte o tempo até encerrar. As pausas não entram no total.",
-                "Contínuo": "Escolha a duração. Ao zerar, o estudo é salvo sem alarme.",
+                "Contínuo": "Escolha a duração. Ao concluir, o estudo é salvo e o alarme avisa você.",
                 "Pomodoro": "Alterne foco e descanso. Só o foco conta como estudo.",
             }[mode]
         elif active and phase_started and not timer.running and not pending:
@@ -1237,10 +1237,11 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         native = alerts.native
         try:
             prefs = get_preferences()
-            if running and remaining is not None and prefs["visual_alerts"]:
+            want_sound = completion_sound(mode) and bool(prefs["sound"])
+            if running and remaining is not None and (prefs["visual_alerts"] or want_sound):
                 phase_job = native.request_phase(
                     datetime.now().astimezone() + timedelta(seconds=remaining),
-                    completion_text(), completion_sound(mode) and bool(prefs["sound"]),
+                    completion_text(), want_sound,
                     rest=phase_kind() in ("short", "long"),
                     vibration=bool(prefs.get("vibration", False)),
                 )
@@ -2501,6 +2502,9 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 # Flet run_task returns a concurrent.futures.Future. The clock was
                 # already armed on start, even if Android suspends this callback.
                 await asyncio.shield(asyncio.wrap_future(phase_job))
+
+    if alerts is not None and ambient is not None and hasattr(alerts, "set_ambient"):
+        alerts.set_ambient(ambient)
 
     if mobile_background:
         alerts.native.refresh_session = sync_session

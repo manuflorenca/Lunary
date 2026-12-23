@@ -127,6 +127,12 @@ CATALOG.update({
     "Notificações desativadas. Revise os avisos nas configurações do Lunary.": "Notifications disabled. Check alerts in Lunary settings.",
     "Descanso curto": "Short break",
     "Descanso longo": "Long break",
+    "Alarme de fim do foco": "Focus end alarm",
+    "Alarme de fim do descanso": "Break end alarm",
+    "Parar alarme": "Stop alarm",
+    "Permitir": "Allow",
+    "Para avisar você no momento certo, o Lunary precisa de permissão para alarmes e lembretes. Assim, você poderá receber alertas mesmo com a tela bloqueada.": "To alert you at the right time, Lunary needs permission for alarms and reminders. This lets you receive alerts even with the screen locked.",
+    "Escolha a duração. Ao concluir, o estudo é salvo e o alarme avisa você.": "Choose a duration. When finished, your study is saved and the alarm alerts you.",
 })
 
 

@@ -79,6 +79,8 @@ class Profiles(unittest.TestCase):
                 deps = {}
                 items = {prefix + "res/raw/" + sound.name: sound.read_bytes()
                          for sound in (folder / "android-res/raw").glob("*.ogg")}
+                for icon in (folder / "android-res").glob("drawable-*/*.png"):
+                    items[prefix + "res/" + icon.relative_to(folder / "android-res").as_posix()] = icon.read_bytes()
                 if profile != "dev":
                     deps["flet_ads/consent_manager.pyc"] = b""
                     for sdk in ("play-services-ads", "user-messaging-platform"):

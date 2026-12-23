@@ -253,8 +253,13 @@ class SessionTests(IsolatedAsyncioTestCase):
         client = alerts.native.client
         self.assertTrue(client.schedule.await_count)
         self.assertTrue(any(c.args[0] == STUDY_NOTIFICATION_ID for c in client.show.call_args_list))
-        for c in client.schedule.call_args_list + client.show.call_args_list:
-            self.assertFalse(c.kwargs["options"].android.channel.play_sound)
+        for c in client.schedule.call_args_list:
+            self.assertTrue(c.kwargs["options"].android.channel.play_sound)
+        for c in client.show.call_args_list:
+            if c.args[0] == BACKGROUND_PHASE_ID:
+                self.assertTrue(c.kwargs["options"].android.channel.play_sound)
+            else:
+                self.assertFalse(c.kwargs["options"].android.channel.play_sound)
         self.assertEqual(database.get_total_duration(), target + 12)
         self.assertEqual(alerts.show_message.call_count, 2)
         alerts.play_sound.assert_not_awaited()
@@ -320,7 +325,9 @@ class SessionTests(IsolatedAsyncioTestCase):
         self.now += 43200
         await drive("RESUME")
         self.assertEqual(database.get_total_duration(), limit)
-        self.assertFalse(alerts.native.client.show.call_args.kwargs["options"].android.channel.play_sound)
+        self.assertTrue(alerts.native.client.show.call_args.kwargs["options"].android.channel.play_sound)
+        self.assertEqual(alerts.native.client.show.call_args.kwargs["options"].android.channel.sound,
+                         "lunary_focus")
         await drive("toggle_timer")
         await drive("select_pomodoro")
         await drive("toggle_timer")
