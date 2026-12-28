@@ -508,3 +508,57 @@ CATALOG.update({
     'Não foi possível tocar o som. Confira a saída de áudio e tente novamente.':
         'Could not play sound. Check your audio output and try again.',
 })
+
+CATALOG.update({
+    'Diagnóstico de alarmes': 'Alarm diagnostics',
+    'Notificações': 'Notifications',
+    'Ativadas': 'Enabled',
+    'Desativadas': 'Disabled',
+    'Indisponível': 'Unavailable',
+    'Alarmes exatos': 'Exact alarms',
+    'Permitidos': 'Allowed',
+    'Restritos': 'Restricted',
+    'Canal de alarmes': 'Alarm channel',
+    'Bloqueado': 'Blocked',
+    'Silenciado': 'Muted',
+    'Ativo': 'Active',
+    'Volume de alarmes': 'Alarm volume',
+    'Zerado': 'Muted (0%)',
+    'Não Perturbe': 'Do Not Disturb',
+    'Bloqueia alarmes': 'Blocks alarms',
+    'Bateria em segundo plano': 'Background battery',
+    'Sem restrição': 'Unrestricted',
+    'Otimizado': 'Optimized',
+    'Configurações verificáveis prontas para alarmes.': 'Verifiable settings are ready for alarms.',
+    'Notificações desativadas nas configurações do Android.': 'Notifications are disabled in Android settings.',
+    'Alarmes exatos desativados: o Android pode atrasar avisos com a tela bloqueada.':
+        'Exact alarms are disabled: Android may delay alerts when the screen is locked.',
+    'O canal de alarmes está bloqueado no Android.': 'The alarm channel is blocked in Android.',
+    'O volume de alarmes do celular está zerado.': 'Device alarm volume is muted (0).',
+    'O modo Não Perturbe (silêncio total) está bloqueando alarmes.':
+        'Do Not Disturb (total silence) is blocking alarms.',
+    'Otimização de bateria ativa: alguns fabricantes podem atrasar alarmes em segundo plano.':
+        'Battery optimization is active: some manufacturers may delay background alarms.',
+    'Confira as configurações de bateria do Android.': 'Check Android battery settings.',
+    'Permita alarmes exatos para reduzir atrasos com a tela bloqueada. Confira também o volume de alarmes, os canais de notificação e a economia de bateria.':
+        'Allow exact alarms to reduce delays when the screen is locked. Also check alarm volume, notification channels, and battery optimization.',
+    'Restrições exclusivas de alguns fabricantes (como suspensão profunda ou início automático) não podem ser consultadas pelo aplicativo e dependem das configurações do aparelho.':
+        'Manufacturer-specific restrictions (such as deep sleep or auto-start) cannot be queried by the app and depend on device settings.',
+    'Receba um convite gentil da Luna no horário escolhido. Ao cumprir 100% da meta diária, os lembretes restantes do dia são cancelados automaticamente e retomam no dia seguinte.':
+        'Receive a gentle invitation from Luna at your chosen time. Once you reach 100% of your daily goal, remaining reminders for today are canceled automatically and resume tomorrow.',
+    'Sem acessório': 'No accessory',
+    'Retirar acessório': 'Remove accessory',
+    'Visual padrão': 'Default look',
+    'Visual padrão da Luna': "Luna's default look",
+    'Visual padrão ativo': 'Default look active',
+    'Visual padrão já está ativo.': 'Default look is already active.',
+    'Mantém a coleira e o pingente lunar': 'Keeps the collar and moon pendant',
+    'Retira o acessório atual mantendo a coleira original da Luna.':
+        "Removes the current accessory while keeping Luna's original collar.",
+    'Acessório retirado. Luna voltou ao visual padrão! ♡':
+        'Accessory removed. Luna is back to her default look! ♡',
+    'Seu estudo foi restaurado com sucesso.':
+        'Your study session was restored successfully.',
+    'Sessão concluída em segundo plano e salva no Histórico! ♡':
+        'Session finished in the background and saved to History! ♡',
+})

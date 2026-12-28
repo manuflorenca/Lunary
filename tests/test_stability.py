@@ -699,7 +699,7 @@ class LunaTests(IsolatedAsyncioTestCase):
         root = Path(__file__).resolve().parents[1] / "assets"
         frames = 0
         for name in BOW_SOURCES:
-            for key in WEARABLE_IDS | {"original"}:
+            for key in WEARABLE_IDS | {"none"}:
                 path = root / dressed_src("luna/" + name, {"id": key})
                 self.assertTrue(path.is_file(), path)
                 if path.suffix == ".webp":
@@ -712,4 +712,5 @@ class LunaTests(IsolatedAsyncioTestCase):
                             self.assertGreater(image.info["duration"], 0)
                             self.assertIn("A", image.getbands())
                             frames += 1
-        self.assertEqual(frames, 714)
+        self.assertEqual(dressed_src("luna/luna_idle.webp", {"id": "original"}), "luna/luna_idle.webp")
+        self.assertEqual(frames, 774)

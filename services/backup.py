@@ -416,12 +416,11 @@ def decode_backup(raw):
 
         integer(row["id"], 1, 1)
 
-        require(
-            row["equipped"] in {
-                item["id"]
-                for item in ACCESSORIES
-            }
-        )
+        from services.wardrobe import NO_ACCESSORY_ID, LEGACY_DEFAULT_ID
+        allowed_wardrobe = {item["id"] for item in ACCESSORIES} | {NO_ACCESSORY_ID, LEGACY_DEFAULT_ID}
+        require(row["equipped"] in allowed_wardrobe)
+        if row["equipped"] == LEGACY_DEFAULT_ID:
+            row["equipped"] = NO_ACCESSORY_ID
 
         if document["version"] == 2:
             data["extras"] = validate_extras(document["extras"])

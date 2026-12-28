@@ -182,7 +182,7 @@ def evaluate(db, today):
     goal_row = db.execute('SELECT daily_goal_minutes FROM app_settings WHERE id=1').fetchone()
     goal = max(1, int(goal_row[0]) if goal_row and goal_row[0] is not None else 240) * 60
     outfit_row = db.execute('SELECT equipped FROM luna_wardrobe WHERE id=1').fetchone()
-    outfit = outfit_row[0] if outfit_row else 'original'
+    outfit = outfit_row[0] if outfit_row else 'none'
     rights = owned(db)
     total = sum(s for s, _ in daily.values())
     focus = sum(n for _, n in daily.values())

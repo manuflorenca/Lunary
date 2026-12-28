@@ -10,15 +10,19 @@ from services.database import get_connection
 # CATÁLOGO DE ACESSÓRIOS
 # ==========================
 
+NO_ACCESSORY_ID = "none"
+LEGACY_DEFAULT_ID = "original"
+
+NO_ACCESSORY = {
+    "id": NO_ACCESSORY_ID,
+    "name": "Sem acessório",
+    "hours": 0,
+    "icon": "✨",
+    "color": "#DDD7E7",
+    "image": None,
+}
+
 ACCESSORIES = [
-    {
-        "id": "original",
-        "name": "Coleira original",
-        "hours": 0,
-        "icon": "🌙",
-        "color": "#DDD7E7",
-        "image": None,
-    },
     {
         "id": "bow",
         "name": "Laço rosa",
@@ -61,6 +65,15 @@ ACCESSORIES = [
     },
 ]
 
+ACCESSORY_IDS = frozenset(item["id"] for item in ACCESSORIES)
+
+
+def normalize_accessory_id(accessory_id):
+    """Normaliza o identificador legado 'original' ou vazio para o estado padrão 'none'."""
+    if accessory_id in (None, "", NO_ACCESSORY_ID, LEGACY_DEFAULT_ID):
+        return NO_ACCESSORY_ID
+    return accessory_id
+
 
 # ==========================
 # INICIALIZAR GUARDA-ROUPA
@@ -73,13 +86,20 @@ def init_wardrobe():
         db.execute("""
             CREATE TABLE IF NOT EXISTS luna_wardrobe (
                 id INTEGER PRIMARY KEY CHECK(id = 1),
-                equipped TEXT NOT NULL DEFAULT 'original'
+                equipped TEXT NOT NULL DEFAULT 'none'
             )
         """)
 
         db.execute("""
-            INSERT OR IGNORE INTO luna_wardrobe (id)
-            VALUES (1)
+            INSERT OR IGNORE INTO luna_wardrobe (id, equipped)
+            VALUES (1, 'none')
+        """)
+
+        # Migração segura de usuários com a coleira padrão registrada como 'original'.
+        db.execute("""
+            UPDATE luna_wardrobe
+            SET equipped = 'none'
+            WHERE id = 1 AND (equipped = 'original' OR equipped IS NULL OR equipped = '')
         """)
 
 
@@ -103,10 +123,12 @@ def get_equipped_accessory():
         row = db.execute(
             "SELECT equipped FROM luna_wardrobe WHERE id = 1"
         ).fetchone()
-    equipped = row[0] if row else "original"
+    equipped = normalize_accessory_id(row[0] if row else NO_ACCESSORY_ID)
+    if equipped == NO_ACCESSORY_ID:
+        return dict(NO_ACCESSORY)
     return next(
         (item for item in ACCESSORIES if item["id"] == equipped),
-        ACCESSORIES[0],
+        dict(NO_ACCESSORY),
     )
 
 
@@ -127,7 +149,8 @@ def get_wardrobe():
             FROM luna_wardrobe
             WHERE id = 1
         """).fetchone()
-        equipped = equipped_row[0] if equipped_row else "original"
+        raw_equipped = equipped_row[0] if equipped_row else None
+        equipped = normalize_accessory_id(raw_equipped)
 
         eligible = {ACCESSORY_BADGES[a["id"]] for a in ACCESSORIES
                     if a["hours"] and total >= a["hours"] * 3600}
@@ -152,18 +175,23 @@ def get_wardrobe():
                 "remaining": 0 if unlocked else required - total,
             })
 
-        if equipped not in {a["id"] for a in ACCESSORIES}:
-            equipped = "original"
+        valid_ids = ACCESSORY_IDS | {NO_ACCESSORY_ID}
+        if equipped not in valid_ids:
+            equipped = NO_ACCESSORY_ID
 
+        if raw_equipped != equipped:
             db.execute("""
                 INSERT OR REPLACE INTO luna_wardrobe (id, equipped)
                 VALUES (1, ?)
             """, (equipped,))
 
-        equipped_item = next(
-            item for item in items
-            if item["id"] == equipped
-        )
+        if equipped == NO_ACCESSORY_ID:
+            equipped_item = {**NO_ACCESSORY, "unlocked": True, "remaining": 0}
+        else:
+            equipped_item = next(
+                item for item in items
+                if item["id"] == equipped
+            )
 
         return {
             "total": total,
@@ -183,12 +211,22 @@ def get_wardrobe():
 
 def equip_accessory(accessory_id):
 
+    normalized = normalize_accessory_id(accessory_id)
+
+    if normalized == NO_ACCESSORY_ID:
+        with closing(get_connection()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("""
+                INSERT OR REPLACE INTO luna_wardrobe (id, equipped)
+                VALUES (1, ?)
+            """, (NO_ACCESSORY_ID,))
+        return
+
     item = next(
         (
             accessory
             for accessory in ACCESSORIES
-
-            if accessory["id"] == accessory_id
+            if accessory["id"] == normalized
         ),
         None,
     )
@@ -207,18 +245,17 @@ def equip_accessory(accessory_id):
 
         required = item["hours"] * 3600
 
-        badge_key = ACCESSORY_BADGES.get(accessory_id)
-        required_rights = {k for k in (badge_key, 'item_' + accessory_id) if k}
+        badge_key = ACCESSORY_BADGES.get(normalized)
+        required_rights = {k for k in (badge_key, 'item_' + normalized) if k}
         if total < required and not required_rights.intersection(owned(db)):
 
             raise ValueError(
                 "Este acessório ainda está bloqueado."
             )
 
-        if accessory_id != 'original':
-            grant(db, ['item_' + accessory_id, 'outfit'], date.today())
+        grant(db, ['item_' + normalized, 'outfit'], date.today())
 
         db.execute("""
             INSERT OR REPLACE INTO luna_wardrobe (id, equipped)
             VALUES (1, ?)
-        """, (accessory_id,))
+        """, (normalized,))

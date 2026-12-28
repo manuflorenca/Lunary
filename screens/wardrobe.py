@@ -7,7 +7,7 @@ import sqlite3
 import flet as ft
 from styles.appearance import get_palette
 from styles.premium import room_art, room_fade, surface_border
-from services.wardrobe import get_wardrobe, equip_accessory
+from services.wardrobe import get_wardrobe, equip_accessory, NO_ACCESSORY, NO_ACCESSORY_ID
 from services.luna_accessories import accessory_icon, dressed_src
 from services.statistics import duration_label
 
@@ -51,7 +51,7 @@ def wardrobe_view(page: ft.Page, on_back):
                                    fit=ft.BoxFit.CONTAIN))
 
     def requirement(item):
-        return 'Acessório inicial' if not item['hours'] else f"{item['hours']}h de estudo"
+        return 'Visual padrão' if not item['hours'] else f"{item['hours']}h de estudo"
 
     def progress_value(item):
         target = item['hours'] * 3600
@@ -72,7 +72,11 @@ def wardrobe_view(page: ft.Page, on_back):
             before = snapshot()
             equip_accessory(item_id)
             data = get_wardrobe()
-            status.value = tr('Visual da Luna atualizado! ♡')
+            status.value = tr(
+                'Acessório retirado. Luna voltou ao visual padrão! ♡'
+                if item_id == NO_ACCESSORY_ID
+                else 'Visual da Luna atualizado! ♡'
+            )
             status.color = p.green_text
         except (ValueError, sqlite3.Error) as exc:
             status.value = tr(str(exc) if isinstance(exc, ValueError) else 'Não foi possível salvar o acessório.')
@@ -91,7 +95,8 @@ def wardrobe_view(page: ft.Page, on_back):
         art = avatar(item, size=180)
         pose_label = note(poses[0][1], center=True)
         preview_status = note('', center=True)
-        unlocked = item['unlocked']
+        is_none = item['id'] == NO_ACCESSORY_ID
+        unlocked = True if is_none else item['unlocked']
         equipped = item['id'] == data['equipped']
 
         async def change_pose(e):
@@ -117,9 +122,14 @@ def wardrobe_view(page: ft.Page, on_back):
                 preview_status.color = p.pink_text
                 page.update()
 
-        explanation = ('Já está equipado.' if equipped else
-                       'Você pode equipar este acessório agora.' if unlocked else
-                       'Faltam ' + duration_label(item['remaining']) + ' para desbloquear.')
+        explanation = (
+            'Visual padrão já está ativo.' if (is_none and equipped) else
+            'Retira o acessório atual mantendo a coleira original da Luna.' if is_none else
+            'Já está equipado.' if equipped else
+            'Você pode equipar este acessório agora.' if unlocked else
+            'Faltam ' + duration_label(item['remaining']) + ' para desbloquear.'
+        )
+        confirm_label = 'Retirar acessório' if is_none else 'Equipar acessório'
         dialog = ft.AlertDialog(modal=True, bgcolor=p.background,
             title=title('Experimentar', 22),
             content=ft.Container(width=285, content=ft.Column(
@@ -134,7 +144,7 @@ def wardrobe_view(page: ft.Page, on_back):
                     note(explanation, color=p.green_text if unlocked else p.muted, center=True),
                     note('Só uma prévia. Seu visual não muda até você equipar.', 11, center=True),
                     preview_status,
-                    *([action('Equipar acessório', save, primary=True)] if unlocked and not equipped else []),
+                    *([action(confirm_label, save, primary=True)] if unlocked and not equipped else []),
                 ])),
             actions=[ft.TextButton(tr('Fechar'), on_click=close)])
         page.show_dialog(dialog)
@@ -156,6 +166,56 @@ def wardrobe_view(page: ft.Page, on_back):
             render_collection()
             page.update()
         return handler
+
+    def no_accessory_card():
+        item = {**NO_ACCESSORY, 'unlocked': True, 'remaining': 0}
+        active = data['equipped'] == NO_ACCESSORY_ID
+        detail = 'Visual padrão ativo' if active else 'Mantém a coleira e o pingente lunar'
+        return ft.Container(
+            bgcolor=p.surface,
+            padding=12,
+            border_radius=20,
+            border=ft.Border.all(1, p.accent) if active else surface_border(p),
+            content=ft.Column(spacing=9, controls=[
+                ft.Row(spacing=12, controls=[
+                    ft.Container(
+                        width=82,
+                        height=82,
+                        bgcolor=p.lavender,
+                        border_radius=18,
+                        alignment=ft.Alignment.CENTER,
+                        content=ft.Icon(
+                            ft.Icons.DO_NOT_DISTURB_ALT_ROUNDED,
+                            size=32,
+                            color=p.accent,
+                        ),
+                    ),
+                    ft.Column(expand=True, spacing=4, controls=[
+                        title('Sem acessório', 16),
+                        note('Visual padrão da Luna', 11),
+                        ft.Row(spacing=5, controls=[
+                            ft.Icon(
+                                ft.Icons.CHECK_CIRCLE_OUTLINE if active else ft.Icons.AUTO_AWESOME_OUTLINED,
+                                size=15,
+                                color=p.green_text if active else p.muted,
+                            ),
+                            ft.Text(
+                                tr(detail),
+                                size=11,
+                                expand=True,
+                                color=p.green_text if active else p.muted,
+                            ),
+                        ]),
+                    ]),
+                ]),
+                ft.Row(spacing=8, controls=[
+                    action('Experimentar', preview_handler(item), expand=True),
+                    action('Visual padrão', None, disabled=True, expand=True)
+                    if active
+                    else action('Retirar acessório', equip_handler(item), primary=True, expand=True),
+                ]),
+            ]),
+        )
 
     def accessory_card(item):
         unlocked = item['unlocked']
@@ -191,7 +251,11 @@ def wardrobe_view(page: ft.Page, on_back):
                             size=12, weight=ft.FontWeight.BOLD)) for key, label in filters]
         visible = [item for item in data['items'] if selected_filter == 'all' or
                    (item['unlocked'] if selected_filter == 'available' else not item['unlocked'])]
-        items_column.controls = [accessory_card(item) for item in visible] or [
+        cards = []
+        if selected_filter in ('all', 'available'):
+            cards.append(no_accessory_card())
+        cards.extend(accessory_card(item) for item in visible)
+        items_column.controls = cards or [
             ft.Container(bgcolor=p.surface, border_radius=18, padding=16,
                          content=note('Nenhum acessório nesta categoria.', center=True))]
 
@@ -205,9 +269,15 @@ def wardrobe_view(page: ft.Page, on_back):
                 ft.Container(left=0, right=0, top=0, bottom=0, alignment=ft.Alignment.CENTER,
                              content=avatar(equipped, size=196)),
             ]))
+        badge_text = (
+            tr('Sem acessório') + ' · ' + tr('Visual padrão')
+            if equipped['id'] == NO_ACCESSORY_ID
+            else tr(equipped['name']) + ' · ' + tr('Equipado')
+        )
         hero.controls = [portrait, title('Luna', 25, p.accent, True),
                          ft.Container(bgcolor=p.surface, padding=8, border_radius=16,
-                             content=note(equipped['name'] + ' · Equipado', 12, p.accent, True)),
+                             content=ft.Text(badge_text, size=12, color=p.accent,
+                                             text_align=ft.TextAlign.CENTER)),
                          note(duration_label(data['total']) + ' de estudo', center=True)]
         count.value = tr(f"{data['unlocked_count']} de {len(data['items'])} acessórios desbloqueados")
         collection_bar.value = data['unlocked_count'] / max(1, len(data['items']))

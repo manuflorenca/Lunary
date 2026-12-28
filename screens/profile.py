@@ -507,7 +507,7 @@ def profile_view(page: ft.Page, on_subjects, on_goals):
 # ==========================
 # TELA DE METAS (PRESERVADA)
 # ==========================
-def goals_view(page: ft.Page, on_back):
+def goals_view(page: ft.Page, on_back, on_saved=None):
     _set_screen_palette(page)
     register_font(page)
     selected_minutes = get_settings()["daily_goal_minutes"]
@@ -571,6 +571,8 @@ def goals_view(page: ft.Page, on_back):
             saved_minutes = selected_minutes
             show_message("Sua meta foi salva com sucesso!")
             refresh_preview()
+            if on_saved is not None:
+                on_saved()
         except ValueError as exc:
             show_message(str(exc), True)
         except sqlite3.Error:
