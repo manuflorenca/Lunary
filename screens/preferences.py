@@ -15,8 +15,6 @@ from services.version import APP_VERSION
 from services import i18n
 from services.privacy import privacy_controls, SUPPORT_EMAIL
 
-from styles import colors
-
 from services.preferences import (
     get_preferences,
     save_preference,
@@ -570,6 +568,59 @@ def preferences_view(
                 link_feedback.visible = True
             page.update()
 
+        async def open_diagnostics(e):
+            from services.diagnostics import export_anonymized_report
+            report = export_anonymized_report()
+            copied_note = ft.Text('', size=12, color=colors.PRIMARY, visible=False)
+
+            async def copy_report(ev):
+                try:
+                    if hasattr(ft, 'Clipboard'):
+                        await ft.Clipboard().set(report)
+                    elif hasattr(page, 'set_clipboard'):
+                        page.set_clipboard(report)
+                    copied_note.value = tr('Diagnóstico copiado!')
+                    copied_note.visible = True
+                    page.update()
+                except Exception:
+                    pass
+
+            async def close_diag(ev):
+                page.pop_dialog()
+
+            page.show_dialog(ft.AlertDialog(
+                modal=True,
+                title=ft.Text(tr('Diagnóstico técnico'), weight=ft.FontWeight.BOLD, color=colors.TEXT_PRIMARY),
+                content=ft.Container(
+                    width=320,
+                    content=ft.Column(
+                        tight=True,
+                        spacing=8,
+                        controls=[
+                            ft.Text(
+                                tr('Relatório técnico sem dados pessoais (sem nome, matérias ou credenciais).'),
+                                size=12, color=colors.TEXT_SECONDARY,
+                            ),
+                            ft.Container(
+                                height=220,
+                                bgcolor=colors.SECONDARY,
+                                border_radius=12,
+                                padding=10,
+                                content=ft.Column(
+                                    scroll=ft.ScrollMode.AUTO,
+                                    controls=[ft.Text(report, size=11, selectable=True, color=colors.TEXT_PRIMARY)],
+                                ),
+                            ),
+                            copied_note,
+                        ],
+                    ),
+                ),
+                actions=[
+                    ft.TextButton(tr('Copiar diagnóstico'), on_click=copy_report),
+                    ft.TextButton(tr('Fechar'), on_click=close_diag),
+                ],
+            ))
+
         return card([
             ft.Container(alignment=ft.Alignment.CENTER, content=ft.Image(
                 src='luna/luna_idle.webp', width=100, height=100, fit=ft.BoxFit.CONTAIN,
@@ -596,6 +647,11 @@ def preferences_view(
             ft.Text(tr('Suas preferências e seus registros de estudo ficam armazenados localmente.'),
                     color=colors.TEXT_SECONDARY, size=12),
             *privacy_controls(ft, page, colors, i18n.LANGUAGE),
+            ft.TextButton(
+                tr('Ver diagnóstico técnico (anonimizado)'),
+                icon=ft.Icons.BUG_REPORT_OUTLINED,
+                on_click=open_diagnostics,
+            ),
             section_title('Créditos'),
             ft.Text('Python · Flet · SQLite · Pillow', color=colors.TEXT_SECONDARY, size=12),
         ])

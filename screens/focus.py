@@ -22,6 +22,7 @@ from services.pomodoro import PomodoroCycle
 from services.recovery import (
     CHECKPOINT_SECONDS, start_checkpoint, checkpoint, finish_checkpoint,
 )
+from services.diagnostics import record_event
 from services.celebrations import snapshot, celebrate_new
 
 from services.subjects import (
@@ -92,6 +93,59 @@ def completion_sound(mode, natural=True):
     return natural and mode in ("Pomodoro", "Contínuo")
 
 
+def resolve_restored_subject(restored_sid, restored_name, active_items, all_items_loader):
+    """Resolve a matéria de uma sessão restaurada sem nunca falhar nem trocar indevidamente.
+
+    Prioridade:
+    1. Matéria ativa no SQLite (reflete renomeações e cor atualizadas).
+    2. Matéria arquivada no SQLite (preserva ID e nome originais sem reatribuir).
+    3. Snapshot salvo no registro de recuperação (matéria excluída ou versão anterior).
+    4. Fallback seguro somente quando nem ID nem nome existem.
+    """
+    active_list = list(active_items or [])
+    clean_sid = restored_sid if isinstance(restored_sid, str) and restored_sid.strip() else None
+    clean_name = restored_name.strip() if isinstance(restored_name, str) and restored_name.strip() else ""
+
+    if clean_sid:
+        for item in active_list:
+            if item.get("id") == clean_sid:
+                return clean_sid, clean_sid, None, "active"
+        all_items = []
+        if callable(all_items_loader):
+            try:
+                all_items = list(all_items_loader() or [])
+            except (sqlite3.Error, ValueError, TypeError):
+                all_items = []
+        for item in all_items:
+            if item.get("id") == clean_sid:
+                fallback = {
+                    "id": clean_sid,
+                    "name": item.get("name") or clean_name or tr("Matéria anterior"),
+                    "color": item.get("color") or PURPLE,
+                }
+                return clean_sid, clean_sid, fallback, "archived"
+        fallback = {
+            "id": clean_sid,
+            "name": clean_name or tr("Matéria anterior"),
+            "color": PURPLE,
+        }
+        return clean_sid, clean_sid, fallback, "snapshot"
+
+    if clean_name:
+        key = " ".join(clean_name.split()).casefold()
+        for item in active_list:
+            if " ".join(str(item.get("name", "")).split()).casefold() == key:
+                return item["id"], item["id"], None, "active_by_name"
+        fallback = {"id": None, "name": clean_name, "color": PURPLE}
+        return None, None, fallback, "name_only"
+
+    if active_list:
+        first_id = active_list[0]["id"]
+        return first_id, first_id, None, "default"
+
+    return None, None, None, "empty"
+
+
 def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None, focus_visible=None, on_tick=None):
     live = LiveTranslations()
 
@@ -137,6 +191,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     subject_id = None
     selected_subject = None
     subject_items = []
+    restored_subject_fallback = None
+    restored_limit = None
 
     task_id = 0
     pending = None
@@ -658,6 +714,10 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
             None,
         )
 
+        if item is None and restored_subject_fallback is not None:
+            if restored_subject_fallback.get("id") == selected_subject:
+                item = restored_subject_fallback
+
         if item:
 
             subject_display.value = item["name"]
@@ -745,6 +805,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     def phase_limit():
 
         if mode == "Contínuo":
+            if active and restored_limit is not None:
+                return restored_limit
             return config["continuous"] * 60
 
         if mode == "Livre":
@@ -1256,6 +1318,12 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 name = get_subject_name(subject_id)
             except (sqlite3.Error, ValueError):
                 pass
+            if not name:
+                try:
+                    if restored_subject_fallback is not None:
+                        name = str(restored_subject_fallback.get("name") or "")
+                except NameError:
+                    pass
         kind = phase_kind()
         label = mode
         if mode == "Pomodoro" and kind == "focus":
@@ -1356,6 +1424,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         nonlocal pending
         nonlocal continuous_finished
         nonlocal recovery_id
+        nonlocal restored_subject_fallback
+        nonlocal restored_limit
 
         if not active:
             return
@@ -1510,6 +1580,8 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         finished_ad_seconds = 0
 
         if not active:
+            restored_subject_fallback = None
+            restored_limit = None
             finished_ad_seconds = ad_session_seconds
             ad_session_seconds = 0
 
@@ -2525,31 +2597,56 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
 
     def restore_session(session_data):
         """Restaura automaticamente uma sessão ativa reconstruída do journal durável."""
-        nonlocal mode, selected_subject, subject_id, recovery_id, active, phase_started
+        nonlocal mode, selected_subject, subject_id, subject_items
+        nonlocal restored_subject_fallback, restored_limit
+        nonlocal recovery_id, active, phase_started, continuous_finished
         nonlocal cycle, settings_open, pending, task_id, ad_session_seconds, ad_completion_seconds
         if not isinstance(session_data, dict) or session_data.get("action") != "resume":
             return False
         restored_mode = session_data.get("mode")
         if restored_mode not in ("Livre", "Contínuo", "Pomodoro"):
             return False
+        restored_id = session_data.get("id")
+        if not isinstance(restored_id, str) or not restored_id.strip():
+            return False
+
+        # Idempotência: se a mesma sessão já está restaurada e ativa, não duplica o loop.
+        if active and recovery_id == restored_id:
+            return True
+
+        if not subject_items:
+            try:
+                subject_items = list_subjects(active_only=True)
+            except sqlite3.Error:
+                subject_items = []
+
+        resolved_sid, resolved_selected, fallback_item, source = resolve_restored_subject(
+            session_data.get("subject_id"),
+            session_data.get("subject"),
+            subject_items,
+            lambda: list_subjects(active_only=False),
+        )
 
         mode = restored_mode
-        subject_id = session_data.get("subject_id")
-        if subject_id and any(s["id"] == subject_id for s in subjects):
-            selected_subject = subject_id
-        elif subjects:
-            selected_subject = subjects[0]["id"]
-            subject_id = subject_id or selected_subject
+        subject_id = resolved_sid
+        selected_subject = resolved_selected
+        restored_subject_fallback = fallback_item
+        restored_limit = None
         update_subject_display()
 
         if mode == "Pomodoro":
-            pomo = session_data.get("pomodoro") or {}
+            pomo = session_data.get("pomodoro")
+            pomo = pomo if isinstance(pomo, dict) else {}
             try:
+                focus_min = max(1, min(180, int(pomo.get("focus", config["focus"]))))
+                short_min = max(1, min(60, int(pomo.get("short", config["short"]))))
+                long_min = max(1, min(120, int(pomo.get("long", config["long"]))))
+                cycles_cnt = max(1, min(12, int(pomo.get("cycles", config["cycles"]))))
                 cycle = PomodoroCycle(
-                    focus_minutes=int(pomo.get("focus", config["focus"])),
-                    short_minutes=int(pomo.get("short", config["short"])),
-                    long_minutes=int(pomo.get("long", config["long"])),
-                    cycles=int(pomo.get("cycles", config["cycles"])),
+                    focus_minutes=focus_min,
+                    short_minutes=short_min,
+                    long_minutes=long_min,
+                    cycles=cycles_cnt,
                 )
                 idx = int(pomo.get("index", 0))
                 if 0 <= idx < len(cycle.phases):
@@ -2565,18 +2662,29 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         else:
             cycle = None
             limit = session_data.get("limit")
-            if mode == "Contínuo" and isinstance(limit, int) and limit >= 60:
-                config["continuous"] = max(1, min(240, limit // 60))
+            if (
+                mode == "Contínuo"
+                and isinstance(limit, int)
+                and not isinstance(limit, bool)
+                and limit > 0
+            ):
+                restored_limit = limit
 
-        recovery_id = session_data.get("id")
+        try:
+            raw_elapsed = session_data.get("elapsed", 0)
+            elapsed = max(0, int(raw_elapsed)) if raw_elapsed is not None else 0
+        except (TypeError, ValueError):
+            elapsed = 0
+
+        recovery_id = restored_id
         active = True
         phase_started = True
+        continuous_finished = False
         settings_open = False
         pending = None
         ad_session_seconds = 0
         ad_completion_seconds = 0
 
-        elapsed = max(0, int(session_data.get("elapsed", 0)))
         timer.reset()
         timer.accumulated = elapsed
         timer.start()
@@ -2592,6 +2700,14 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 on_tick(get_focus_state(), False)
             except Exception:
                 pass
+        record_event(
+            "session_restored",
+            id_prefix=restored_id[:8],
+            mode=mode,
+            elapsed=elapsed,
+            limit=phase_limit(),
+            subject_resolved=source,
+        )
         page.run_task(update_timer, task_id)
         return True
 

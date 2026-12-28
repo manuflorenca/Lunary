@@ -561,4 +561,17 @@ CATALOG.update({
         'Your study session was restored successfully.',
     'Sessão concluída em segundo plano e salva no Histórico! ♡':
         'Session finished in the background and saved to History! ♡',
+    'Matéria anterior': 'Previous subject',
+    'Não foi possível restaurar o estudo na tela. Seu tempo continua protegido.':
+        'Could not restore the session on screen. Your study time remains protected.',
+    'Ainda não foi possível restaurar na tela. Seu tempo continua protegido.':
+        'Still unable to restore on screen. Your study time remains protected.',
+    'Tentar novamente': 'Try again',
+    'Diagnóstico técnico': 'Technical diagnostics',
+    'Ver diagnóstico técnico (anonimizado)': 'View technical diagnostics (anonymized)',
+    'Relatório técnico sem dados pessoais (sem nome, matérias ou credenciais).':
+        'Technical report without personal data (no name, subjects, or credentials).',
+    'Copiar diagnóstico': 'Copy diagnostics',
+    'Diagnóstico copiado!': 'Diagnostics copied!',
+    'Fechar': 'Close',
 })

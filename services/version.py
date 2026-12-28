@@ -1,2 +1,2 @@
 """Versão exibida no aplicativo; manter em sincronia com pyproject.toml."""
-APP_VERSION = "0.9.2"
+APP_VERSION = "0.9.3"

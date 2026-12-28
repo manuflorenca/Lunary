@@ -466,6 +466,8 @@ async def main(page: ft.Page):
     page.update()
 
     await play_splash()
+    if hasattr(alerts.native, "_skip_initial_cleanup"):
+        alerts.native._skip_initial_cleanup = active_resume is not None
     reminder_task = page.run_task(alerts.native.watch_reminders)
     page.controls.clear()
     # A animação de abertura não é reutilizada durante a sessão.
@@ -805,8 +807,11 @@ async def main(page: ft.Page):
         navigate(index, remember=True)
 
     def open_running_focus():
-        if app_visible and current_index != 1 and get_focus_state() is not None:
+        if not app_visible or get_focus_state() is None:
+            return False
+        if current_index != 1:
             navigate(1, remember=True)
+        return True
 
     alerts.native.open_focus = open_running_focus
     navbar = create_navbar(on_navigation_change)
@@ -871,8 +876,38 @@ async def main(page: ft.Page):
     async def configure_default_reminder():
         await alerts.native.ensure_default_reminder()
 
+    def _log_diag(event_name, **fields):
+        try:
+            from services.diagnostics import record_event
+            record_event(event_name, **fields)
+        except Exception:
+            pass
+
     def show_app():
         nonlocal current_index, profile_section, app_visible
+
+        def try_restore_active():
+            if active_resume is None:
+                return False, None
+            restore_fn = getattr(focus_screen, "restore_session", None)
+            if restore_fn is None:
+                return False, None
+            try:
+                ok = bool(restore_fn(active_resume))
+                _log_diag("startup_restore_ok", restored=ok, mode=active_resume.get("mode"))
+                return ok, None
+            except Exception as exc:
+                # Nunca apaga study_recovery nem bloqueia a abertura do aplicativo.
+                print("Lunary (restaurar sessão):", type(exc).__name__, exc)
+                _log_diag(
+                    "startup_restore_failed",
+                    err=type(exc).__name__,
+                    mode=active_resume.get("mode"),
+                )
+                return False, exc
+
+        restored_live, restore_exc = try_restore_active()
+
         app_visible = True
         tab_history.clear()
         current_index = 0
@@ -899,23 +934,47 @@ async def main(page: ft.Page):
         )
 
         page.update()
-        restored_live = False
-        if active_resume is not None:
-            restore_fn = getattr(focus_screen, "restore_session", None)
-            if restore_fn is not None:
-                restored_live = bool(restore_fn(active_resume))
+
+        consume_pending = getattr(alerts.native, "consume_pending_open_focus", None)
+        pending_tap = bool(consume_pending()) if callable(consume_pending) else False
+        if restored_live and pending_tap:
+            open_running_focus()
+
         # Solicita permissão apenas depois de mostrar a interface principal.
         if alerts.native.supported:
-            if not restored_live:
+            if not restored_live and restore_exc is None:
                 alerts.native.request_phase()
                 alerts.native.request_study_notification(running=False)
             if auto_completed:
                 refresh_daily_reminders()
             page.run_task(configure_default_reminder)
+            sync_boot = getattr(alerts.native, "sync_boot_count", None)
+            if callable(sync_boot):
+                page.run_task(sync_boot)
 
         if study_ads.supported:
             page.run_task(study_ads.refresh_consent_info)
-        if restored_live:
+        if restore_exc is not None:
+            async def retry_restore(event):
+                ok, err = try_restore_active()
+                if ok:
+                    navigate(1, remember=True)
+                    page.show_dialog(ft.SnackBar(content=ft.Text(tr(
+                        "Seu estudo foi restaurado com sucesso."
+                    )), bgcolor=colors.PRIMARY))
+                elif err is not None:
+                    page.show_dialog(ft.SnackBar(content=ft.Text(tr(
+                        "Ainda não foi possível restaurar na tela. Seu tempo continua protegido."
+                    )), bgcolor=colors.PRIMARY))
+            page.show_dialog(ft.SnackBar(
+                content=ft.Text(tr(
+                    "Não foi possível restaurar o estudo na tela. Seu tempo continua protegido."
+                )),
+                action=tr("Tentar novamente"),
+                on_action=retry_restore,
+                bgcolor=colors.PRIMARY,
+            ))
+        elif restored_live:
             page.show_dialog(ft.SnackBar(content=ft.Text(tr(
                 "Seu estudo foi restaurado com sucesso."
             )), bgcolor=colors.PRIMARY))

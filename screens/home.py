@@ -140,16 +140,20 @@ def home_view(page: ft.Page, on_start=None, dark=False, on_toggle_theme=None, st
     day = today_date.isoformat()
     metrics = get_home_metrics(today_date)
     committed = metrics['today_duration']
-    allocation = live_allocation(state.recovery_id) if state and state.recovery_id else None
+    allocation_id = state.recovery_id if state and state.recovery_id else None
+    allocation = live_allocation(allocation_id) if allocation_id else None
 
     def daily_total(current):
-        nonlocal day, committed
+        nonlocal day, committed, allocation, allocation_id
         now = datetime.now().date().isoformat()
         if now != day:
             day = now
             committed = get_today_duration()
         if not current or not current.recovery_id:
             return committed
+        if allocation is None or allocation_id != current.recovery_id:
+            allocation_id = current.recovery_id
+            allocation = live_allocation(allocation_id)
         elapsed = current.target - current.seconds if current.target else current.seconds
         return committed + live_seconds(allocation, elapsed, day)
 
