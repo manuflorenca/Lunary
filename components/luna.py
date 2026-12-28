@@ -14,7 +14,7 @@ def luna_avatar(size=165, accessory=None):
             "equipped_item"
         ]
 
-    if accessory['id'] in WEARABLE_IDS or accessory['id'] == 'original':
+    if accessory['id'] in WEARABLE_IDS or accessory['id'] in ('none', 'original'):
         return ft.Image(src=dressed_src('luna/luna_idle.webp', accessory),
                         width=size, height=size, fit=ft.BoxFit.CONTAIN)
 

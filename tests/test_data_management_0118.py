@@ -44,7 +44,7 @@ class ManagementTests(unittest.TestCase):
         self.assertEqual(after['study_sessions'], [])
         self.assertEqual(settings.get_settings(), dict(display_name='', daily_goal_minutes=240, onboarding_completed=0))
         self.assertEqual({r['name'] for r in after['subjects']}, set(subjects.DEFAULTS))
-        self.assertEqual(after['luna_wardrobe'][0]['equipped'], 'original')
+        self.assertEqual(after['luna_wardrobe'][0]['equipped'], 'none')
         self.assertTrue(all(x is None for x in after['extras'].values()))
         self.assertFalse(backup.RECOVERY.exists())
         self.assertFalse((self.root/'.backup-orphan').exists())

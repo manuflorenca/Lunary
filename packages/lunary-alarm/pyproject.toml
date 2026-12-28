@@ -1,0 +1,27 @@
+[project]
+name = "lunary-alarm"
+version = "0.1.0"
+description = "Native Android USAGE_ALARM scheduler, MediaPlayer playback, and alarm diagnostics for Lunary"
+requires-python = ">=3.10"
+dependencies = [
+    "flet",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["lunary_alarm*", "flutter*"]
+namespaces = true
+
+[tool.setuptools.package-data]
+"flutter.lunary_alarm" = [
+    "pubspec.yaml",
+    "lib/*.dart",
+    "lib/src/*.dart",
+    "android/build.gradle",
+    "android/src/main/AndroidManifest.xml",
+    "android/src/main/java/com/manuflorenca/lunary_alarm/*.java",
+]
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"

@@ -8,6 +8,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import flet as ft
 import flet_notifications as ftn
+try:
+    from lunary_alarm import LunaryAlarm
+except ImportError:  # Optional Android-only native extension (not installed on desktop dev)
+    LunaryAlarm = None
 from services.database import DATA_DIR
 from services.luna_mood import get_context, calculate, notification_for, current_mood
 
@@ -36,12 +40,14 @@ class NativeAlerts:
         self.supported = not page.web and page.platform == ft.PagePlatform.ANDROID
         self._sdk = None
         self.client = None
+        self.native_alarm = None
         self._reminder_lock = asyncio.Lock()
         self._reminder_generation = 0
         self._phase_lock = asyncio.Lock()
         self._phase_revision = 0
         self._completed_revision = None
         self._armed_deadline = None
+        self._native_alarm_armed = False
         self.phase_armed = False
         self.phase_sound = False
         self.refresh_session = None
@@ -62,6 +68,13 @@ class NativeAlerts:
                 on_action=self._action,
             )
             page.services.append(self.client)
+            if LunaryAlarm is not None:
+                try:
+                    self.native_alarm = LunaryAlarm()
+                    page.services.append(self.native_alarm)
+                except Exception as exc:
+                    self.native_alarm = None
+                    self._log("native_alarm_init_error", err=type(exc).__name__)
 
     @staticmethod
     def _log(event, **fields):
@@ -86,7 +99,15 @@ class NativeAlerts:
                 self.on_stop_alarm()
 
     async def dismiss_active_alarm(self):
-        if not self.supported or self.client is None:
+        if not self.supported:
+            return
+        native_alarm = getattr(self, "native_alarm", None)
+        if native_alarm is not None:
+            try:
+                await native_alarm.stop_alarm()
+            except Exception as exc:
+                self._log("native_stop_error", err=type(exc).__name__)
+        if self.client is None:
             return
         for nid in (BACKGROUND_PHASE_ID, PHASE_ID):
             try:
@@ -113,7 +134,136 @@ class NativeAlerts:
             return True
         if await self.client.can_schedule_exact_alarms():
             return True
-        return user_request and await self.client.request_exact_alarm_permission()
+        if user_request:
+            granted = await self.client.request_exact_alarm_permission()
+            if granted:
+                return True
+            native_alarm = getattr(self, "native_alarm", None)
+            if native_alarm is not None:
+                try:
+                    await native_alarm.open_exact_alarm_settings()
+                except Exception:
+                    pass
+        return False
+
+    async def open_notification_settings(self):
+        if not self.supported:
+            return False
+        native_alarm = getattr(self, "native_alarm", None)
+        if native_alarm is not None:
+            try:
+                if await native_alarm.open_notification_settings():
+                    return True
+            except Exception:
+                pass
+        if self.client is not None:
+            await self.client.open_settings()
+            return True
+        return False
+
+    async def open_battery_settings(self):
+        if not self.supported:
+            return False
+        native_alarm = getattr(self, "native_alarm", None)
+        if native_alarm is not None:
+            try:
+                if await native_alarm.open_battery_settings():
+                    return True
+            except Exception:
+                pass
+        if self.client is not None:
+            await self.client.open_settings()
+            return True
+        return False
+
+    async def get_alarm_diagnostics(self):
+        """Retorna estado real e auditável das permissões e configurações de alarme no Android."""
+        diag = {
+            "supported": bool(self.supported),
+            "native_engine": False,
+            "sdk_int": None,
+            "manufacturer": "",
+            "notifications_enabled": None,
+            "exact_alarms_allowed": None,
+            "alarm_channel_blocked": None,
+            "alarm_channel_muted": False,
+            "alarm_volume": None,
+            "alarm_max_volume": None,
+            "ringer_mode": None,
+            "dnd_mode": None,
+            "dnd_blocks_alarms": False,
+            "ignoring_battery_optimizations": None,
+            "power_save_mode": None,
+            "issues": [],
+        }
+        if not self.supported:
+            return diag
+
+        native_alarm = getattr(self, "native_alarm", None)
+        if native_alarm is not None:
+            try:
+                raw = await native_alarm.get_diagnostics()
+                if isinstance(raw, dict) and raw.get("supported"):
+                    diag["native_engine"] = True
+                    for key in (
+                        "sdk_int", "manufacturer", "notifications_enabled",
+                        "exact_alarms_allowed", "alarm_channel_blocked",
+                        "alarm_volume", "alarm_max_volume", "ringer_mode",
+                        "dnd_mode", "dnd_blocks_alarms",
+                        "ignoring_battery_optimizations", "power_save_mode",
+                    ):
+                        if key in raw:
+                            diag[key] = raw[key]
+            except Exception as exc:
+                self._log("diagnostics_native_error", err=type(exc).__name__)
+
+        if self.client is not None:
+            try:
+                if diag["notifications_enabled"] is None:
+                    diag["notifications_enabled"] = bool(await self.client.are_notifications_enabled())
+            except Exception:
+                pass
+            try:
+                if diag["exact_alarms_allowed"] is None:
+                    diag["exact_alarms_allowed"] = bool(await self.exact_available())
+            except Exception:
+                pass
+            try:
+                if diag["sdk_int"] is None:
+                    diag["sdk_int"] = await self.android_sdk()
+            except Exception:
+                pass
+            try:
+                sdk = diag["sdk_int"]
+                if sdk is None or sdk >= 26:
+                    for ch in await self.client.get_channels():
+                        if ch.id == "lunary_native_alarm_v1" and ch.importance == ftn.AndroidImportance.NONE:
+                            diag["alarm_channel_blocked"] = True
+                        elif ch.id.startswith("lunary_phase_"):
+                            if ch.importance == ftn.AndroidImportance.NONE:
+                                diag["alarm_channel_blocked"] = True
+                            elif ch.id.endswith(("10", "11")) and not ch.play_sound:
+                                diag["alarm_channel_muted"] = True
+            except Exception:
+                pass
+
+        issues = []
+        if diag["notifications_enabled"] is False:
+            issues.append("Notificações desativadas nas configurações do Android.")
+        if diag["exact_alarms_allowed"] is False:
+            issues.append("Alarmes exatos desativados: o Android pode atrasar avisos com a tela bloqueada.")
+        if diag["alarm_channel_blocked"] is True:
+            issues.append("O canal de alarmes está bloqueado no Android.")
+        elif diag["alarm_channel_muted"] and not diag["native_engine"]:
+            issues.append("O canal de conclusão está silenciado no Android.")
+        if diag["alarm_volume"] == 0:
+            issues.append("O volume de alarmes do celular está zerado.")
+        if diag["dnd_blocks_alarms"]:
+            issues.append("O modo Não Perturbe (silêncio total) está bloqueando alarmes.")
+        if diag["ignoring_battery_optimizations"] is False:
+            issues.append("Otimização de bateria ativa: alguns fabricantes podem atrasar alarmes em segundo plano.")
+        diag["issues"] = issues
+        return diag
 
     async def channel_issue(self):
         if not await self.client.are_notifications_enabled():
@@ -122,10 +272,11 @@ class NativeAlerts:
         if sdk is not None and sdk < 26:
             return ""
         for channel in await self.client.get_channels():
-            if channel.id == "lunary_study_timer_v1" or channel.id.startswith("lunary_phase_"):
+            if channel.id in ("lunary_study_timer_v1", "lunary_native_alarm_v1") or channel.id.startswith("lunary_phase_"):
                 if channel.importance == ftn.AndroidImportance.NONE:
                     return "Um canal do cronômetro está bloqueado no Android."
-                if channel.id.startswith("lunary_phase_") and channel.id.endswith(("10", "11")) and not channel.play_sound:
+                if (channel.id.startswith("lunary_phase_") and channel.id.endswith(("10", "11"))
+                        and not channel.play_sound and getattr(self, "native_alarm", None) is None):
                     return "O canal de conclusão está silenciado no Android."
         return ""
 
@@ -280,13 +431,20 @@ class NativeAlerts:
             revision = self._phase_revision + 1
             self._phase_revision = revision
         log = getattr(self, "_log", lambda *a, **k: None)
+        native_alarm = getattr(self, "native_alarm", None)
         async with self._phase_lock:
             if revision != self._phase_revision:
                 return False
             try:
                 if deadline is None:
+                    if native_alarm is not None:
+                        try:
+                            await native_alarm.cancel_alarm(BACKGROUND_PHASE_ID)
+                        except Exception as exc:
+                            log("native_cancel_error", rev=revision, err=type(exc).__name__)
                     await self.client.cancel(BACKGROUND_PHASE_ID)
                     self.phase_armed = self.phase_sound = False
+                    self._native_alarm_armed = False
                     self._armed_deadline = None
                     log("cancel", rev=revision)
                     return False
@@ -294,8 +452,14 @@ class NativeAlerts:
                 if not enabled and not getattr(self, "_study_permission_asked", True):
                     enabled = await self.request()
                 if not enabled:
+                    if native_alarm is not None:
+                        try:
+                            await native_alarm.cancel_alarm(BACKGROUND_PHASE_ID)
+                        except Exception:
+                            pass
                     await self.client.cancel(BACKGROUND_PHASE_ID)
                     self.phase_armed = self.phase_sound = False
+                    self._native_alarm_armed = False
                     self._armed_deadline = None
                     log("blocked_no_notif_perm", rev=revision)
                     return False
@@ -303,11 +467,68 @@ class NativeAlerts:
                 # A new phase must clear the previous alarm even if scheduling fails.
                 if (not self.phase_armed or getattr(self, "_armed_deadline", None) is None or
                         abs((deadline - self._armed_deadline).total_seconds()) > 0.5):
+                    if native_alarm is not None:
+                        try:
+                            await native_alarm.cancel_alarm(BACKGROUND_PHASE_ID)
+                        except Exception:
+                            pass
                     await self.client.cancel(BACKGROUND_PHASE_ID)
                     self.phase_armed = self.phase_sound = False
-                if deadline <= datetime.now().astimezone():
+                    self._native_alarm_armed = False
+                now = datetime.now().astimezone()
+                if deadline <= now:
                     log("skip_past_deadline", rev=revision)
                     return False
+
+                # Preferred path on Android: native AlarmManager + MediaPlayer(USAGE_ALARM)
+                # avoids NotificationManagerService silent-mode overrides on Android 15+/OEMs.
+                if native_alarm is not None and (sound or vibration):
+                    sound_res = ("lunary_break" if rest else "lunary_focus") if sound else ""
+                    delay_ms = max(1000, round((deadline - now).total_seconds() * 1000))
+                    trigger_at_ms = int(deadline.timestamp() * 1000)
+                    try:
+                        res = await native_alarm.schedule_alarm(
+                            alarm_id=BACKGROUND_PHASE_ID,
+                            trigger_at_ms=trigger_at_ms,
+                            delay_ms=delay_ms,
+                            title='Lunary 🌙',
+                            body=tr(message),
+                            sound_res=sound_res,
+                            play_sound=bool(sound),
+                            vibrate=bool(vibration),
+                            revision=revision,
+                            timeout_ms=ALARM_TIMEOUT_MS,
+                            stop_label=tr("Parar alarme"),
+                        )
+                        if revision != self._phase_revision:
+                            await native_alarm.cancel_alarm(BACKGROUND_PHASE_ID)
+                            return False
+                        if isinstance(res, dict) and res.get("scheduled"):
+                            # Ensure flet_notifications never fires a duplicate alarm for the same phase.
+                            try:
+                                await self.client.cancel(BACKGROUND_PHASE_ID)
+                            except Exception:
+                                pass
+                            self._armed_deadline = deadline
+                            self.phase_armed, self.phase_sound = True, bool(sound)
+                            self._native_alarm_armed = True
+                            log("scheduled_native", rev=revision, mode=res.get("mode"),
+                                exact=res.get("exact_allowed"), sound=bool(sound),
+                                vibration=bool(vibration), deadline=deadline.isoformat())
+                            if not res.get("exact_allowed", True):
+                                prompter = getattr(self, "prompt_exact_alarm_once", None)
+                                if prompter is not None:
+                                    prompter()
+                            return True
+                    except Exception as exc:
+                        log("native_schedule_fallback", rev=revision, err=type(exc).__name__)
+                elif native_alarm is not None:
+                    try:
+                        await native_alarm.cancel_alarm(BACKGROUND_PHASE_ID)
+                    except Exception:
+                        pass
+                    self._native_alarm_armed = False
+
                 kind = 'break' if rest else 'phase'
                 opts = self.options(kind, sound, vibration)
                 action_builder = getattr(self, "_alarm_actions", None)
@@ -339,6 +560,7 @@ class NativeAlerts:
                             await self.client.schedule(BACKGROUND_PHASE_ID, schedule_mode=mode, **kwargs)
                             self._armed_deadline = deadline
                             self.phase_armed, self.phase_sound = True, sound
+                            self._native_alarm_armed = False
                             log("scheduled", rev=revision, mode=getattr(mode, "value", mode),
                                 sound=bool(sound), vibration=bool(vibration),
                                 channel=channel_id, deadline=deadline.isoformat())
@@ -356,6 +578,7 @@ class NativeAlerts:
                     schedule_mode=ftn.AndroidScheduleMode.INEXACT_ALLOW_WHILE_IDLE, **kwargs)
                 self._armed_deadline = deadline
                 self.phase_armed, self.phase_sound = True, sound
+                self._native_alarm_armed = False
                 log("scheduled_inexact", rev=revision, sound=bool(sound),
                     channel=channel_id, deadline=deadline.isoformat())
                 prompter = getattr(self, "prompt_exact_alarm_once", None)
@@ -391,6 +614,51 @@ class NativeAlerts:
                 self._log("complete_no_notif_perm", rev=revision)
                 return False
             expected_payload = f"phase:{revision}"
+            native_alarm = getattr(self, "native_alarm", None)
+            native_armed = getattr(self, "_native_alarm_armed", False)
+
+            if native_alarm is not None and (native_armed or sound or vibration):
+                if self.phase_armed:
+                    await asyncio.sleep(0.35)
+                if revision != self._phase_revision or self._completed_revision == revision:
+                    return True
+                try:
+                    diag = await native_alarm.get_diagnostics()
+                    if isinstance(diag, dict) and diag.get("supported"):
+                        if diag.get("last_triggered_revision") == revision or diag.get("active_alarm_ringing"):
+                            self._completed_revision = revision
+                            self._log("complete_native_already_fired", rev=revision)
+                            return True
+                        if (native_armed and self._armed_deadline and
+                                (datetime.now().astimezone() - self._armed_deadline).total_seconds() > 5):
+                            # Late resume after a dismissed native alarm: never replay.
+                            self._completed_revision = revision
+                            self._log("complete_native_dismissed_late_resume", rev=revision)
+                            return True
+                        sound_res = ("lunary_break" if rest else "lunary_focus") if sound else ""
+                        res = await native_alarm.ring_now(
+                            alarm_id=BACKGROUND_PHASE_ID,
+                            title="Lunary 🌙",
+                            body=tr(message),
+                            sound_res=sound_res,
+                            play_sound=bool(sound),
+                            vibrate=bool(vibration),
+                            revision=revision,
+                            timeout_ms=ALARM_TIMEOUT_MS,
+                            stop_label=tr("Parar alarme"),
+                        )
+                        if isinstance(res, dict) and res.get("supported", True):
+                            try:
+                                await self.client.cancel(BACKGROUND_PHASE_ID)
+                            except Exception:
+                                pass
+                            self._completed_revision = revision
+                            self._log("complete_native_ring", rev=revision, sound=bool(sound),
+                                      vibrate=bool(vibration), ringing=res.get("ringing"))
+                            return True
+                except Exception as exc:
+                    self._log("complete_native_fallback", rev=revision, err=type(exc).__name__)
+
             if self.phase_armed:
                 # Allow a receiver firing at the same instant to finish posting.
                 await asyncio.sleep(0.35)
@@ -544,10 +812,24 @@ class NativeAlerts:
         except ValueError:
             raise ValueError('Informe um horário válido (HH:MM).') from None
 
+    @staticmethod
+    def _daily_goal_reached(target_day):
+        """Consulta dados reais do SQLite para saber se a meta diária do dia foi atingida (100%)."""
+        try:
+            from services.database import get_daily_totals
+            from services.settings import get_settings
+            goal_minutes = get_settings().get("daily_goal_minutes")
+            if not isinstance(goal_minutes, (int, float)) or goal_minutes <= 0:
+                return False
+            studied_seconds = get_daily_totals(target_day, target_day).get(target_day.isoformat(), 0) or 0
+            return studied_seconds >= int(goal_minutes) * 60
+        except Exception:
+            return False
+
     def _plan(self, clock, now):
         ctx = get_context()
-        first = datetime.combine(now.date(), clock)
-        if first <= now:
+        first = datetime.combine(now.date(), clock, tzinfo=now.tzinfo)
+        if first <= now or self._daily_goal_reached(now.date()):
             first += timedelta(days=1)
         plan = {}
         for offset in range(HORIZON):
@@ -561,7 +843,7 @@ class NativeAlerts:
     async def _apply_plan(self, clock, replace=False):
         now = datetime.now()
         plan = self._plan(clock, now)
-        # IDs estáveis por data. Não toca nas notificações do Pomodoro.
+        # IDs estáveis por data. Nunca toca nos alarmes do Pomodoro/Contínuo (7102/7104/7105).
         # Um agendamento individual permite mensagens diferentes com o app fechado.
         if replace:
             # Ao mudar o horário, remove os agendamentos anteriores que não
@@ -569,6 +851,15 @@ class NativeAlerts:
             for ident in range(REMINDER_BASE, REMINDER_BASE + REMINDER_SLOTS):
                 if ident not in plan:
                     await self.client.cancel(ident)
+        else:
+            # Cancela efetivamente o lembrete de hoje (ou qualquer slot removido)
+            # assim que a meta diária é atingida ou o dia vira.
+            today_ident = REMINDER_BASE + now.date().toordinal() % REMINDER_SLOTS
+            stale = {ident for ident in self._planned if ident not in plan}
+            if today_ident not in plan:
+                stale.add(today_ident)
+            for ident in stale:
+                await self.client.cancel(ident)
         touched = []
         try:
             for ident, (when, title, body) in plan.items():
@@ -669,6 +960,15 @@ class NativeAlerts:
             if not value or not await self.client.are_notifications_enabled():
                 return
             await self._apply_plan(self._clock(value))
+
+    def request_refresh_daily(self):
+        """Reavalia os lembretes diários de estudo em segundo plano sem bloquear a UI."""
+        if not self.supported:
+            return
+        try:
+            self.page.run_task(self.refresh_daily)
+        except Exception as exc:
+            self._log("refresh_daily_dispatch_error", err=type(exc).__name__)
 
     async def sync_restored_reminder(self):
         # Do not import platform permission state or notification identifiers.

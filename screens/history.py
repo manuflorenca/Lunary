@@ -387,7 +387,7 @@ def cozy_dropdown(page, label, options, value=None, on_select=None, subject_colo
 # TELA DE HISTÓRICO
 # ==========================
 
-def history_view(page: ft.Page):
+def history_view(page: ft.Page, on_changed=None):
 
     # Registrar fonte Fredoka
 
@@ -1053,6 +1053,8 @@ def history_view(page: ft.Page):
             )
 
             page.update()
+            if on_changed is not None:
+                on_changed()
             celebrate_new(page, before_achievement)
 
         # ==========================
@@ -1273,6 +1275,8 @@ def history_view(page: ft.Page):
             )
 
             page.update()
+            if on_changed is not None:
+                on_changed()
 
         try:
             session_date_text = date.fromisoformat(session["study_date"]).strftime("%d/%m/%Y")

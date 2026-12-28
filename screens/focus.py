@@ -167,7 +167,7 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
                 return get_equipped_accessory()
             return get_wardrobe()["equipped_item"]
         except (sqlite3.Error, KeyError, ValueError):
-            return {"id": "original"}
+            return {"id": "none"}
 
     # Only the selected accessory, refreshed on every return from the wardrobe.
     accessory = read_accessory()
@@ -1765,9 +1765,22 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
         if phase_kind() in ("free", "focus"):
             try:
                 if recovery_id is None:
+                    pomo_meta = (
+                        dict(
+                            focus=config["focus"],
+                            short=config["short"],
+                            long=config["long"],
+                            cycles=config["cycles"],
+                            index=cycle.index,
+                            all_completed=cycle.all_completed,
+                        )
+                        if cycle is not None
+                        else None
+                    )
                     recovery_id = start_checkpoint(
                         subject_id, get_subject_name(subject_id), mode, phase=phase_kind(),
-                        limit=phase_limit(), number=cycle.current.number if cycle else None)
+                        limit=phase_limit(), number=cycle.current.number if cycle else None,
+                        pomodoro=pomo_meta)
                 else:
                     checkpoint(recovery_id, timer.elapsed(), running=True)
             except (sqlite3.Error, ValueError) as error:
@@ -2509,6 +2522,80 @@ def focus_view(page: ft.Page, on_saved=None, alerts=None, ambient=None, ads=None
     if mobile_background:
         alerts.native.refresh_session = sync_session
         page.on_app_lifecycle_state_change = handle_lifecycle
+
+    def restore_session(session_data):
+        """Restaura automaticamente uma sessão ativa reconstruída do journal durável."""
+        nonlocal mode, selected_subject, subject_id, recovery_id, active, phase_started
+        nonlocal cycle, settings_open, pending, task_id, ad_session_seconds, ad_completion_seconds
+        if not isinstance(session_data, dict) or session_data.get("action") != "resume":
+            return False
+        restored_mode = session_data.get("mode")
+        if restored_mode not in ("Livre", "Contínuo", "Pomodoro"):
+            return False
+
+        mode = restored_mode
+        subject_id = session_data.get("subject_id")
+        if subject_id and any(s["id"] == subject_id for s in subjects):
+            selected_subject = subject_id
+        elif subjects:
+            selected_subject = subjects[0]["id"]
+            subject_id = subject_id or selected_subject
+        update_subject_display()
+
+        if mode == "Pomodoro":
+            pomo = session_data.get("pomodoro") or {}
+            try:
+                cycle = PomodoroCycle(
+                    focus_minutes=int(pomo.get("focus", config["focus"])),
+                    short_minutes=int(pomo.get("short", config["short"])),
+                    long_minutes=int(pomo.get("long", config["long"])),
+                    cycles=int(pomo.get("cycles", config["cycles"])),
+                )
+                idx = int(pomo.get("index", 0))
+                if 0 <= idx < len(cycle.phases):
+                    cycle.index = idx
+                cycle.all_completed = bool(pomo.get("all_completed", True))
+            except (ValueError, TypeError):
+                cycle = PomodoroCycle(
+                    focus_minutes=config["focus"],
+                    short_minutes=config["short"],
+                    long_minutes=config["long"],
+                    cycles=config["cycles"],
+                )
+        else:
+            cycle = None
+            limit = session_data.get("limit")
+            if mode == "Contínuo" and isinstance(limit, int) and limit >= 60:
+                config["continuous"] = max(1, min(240, limit // 60))
+
+        recovery_id = session_data.get("id")
+        active = True
+        phase_started = True
+        settings_open = False
+        pending = None
+        ad_session_seconds = 0
+        ad_completion_seconds = 0
+
+        elapsed = max(0, int(session_data.get("elapsed", 0)))
+        timer.reset()
+        timer.accumulated = elapsed
+        timer.start()
+
+        set_live_progress(elapsed, True)
+        update_running(True)
+        task_id += 1
+        live.set(status_text, "value", "Sessão em andamento")
+        set_luna("studying", "A Luna está estudando com você!")
+        render()
+        if on_tick is not None:
+            try:
+                on_tick(get_focus_state(), False)
+            except Exception:
+                pass
+        page.run_task(update_timer, task_id)
+        return True
+
+    view.restore_session = restore_session
 
     def study_active():
         return active or pending is not None or recovery_id is not None

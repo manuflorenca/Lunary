@@ -55,7 +55,7 @@ def manage_data(operation, *, study_active, confirmation=''):
             for table in ('study_sessions', 'study_recovery', 'subjects', 'profile_photo', 'lunar_awards', 'lunar_profile'):
                 db.execute(f'DELETE FROM {table}')
             db.execute('UPDATE app_settings SET display_name=?, daily_goal_minutes=?, onboarding_completed=0 WHERE id=1', ('', DEFAULT_GOAL))
-            db.execute("UPDATE luna_wardrobe SET equipped='original' WHERE id=1")
+            db.execute("UPDATE luna_wardrobe SET equipped='none' WHERE id=1")
             for index, name in enumerate(SUBJECT_DEFAULTS):
                 stamp = now()
                 db.execute('INSERT INTO subjects (id,name,name_key,color,active,created_at,updated_at) VALUES (?,?,?,?,1,?,?)',

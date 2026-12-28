@@ -8,10 +8,16 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 if __package__:
-    from .prepare_play_build import ANDROID_ICONS, ANDROID_SOUNDS, inventory
+    from .prepare_play_build import (
+        ANDROID_ICONS, ANDROID_KEEP, ANDROID_RULES, ANDROID_SOUNDS,
+        SEMVER_RE, inventory, is_extension_path, project_version,
+    )
     from .profiles import identifiers, PACKAGE, PROFILES, DEMO
 else:
-    from prepare_play_build import ANDROID_ICONS, ANDROID_SOUNDS, inventory
+    from prepare_play_build import (
+        ANDROID_ICONS, ANDROID_KEEP, ANDROID_RULES, ANDROID_SOUNDS,
+        SEMVER_RE, inventory, is_extension_path, project_version,
+    )
     from profiles import identifiers, PACKAGE, PROFILES, DEMO
 
 SENSITIVE = re.compile(
@@ -96,7 +102,11 @@ def check(path, expect_ads=False, *, profile=None):
                         expected = {banner.encode(), inter.encode()} if app_id else set()
                         if ids != expected or profile.encode() not in data:
                             errors.append("Perfil ou blocos AdMob incorretos")
-        if set(approved) - ANDROID_SOUNDS - ANDROID_ICONS - {"pyproject.toml", "android-res/xml/lunary_data_extraction_rules.xml"} - found:
+        build_only = (
+            ANDROID_SOUNDS | ANDROID_ICONS | {"pyproject.toml", ANDROID_RULES, ANDROID_KEEP}
+            | {item for item in approved if is_extension_path(item)}
+        )
+        if set(approved) - build_only - found:
             errors.append("Código ou mídia obrigatória ausente")
         sdk = any(n.endswith("/play-services-ads.properties") or n == "play-services-ads.properties" for n in names)
         ump = any(n.endswith("user-messaging-platform.properties") for n in names)
@@ -114,7 +124,7 @@ def check(path, expect_ads=False, *, profile=None):
     return errors
 
 
-def check_manifest(path, profile, code):
+def check_manifest(path, profile, code, version=None):
     raw = Path(path).read_bytes()
     if len(raw) > 2 * 1024 * 1024:
         return ["Manifesto XML excede o limite permitido"]
@@ -125,13 +135,16 @@ def check_manifest(path, profile, code):
         root = ElementTree.fromstring(text)
     except ElementTree.ParseError:
         return ["Manifesto XML inválido"]
+    expected_version = str(version).strip() if version is not None else project_version()
     android = "{http://schemas.android.com/apk/res/android}"
     app = root.find("application")
     errors = []
     if root.get("package") != PACKAGE:
         errors.append("Pacote incorreto")
-    if (root.get(android+"versionName") != "0.9.0" or code <= 0 or
-            root.get(android+"versionCode") != str(code)):
+    if (not SEMVER_RE.fullmatch(expected_version)
+            or root.get(android+"versionName") != expected_version
+            or code <= 0
+            or root.get(android+"versionCode") != str(code)):
         errors.append("Versão ou versionCode incorreto")
     if app is None:
         return errors + ["application ausente"]
@@ -158,11 +171,14 @@ if __name__ == "__main__":
     parser.add_argument("--expect-ads", action="store_true")
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--code", type=int, required=True)
+    parser.add_argument("--version", default=None, help="Versão esperada (padrão: pyproject.toml)")
     args = parser.parse_args()
     profile = args.profile or ("test" if args.expect_ads else "dev")
     if args.expect_ads and profile == "dev":
         parser.error("Perfil incompatível")
-    errors = check(args.package, profile=profile) + check_manifest(args.manifest, profile, args.code)
+    errors = check(args.package, profile=profile) + check_manifest(
+        args.manifest, profile, args.code, version=args.version
+    )
     for finding in errors:
         print(finding)
     if not errors:

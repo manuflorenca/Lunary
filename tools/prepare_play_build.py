@@ -18,6 +18,11 @@ CODE_DIRS = {"components", "screens", "services", "styles"}
 MEDIA = {".png", ".ico", ".webp", ".ogg", ".wav", ".ttf"}
 LICENSE = "assets/fonts/Fredoka-OFL.txt"
 ANDROID_RULES = "android-res/xml/lunary_data_extraction_rules.xml"
+ANDROID_KEEP = "android-res/raw/keep.xml"
+EXTENSION_PREFIX = "packages/lunary-alarm/"
+EXTENSION_SUFFIXES = {".py", ".toml", ".yaml", ".dart", ".gradle", ".xml", ".java"}
+TEXT_SUFFIXES = {".py", ".toml", ".xml", ".txt", ".yaml", ".dart", ".gradle", ".java"}
+SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 
 ANDROID_SOUNDS = {"android-res/raw/lunary_focus.ogg", "android-res/raw/lunary_break.ogg"}
@@ -28,6 +33,19 @@ ANDROID_ICONS = {
     "android-res/drawable-xxhdpi/ic_lunary_notification.png",
     "android-res/drawable-xxxhdpi/ic_lunary_notification.png",
 }
+
+
+def is_extension_path(path):
+    name = path.as_posix() if isinstance(path, Path) else str(path)
+    return name.startswith(EXTENSION_PREFIX) and Path(name).suffix in EXTENSION_SUFFIXES
+
+
+def project_version(root=ROOT):
+    data = tomllib.loads((Path(root) / "pyproject.toml").read_text(encoding="utf8"))
+    version = str(data.get("project", {}).get("version", "")).strip()
+    if not SEMVER_RE.fullmatch(version):
+        raise ValueError(f"Versão inválida no pyproject.toml: {version!r}")
+    return version
 
 
 def allowed_path(path):
@@ -45,13 +63,14 @@ def inventory():
     return json.loads((ROOT / "tools/play_files.json").read_text(encoding="utf8"))
 
 
-def stage(root, destination, profile="dev"):
+def stage(root, destination, profile="dev", *, expected_version=None):
     app_id, banner, interstitial = identifiers(profile)
     if destination.exists():
         raise ValueError("Use uma pasta de destino nova.")
     approved = inventory()
     selected = [Path(name) for name in approved]
-    if any(not allowed_path(p) and p.as_posix() not in ANDROID_SOUNDS | ANDROID_ICONS | {ANDROID_RULES} or
+    android_extra = ANDROID_SOUNDS | ANDROID_ICONS | {ANDROID_RULES, ANDROID_KEEP}
+    if any(not allowed_path(p) and p.as_posix() not in android_extra and not is_extension_path(p) or
            p.is_absolute() or ".." in p.parts for p in selected):
         raise ValueError("Lista de arquivos inválida")
     if not APP_FILES <= {path.as_posix() for path in selected}:
@@ -84,7 +103,7 @@ def stage(root, destination, profile="dev"):
 
             digest = approved[path.as_posix()]
             data = source.read_bytes()
-            if path.suffix in (".py", ".toml", ".xml", ".txt"):
+            if path.suffix in TEXT_SUFFIXES:
                 data = data.replace(b"\r\n", b"\n")
             if digest and hashlib.sha256(data).hexdigest() != digest:
                 raise ValueError(f"Arquivo alterado sem revisão: {path}")
@@ -93,8 +112,12 @@ def stage(root, destination, profile="dev"):
             target.write_bytes(data)
         config = app / "pyproject.toml"
         text = config.read_text(encoding="utf8")
-        if tomllib.loads(text)["project"]["version"] != "0.9.0":
+        actual_version = str(tomllib.loads(text).get("project", {}).get("version", "")).strip()
+        if not SEMVER_RE.fullmatch(actual_version):
             raise ValueError("Versão inesperada")
+        if expected_version is not None:
+            if not SEMVER_RE.fullmatch(str(expected_version).strip()) or actual_version != str(expected_version).strip():
+                raise ValueError("Versão inesperada")
         if app_id:
             text = text.replace("dependencies = [", 'dependencies = [\n    "flet-ads==1.1.4",')
             text += f'\n[tool.flet.android.meta_data]\n"com.google.android.gms.ads.APPLICATION_ID" = "{app_id}"\n'
@@ -122,5 +145,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--profile", choices=PROFILES, default="dev")
+    parser.add_argument("--version", default=None, help="Versão semântica esperada no pyproject.toml (ex.: 0.9.2)")
     args = parser.parse_args()
-    stage(ROOT, args.destination.resolve(), args.profile)
+    stage(ROOT, args.destination.resolve(), args.profile, expected_version=args.version)

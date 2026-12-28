@@ -1,0 +1,20 @@
+name: lunary_alarm
+description: Native Android alarm engine for Lunary using AlarmManager and MediaPlayer USAGE_ALARM.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: ">=3.38.1"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flet: any
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.manuflorenca.lunary_alarm
+        pluginClass: LunaryAlarmPlugin

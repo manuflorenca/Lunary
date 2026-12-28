@@ -77,7 +77,7 @@ class SecurityDatabaseTests(unittest.TestCase):
         s = settings.get_settings()
         self.assertEqual(s["daily_goal_minutes"], settings.DEFAULT_GOAL)
         w = wardrobe.get_wardrobe()
-        self.assertEqual(w["equipped"], "original")
+        self.assertEqual(w["equipped"], "none")
         u = universe.get_universe()
         self.assertIn("badges", u)
 

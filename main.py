@@ -25,7 +25,7 @@ from services.subjects import init_subjects
 from services.wardrobe import init_wardrobe
 from services.preferences import init_preferences
 from services.history import ensure_history_schema
-from services.recovery import init_recovery, recover_interrupted, confirm_review
+from services.recovery import init_recovery, recover_interrupted, confirm_review, resume_review
 from services.timer import StudyTimer
 from datetime import datetime
 from services.backup import apply_pending_restore, restore_incomplete, restore_from_interface
@@ -102,10 +102,32 @@ def menu_card(*args, **kwargs):
     return _card(*args, **kwargs)
 
 
-async def review_interruption(page, item):
-    """Wait before starting a new timer or applying a pending database restore."""
+def parse_recovery_duration(hours_text, minutes_text, seconds_text, max_seconds):
+    """Valida entrada numérica separada de horas, minutos e segundos para recuperação manual."""
+    raw_h = (hours_text or "").strip()
+    raw_m = (minutes_text or "").strip()
+    raw_s = (seconds_text or "").strip()
+    for part in (raw_h, raw_m, raw_s):
+        if part and (not part.isascii() or not part.isdecimal()):
+            raise ValueError("digits")
+    hours = int(raw_h) if raw_h else 0
+    minutes = int(raw_m) if raw_m else 0
+    seconds = int(raw_s) if raw_s else 0
+    if hours < 0 or not 0 <= minutes < 60 or not 0 <= seconds < 60:
+        raise ValueError("range")
+    total = hours * 3600 + minutes * 60 + seconds
+    if total > max_seconds:
+        raise ValueError("limit")
+    return total
+
+
+async def review_interruption(page, item, *, allow_continue=False):
+    """Janela excepcional, acolhedora e responsiva quando não há continuidade monotônica confiável."""
     done = asyncio.Event()
+    result_holder = {"resumed": None}
     english = i18n.LANGUAGE == "en"
+    from types import SimpleNamespace as _NS
+    palette = secondary_colors(page if hasattr(page, "theme_mode") else _NS(theme_mode=ft.ThemeMode.LIGHT))
 
     def label(pt, en):
         return en if english else pt
@@ -116,55 +138,243 @@ async def review_interruption(page, item):
     except (ValueError, TypeError, OverflowError, OSError):
         stamp = "--"
     safe = fmt(item["safe"])
-    extra = fmt(item["extra"])
-    phase = f" · {tr('Foco')} {item['number']}" if item["number"] else ""
-    error = ft.Text("")
-    field = ft.TextField(value="00:00:00", label=label("Adicionar (hh:mm:ss)", "Add (hh:mm:ss)"),
-                         visible=bool(item["extra"]))
+    max_extra = max(0, int(item.get("extra") or 0))
+    extra_text = fmt(max_extra)
+    phase = f" · {tr('Foco')} {item['number']}" if item.get("number") else ""
+    error = ft.Text("", size=12, color=palette.ERROR, visible=False)
 
-    async def save(event):
+    num_filter = ft.NumbersOnlyInputFilter() if hasattr(ft, "NumbersOnlyInputFilter") else None
+    kb_number = ft.KeyboardType.NUMBER if hasattr(ft, "KeyboardType") else None
+    max_hours_digits = max(2, len(str(max_extra // 3600)))
+
+    def num_box(caption, max_len):
+        kwargs = dict(
+            value="00",
+            label=caption,
+            text_align=ft.TextAlign.CENTER,
+            max_length=max_len,
+            dense=True,
+            expand=True,
+        )
+        if kb_number is not None:
+            kwargs["keyboard_type"] = kb_number
+        if num_filter is not None:
+            kwargs["input_filter"] = num_filter
+        return ft.TextField(**kwargs)
+
+    hours_field = num_box(label("Horas", "Hours"), max_hours_digits)
+    minutes_field = num_box(label("Min", "Min"), 2)
+    seconds_field = num_box(label("Seg", "Sec"), 2)
+
+    duration_row = ft.Row(
+        spacing=8,
+        visible=bool(max_extra),
+        controls=[
+            hours_field,
+            ft.Text(":", size=18, weight=ft.FontWeight.BOLD, color=palette.TEXT_PRIMARY),
+            minutes_field,
+            ft.Text(":", size=18, weight=ft.FontWeight.BOLD, color=palette.TEXT_PRIMARY),
+            seconds_field,
+        ],
+    )
+
+    def _validate():
+        if not max_extra:
+            return 0
+        try:
+            return parse_recovery_duration(
+                hours_field.value, minutes_field.value, seconds_field.value, max_extra
+            )
+        except ValueError as exc:
+            code = str(exc)
+            if code == "range":
+                error.value = label(
+                    "Minutos e segundos devem ficar entre 00 e 59.",
+                    "Minutes and seconds must be between 00 and 59.",
+                )
+            elif code == "limit":
+                error.value = label(
+                    f"O tempo adicional não pode passar de {extra_text}.",
+                    f"Additional time cannot exceed {extra_text}.",
+                )
+            else:
+                error.value = label(
+                    "Digite apenas números válidos para horas, minutos e segundos.",
+                    "Enter valid numbers only for hours, minutes, and seconds.",
+                )
+            error.visible = True
+            try:
+                page.update()
+            except RuntimeError:
+                pass
+            return None
+
+    async def save_only_safe(event):
         if done.is_set():
             return
         try:
-            hours, minutes, seconds = map(int, (field.value or "").strip().split(":"))
-            if hours < 0 or not 0 <= minutes < 60 or not 0 <= seconds < 60:
-                raise ValueError
-            amount = hours * 3600 + minutes * 60 + seconds
-            if amount > item["extra"]:
-                raise ValueError
-        except ValueError:
-            error.value = label("Use hh:mm:ss, até ", "Use hh:mm:ss, up to ") + extra
-            page.update()
-            return
-        try:
-            confirm_review(item["id"], amount)
+            confirm_review(item["id"], 0)
         except (sqlite3.Error, ValueError):
             error.value = label("Falha ao salvar. Tente novamente.", "Save failed. Try again.")
+            error.visible = True
             page.update()
             return
         page.pop_dialog()
         done.set()
 
-    note = (label("Relógio alterado ou aparelho reiniciado. Confira o histórico e registre manualmente o que faltar.",
-                  "Clock changed or device restarted. Check history and manually log any missing time.")
-            if item["changed"] else
-            label("Tempo adicional possível, sem confirmação de estudo: ",
-                  "Possible extra time, not confirmed study: ") + extra)
-    if item["legacy"]:
-        note = label("Versão anterior sem estado de pausa. Confira o histórico e registre manualmente o que faltar.",
-                     "Previous version without pause state. Check history and manually log any missing time.")
-    page.show_dialog(ft.AlertDialog(
-        modal=True, scrollable=True,
-        title=ft.Text(label("Revisar estudo interrompido", "Review interrupted study")),
-        content=ft.Column(tight=True, controls=[
-            ft.Text(f"{item['subject']} · {tr(item['mode'])}{phase}"),
-            ft.Text(label("Tempo protegido", "Saved time") + f" · {safe} ({stamp})"),
-            ft.Text(note), field,
-            ft.Text(label("Confirme apenas o que estudou. Zero salva só o tempo protegido e encerra a sessão.",
-                          "Confirm only time studied. Zero saves only the protected time and ends the session.")),
-            error]),
-        actions=[ft.TextButton(label("Confirmar e encerrar", "Confirm and finish"), on_click=save)]))
+    async def save_with_extra(event):
+        if done.is_set():
+            return
+        amount = _validate()
+        if amount is None:
+            return
+        try:
+            confirm_review(item["id"], amount)
+        except (sqlite3.Error, ValueError):
+            error.value = label("Falha ao salvar. Tente novamente.", "Save failed. Try again.")
+            error.visible = True
+            page.update()
+            return
+        page.pop_dialog()
+        done.set()
+
+    async def continue_session(event):
+        if done.is_set():
+            return
+        amount = _validate()
+        if amount is None:
+            return
+        try:
+            resumed = resume_review(item["id"], amount)
+        except (sqlite3.Error, ValueError):
+            error.value = label("Falha ao retomar. Tente novamente.", "Could not resume. Try again.")
+            error.visible = True
+            page.update()
+            return
+        result_holder["resumed"] = resumed
+        page.pop_dialog()
+        done.set()
+
+    if item.get("legacy"):
+        reason_text = label(
+            "Esta sessão veio de uma versão anterior. O tempo já salvo está protegido.",
+            "This session came from a previous version. Your saved time is protected.",
+        )
+    elif item.get("changed"):
+        reason_text = label(
+            "O aparelho foi reiniciado ou o relógio mudou durante o estudo. O tempo já salvo está protegido; se faltar algo, você pode registrar depois no Histórico.",
+            "The device restarted or the clock changed during study. Your saved time is protected; you can log any missing time later in History.",
+        )
+    else:
+        reason_text = label(
+            "Seu estudo foi interrompido inesperadamente. Já salvamos o tempo confirmado. Caso tenha continuado estudando, você pode adicionar o tempo restante abaixo.",
+            "Your study was interrupted unexpectedly. We already saved your confirmed time. If you kept studying, you can add the remaining time below.",
+        )
+
+    info_box = ft.Container(
+        bgcolor=palette.SECONDARY,
+        border_radius=14,
+        padding=12,
+        content=ft.Column(
+            spacing=6,
+            tight=True,
+            controls=[
+                ft.Text(
+                    f"{item['subject']} · {tr(item['mode'])}{phase}",
+                    size=14,
+                    weight=ft.FontWeight.BOLD,
+                    color=palette.TEXT_PRIMARY,
+                ),
+                ft.Row(
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    controls=[
+                        ft.Text(label("Tempo já salvo", "Saved time"), size=12, color=palette.TEXT_SECONDARY),
+                        ft.Text(f"{safe} ({stamp})", size=12, weight=ft.FontWeight.BOLD, color=palette.PRIMARY),
+                    ],
+                ),
+                *(
+                    [
+                        ft.Row(
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            controls=[
+                                ft.Text(label("Tempo adicional máximo", "Maximum extra time"), size=12, color=palette.TEXT_SECONDARY),
+                                ft.Text(extra_text, size=12, weight=ft.FontWeight.BOLD, color=palette.TEXT_PRIMARY),
+                            ],
+                        )
+                    ]
+                    if max_extra
+                    else []
+                ),
+            ],
+        ),
+    )
+
+    body_controls = [
+        ft.Text(reason_text, size=13, color=palette.TEXT_SECONDARY),
+        info_box,
+    ]
+    if max_extra:
+        body_controls.extend([
+            ft.Text(
+                label("Adicionar tempo estudado (HH:MM:SS)", "Add time studied (HH:MM:SS)"),
+                size=12,
+                weight=ft.FontWeight.W_600,
+                color=palette.TEXT_PRIMARY,
+            ),
+            duration_row,
+        ])
+    body_controls.append(error)
+
+    can_continue = (
+        allow_continue
+        and not item.get("legacy")
+        and (item.get("limit") is None or item["safe"] < item["limit"])
+    )
+    actions = []
+    if max_extra:
+        actions.append(ft.TextButton(
+            label("Salvar só o tempo salvo", "Save protected time only"),
+            on_click=save_only_safe,
+        ))
+    if can_continue:
+        actions.append(ft.TextButton(
+            label("Continuar estudando", "Continue studying"),
+            on_click=continue_session,
+        ))
+    actions.append(ft.TextButton(
+        label("Confirmar e salvar", "Confirm and save") if max_extra else label("Salvar tempo protegido", "Save protected time"),
+        on_click=save_with_extra,
+    ))
+
+    dialog = ft.AlertDialog(
+        modal=True,
+        scrollable=True,
+        bgcolor=palette.WHITE,
+        title=ft.Text(
+            label("Vamos recuperar seu estudo?", "Recover your study session?"),
+            size=19,
+            weight=ft.FontWeight.BOLD,
+            color=palette.TEXT_PRIMARY,
+        ),
+        content=ft.Container(
+            width=320,
+            content=ft.Column(
+                tight=True,
+                spacing=10,
+                scroll=ft.ScrollMode.AUTO,
+                controls=body_controls,
+            ),
+        ),
+        actions=actions,
+        actions_alignment=ft.MainAxisAlignment.END,
+    )
+    dialog.hours_field = hours_field
+    dialog.minutes_field = minutes_field
+    dialog.seconds_field = seconds_field
+    dialog.error_text = error
+    page.show_dialog(dialog)
     await done.wait()
+    return result_holder["resumed"]
 
 
 async def main(page: ft.Page):
@@ -216,11 +426,15 @@ async def main(page: ft.Page):
 
     # Recover before restoring so the pre-restore safety copy contains the study.
     reviews = []
+    auto_resumed = []
     recovered_count = 0
     recovery_error = False
     try:
         init_recovery()
-        recovered_count = recover_interrupted(reviews)
+        try:
+            recovered_count = recover_interrupted(reviews, auto_resume=auto_resumed)
+        except TypeError:
+            recovered_count = recover_interrupted(reviews)
     except (sqlite3.Error, ValueError, TypeError, KeyError) as error:
         print("Lunary (recuperação):", error)
         recovery_error = True
@@ -233,8 +447,12 @@ async def main(page: ft.Page):
             alerts.native.request_study_notification(running=False)
         i18n.LANGUAGE = i18n.saved_language()
         for item in reviews:
-            await review_interruption(page, item)
-    restore_message = None if recovery_error else apply_pending_restore()
+            chosen = await review_interruption(page, item, allow_continue=True)
+            if isinstance(chosen, dict):
+                auto_resumed.append(chosen)
+    active_resume = next((item for item in auto_resumed if item.get("action") == "resume"), None)
+    auto_completed = any(item.get("action") == "completed" for item in auto_resumed)
+    restore_message = None if (recovery_error or active_resume is not None) else apply_pending_restore()
 
     if restore_incomplete():
         page.controls.clear()
@@ -265,6 +483,11 @@ async def main(page: ft.Page):
         nonlocal statistics_period
         statistics_period = period
 
+    def refresh_daily_reminders():
+        fn = getattr(alerts.native, "request_refresh_daily", None)
+        if fn is not None:
+            fn()
+
     # Atualiza os dados sem recriar o cronômetro em andamento.
     def refresh_study_data():
         if current_index in [0, 2, 3]:
@@ -276,6 +499,7 @@ async def main(page: ft.Page):
             elif profile_section == "wardrobe":
                 content.content = wardrobe_view(page, on_back=back_to_profile)
                 page.update()
+        refresh_daily_reminders()
 
     home_update = None
 
@@ -313,7 +537,14 @@ async def main(page: ft.Page):
         nonlocal profile_section
         profile_section = "goals"
         apply_appearance(page, navbar, dark_enabled)
-        content.content = goals_view(page, on_back=back_to_profile)
+        try:
+            content.content = goals_view(
+                page,
+                on_back=back_to_profile,
+                on_saved=refresh_daily_reminders,
+            )
+        except TypeError:
+            content.content = goals_view(page, on_back=back_to_profile)
         page.update()
 
     async def open_achievements(e):
@@ -510,7 +741,10 @@ async def main(page: ft.Page):
             content.content = statistics_view(page, period=statistics_period,
                                               on_period_change=set_statistics_period)
         elif index == 3:
-            content.content = history_view(page)
+            try:
+                content.content = history_view(page, on_changed=refresh_daily_reminders)
+            except TypeError:
+                content.content = history_view(page)
         elif index == 4:
             profile = profile_view(page, on_subjects=open_subjects, on_goals=open_goals)
             profile.controls.insert(-1, menu_card(
@@ -665,14 +899,26 @@ async def main(page: ft.Page):
         )
 
         page.update()
+        restored_live = False
+        if active_resume is not None:
+            restore_fn = getattr(focus_screen, "restore_session", None)
+            if restore_fn is not None:
+                restored_live = bool(restore_fn(active_resume))
         # Solicita permissão apenas depois de mostrar a interface principal.
         if alerts.native.supported:
-            alerts.native.request_phase()
-            alerts.native.request_study_notification(running=False)
+            if not restored_live:
+                alerts.native.request_phase()
+                alerts.native.request_study_notification(running=False)
+            if auto_completed:
+                refresh_daily_reminders()
             page.run_task(configure_default_reminder)
 
         if study_ads.supported:
             page.run_task(study_ads.refresh_consent_info)
+        if restored_live:
+            page.show_dialog(ft.SnackBar(content=ft.Text(tr(
+                "Seu estudo foi restaurado com sucesso."
+            )), bgcolor=colors.PRIMARY))
 
     if is_onboarding_completed():
         show_app()
@@ -684,7 +930,11 @@ async def main(page: ft.Page):
         page.show_dialog(ft.SnackBar(content=ft.Text(tr(
             "Não foi possível recuperar o estudo anterior. Reinicie o Lunary para tentar novamente."
         )), bgcolor=colors.PRIMARY))
-    elif recovered_count and not restore_message:
+    elif auto_completed and not restore_message:
+        page.show_dialog(ft.SnackBar(content=ft.Text(tr(
+            "Sessão concluída em segundo plano e salva no Histórico! ♡"
+        )), bgcolor=colors.PRIMARY))
+    elif recovered_count and not restore_message and active_resume is None:
         page.show_dialog(ft.SnackBar(content=ft.Text(tr(
             "Estudo recuperado! Confira o tempo salvo no Histórico."
         )), bgcolor=colors.PRIMARY))

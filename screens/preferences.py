@@ -228,6 +228,95 @@ def preferences_view(
     def android_alert_card():
         native = alerts.native
         status = ft.Text("", size=12, color=colors.TEXT_SECONDARY)
+        diag_column = ft.Column(spacing=6, visible=False)
+
+        def diag_line(label, value, ok=True):
+            tone = colors.SUCCESS if ok is True else (colors.ERROR if ok is False else colors.TEXT_SECONDARY)
+            return ft.Row(
+                alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                controls=[
+                    ft.Text(tr(label), size=12, color=colors.TEXT_SECONDARY),
+                    ft.Text(value, size=12, weight=ft.FontWeight.W_600, color=tone),
+                ],
+            )
+
+        async def load_diagnostics(e=None):
+            try:
+                info = await native.get_alarm_diagnostics()
+                rows = []
+                notif_ok = info.get("notifications_enabled")
+                rows.append(diag_line(
+                    "Notificações",
+                    tr("Ativadas" if notif_ok else ("Desativadas" if notif_ok is False else "Indisponível")),
+                    notif_ok,
+                ))
+                exact_ok = info.get("exact_alarms_allowed")
+                rows.append(diag_line(
+                    "Alarmes exatos",
+                    tr("Permitidos" if exact_ok else ("Restritos" if exact_ok is False else "Indisponível")),
+                    exact_ok,
+                ))
+                ch_blocked = info.get("alarm_channel_blocked")
+                ch_muted = info.get("alarm_channel_muted") and not info.get("native_engine")
+                ch_ok = None if ch_blocked is None else (not ch_blocked and not ch_muted)
+                ch_text = (
+                    "Bloqueado" if ch_blocked
+                    else ("Silenciado" if ch_muted
+                          else ("Ativo" if ch_ok else "Indisponível"))
+                )
+                rows.append(diag_line("Canal de alarmes", tr(ch_text), ch_ok))
+
+                vol = info.get("alarm_volume")
+                max_vol = info.get("alarm_max_volume")
+                if vol is not None and max_vol:
+                    pct = round((vol / max_vol) * 100)
+                    rows.append(diag_line(
+                        "Volume de alarmes",
+                        tr("Zerado") if vol == 0 else f"{pct}%",
+                        vol > 0,
+                    ))
+                else:
+                    rows.append(diag_line("Volume de alarmes", tr("Indisponível"), None))
+
+                if info.get("dnd_blocks_alarms"):
+                    rows.append(diag_line("Não Perturbe", tr("Bloqueia alarmes"), False))
+
+                batt = info.get("ignoring_battery_optimizations")
+                if batt is not None:
+                    rows.append(diag_line(
+                        "Bateria em segundo plano",
+                        tr("Sem restrição" if batt else "Otimizado"),
+                        True if batt else None,
+                    ))
+                else:
+                    rows.append(diag_line("Bateria em segundo plano", tr("Indisponível"), None))
+
+                diag_column.controls = [
+                    ft.Container(
+                        bgcolor=colors.SECONDARY,
+                        border_radius=12,
+                        padding=10,
+                        content=ft.Column(spacing=5, controls=rows),
+                    )
+                ]
+                diag_column.visible = True
+                issues = info.get("issues") or []
+                status.value = (
+                    " ".join(tr(item) for item in issues)
+                    if issues
+                    else tr("Configurações verificáveis prontas para alarmes.")
+                )
+                status.color = colors.ERROR if any(
+                    flag for flag in (notif_ok is False, exact_ok is False, ch_blocked is True,
+                                      vol == 0, info.get("dnd_blocks_alarms"))
+                ) else colors.SUCCESS
+            except Exception:
+                status.value = tr("Confira as permissões nas configurações do Android.")
+                status.color = colors.TEXT_SECONDARY
+            try:
+                page.update()
+            except RuntimeError:
+                pass
 
         async def exact(e):
             try:
@@ -239,23 +328,51 @@ def preferences_view(
                 issue = await native.channel_issue()
                 if issue:
                     status.value += " " + tr(issue)
+                await load_diagnostics()
+                return
             except Exception:
                 status.value = tr("Confira as permissões nas configurações do Android.")
-            page.update()
+            try:
+                page.update()
+            except RuntimeError:
+                pass
 
         async def settings(e):
             try:
-                await native.client.open_settings()
+                await native.open_notification_settings()
             except Exception:
                 status.value = tr("Confira as permissões nas configurações do Android.")
-                page.update()
+                try:
+                    page.update()
+                except RuntimeError:
+                    pass
+
+        async def battery(e):
+            try:
+                await native.open_battery_settings()
+            except Exception:
+                status.value = tr("Confira as configurações de bateria do Android.")
+                try:
+                    page.update()
+                except RuntimeError:
+                    pass
 
         return card([
             ft.Text(tr("Alarmes e lembretes"), weight=ft.FontWeight.BOLD, color=colors.TEXT_PRIMARY),
-            ft.Text(tr("Permita alarmes exatos para reduzir atrasos com a tela bloqueada. Confira também os canais de som e a economia de bateria."),
+            ft.Text(tr("Permita alarmes exatos para reduzir atrasos com a tela bloqueada. Confira também o volume de alarmes, os canais de notificação e a economia de bateria."),
                     size=13, color=colors.TEXT_SECONDARY),
+            diag_column,
+            ft.TextButton(tr("Diagnóstico de alarmes"), on_click=load_diagnostics),
             ft.TextButton(tr("Verificar alarmes exatos"), on_click=exact),
-            ft.TextButton(tr("Notificações do Android"), on_click=settings), status])
+            ft.TextButton(tr("Notificações do Android"), on_click=settings),
+            ft.TextButton(tr("Bateria em segundo plano"), on_click=battery),
+            status,
+            ft.Text(
+                tr("Restrições exclusivas de alguns fabricantes (como suspensão profunda ou início automático) não podem ser consultadas pelo aplicativo e dependem das configurações do aparelho."),
+                size=11,
+                color=colors.TEXT_SECONDARY,
+            ),
+        ])
 
     def reminder_card():
         native = alerts.native
@@ -350,8 +467,8 @@ def preferences_view(
                     spacing=4, controls=[clock_label, clock_button])),
             save_button, cancel_button, feedback,
             ft.Text(tr('Receba um convite gentil da Luna no horário escolhido. '
-                    'O humor muda as mensagens. Os próximos 30 dias são programados '
-                    'e renovados ao abrir o app. O Android pode atrasar a entrega.'),
+                    'Ao cumprir 100% da meta diária, os lembretes restantes do dia '
+                    'são cancelados automaticamente e retomam no dia seguinte.'),
                     color=colors.TEXT_SECONDARY, size=12),
         ])
 

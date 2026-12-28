@@ -48,21 +48,25 @@ class Profiles(unittest.TestCase):
 
     @patch.dict(os.environ, FIXTURE)
     def test_manifests(self):
+        from tools.prepare_play_build import project_version
+        ver = project_version()
         path = self.tmp / "AndroidManifest.xml"
         for profile in ("dev", "test", "production"):
             app = identifiers(profile)[0]
             permission = f'<uses-permission a:name="{AD_ID}"/>' if app else ""
             meta = f'<meta-data a:name="{APP_KEY}" a:value="{app}"/>' if app else ""
             xml = f'''<manifest xmlns:a="http://schemas.android.com/apk/res/android"
-            package="{PACKAGE}" a:versionName="0.9.0" a:versionCode="91">
+            package="{PACKAGE}" a:versionName="{ver}" a:versionCode="91">
             {permission}<application a:allowBackup="false" a:fullBackupContent="false"
             a:debuggable="false" a:dataExtractionRules="@xml/lunary_data_extraction_rules">
             {meta}</application></manifest>'''
             path.write_text(xml)
             self.assertFalse(check_manifest(path, profile, 91))
+            self.assertFalse(check_manifest(path, profile, 91, version=ver))
+            self.assertTrue(check_manifest(path, profile, 91, version="0.9.99"))
             self.assertTrue(check_manifest(path, profile, 92))
             self.assertTrue(check_manifest(path, "production" if profile != "production" else "dev", 91))
-            for original in [PACKAGE, "0.9.0", "allowBackup", "dataExtractionRules",
+            for original in [PACKAGE, ver, "allowBackup", "dataExtractionRules",
                              'debuggable="false"', *([app, AD_ID] if app else [])]:
                 path.write_text(xml.replace(original, 'debuggable="true"' if original.startswith("debug") else "bad"))
                 self.assertTrue(check_manifest(path, profile, 91), original)
@@ -73,7 +77,8 @@ class Profiles(unittest.TestCase):
             folder = self.tmp / profile
             stage(ROOT, folder, profile)
             sources = {p.relative_to(folder).as_posix(): p.read_bytes()
-                       for p in folder.rglob("*") if p.is_file() and "android-res" not in p.parts}
+                       for p in folder.rglob("*")
+                       if p.is_file() and "android-res" not in p.parts and "packages" not in p.parts}
             for suffix, prefix in ((".apk", ""), (".aab", "base/")):
                 path = self.tmp / ("package" + suffix)
                 deps = {}

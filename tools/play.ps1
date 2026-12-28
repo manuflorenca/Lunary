@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory)][ValidateSet("dev","test","production")][string]$Mode,
     [Parameter(Mandatory)][ValidateRange(1,2100000000)][int]$Code,
+    [string]$Version = "",
     [string]$Bundletool = $env:BUNDLETOOL,
     [string]$Apkanalyzer = "apkanalyzer"
 )
@@ -9,6 +10,12 @@ param(
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 $root = (Resolve-Path "$PSScriptRoot/..").Path
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $Version = (python -c "from tools.prepare_play_build import project_version; print(project_version())").Trim()
+}
+if ($Version -notmatch '^\d+\.\d+\.\d+$') {
+    throw "Versao invalida: $Version"
+}
 $work = Join-Path ([IO.Path]::GetTempPath()) ("lunary-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
 $stage = Join-Path $work "lunary"
@@ -21,14 +28,14 @@ function Inspect-Package([string]$File) {
     } else {
         & $Apkanalyzer manifest print $File > $xml
     }
-    python "$root/tools/check_play_bundle.py" $File --manifest $xml --profile $Mode --code $Code
+    python "$root/tools/check_play_bundle.py" $File --manifest $xml --profile $Mode --code $Code --version $Version
     Get-FileHash -Algorithm SHA256 $File | Format-List | Tee-Object -FilePath "$File.sha256"
 }
 Push-Location $root
 try {
     $env:FLET_APP_STORAGE_DATA = Join-Path $work "fake-data"
     python -m unittest discover -s tests
-    python tools/prepare_play_build.py $stage --profile $Mode
+    python tools/prepare_play_build.py $stage --profile $Mode --version $Version
     $target = "apk"
     if ($Mode -eq "production") {
         $target = "aab"
@@ -36,8 +43,8 @@ try {
         $Bundletool = (Resolve-Path $Bundletool).Path
     }
     Set-Location $stage
-    Write-Host "Diretorio de trabalho $work"
-    flet build $target --build-number $Code --build-version 0.9.0 --bundle-id com.manuflorenca.lunary -o "$work/out"
+    Write-Host "Diretorio de trabalho $work (versao $Version, build $Code)"
+    flet build $target --build-number $Code --build-version $Version --bundle-id com.manuflorenca.lunary -o "$work/out"
     $files = @(Get-ChildItem "$work/out" -File -Recurse -Filter "*.$target")
     if ($files.Count -ne 1) { throw "Saida inesperada" }
     $file = $files[0].FullName

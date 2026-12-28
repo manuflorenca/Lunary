@@ -10,7 +10,7 @@ def animated_luna(size=220, accessory=None):
             accessory = get_equipped_accessory()
         except Exception as exc:
             print("Luna (acessório):", exc)
-            accessory = {"id": "original"}
+            accessory = {"id": "none"}
     return ft.Image(
         src=dressed_src("luna/luna_idle.webp", accessory),
         width=size,

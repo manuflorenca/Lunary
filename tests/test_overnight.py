@@ -178,13 +178,13 @@ class Overnight(unittest.IsolatedAsyncioTestCase):
         if task.done():
             await task
         dialog = page.show_dialog.call_args.args[0]
-        field = dialog.content.controls[3]
-        self.assertEqual(field.value, '00:00:00')
-        field.value = '01:00:00'
-        await dialog.actions[0].on_click(None)
+        self.assertEqual((dialog.hours_field.value, dialog.minutes_field.value, dialog.seconds_field.value), ('00', '00', '00'))
+        dialog.hours_field.value = '01'
+        await dialog.actions[-1].on_click(None)
         self.assertEqual(self.review(), [item])
-        field.value = '00:01:00'
-        await dialog.actions[0].on_click(None)
+        dialog.hours_field.value = '00'
+        dialog.minutes_field.value = '01'
+        await dialog.actions[-1].on_click(None)
         await task
         self.assertEqual(database.get_total_duration(), 60)
 
