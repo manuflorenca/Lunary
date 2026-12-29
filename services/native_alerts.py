@@ -59,6 +59,8 @@ class NativeAlerts:
         self._study_lock = asyncio.Lock()
         self._study_revision = 0
         self._study_permission_asked = False
+        self._pending_open_focus = False
+        self._skip_initial_cleanup = False
         self._planned = {}
         self._legacy_cancelled = False
         if self.supported:
@@ -81,14 +83,48 @@ class NativeAlerts:
         details = " ".join(f"{k}={v}" for k, v in fields.items())
         print(f"[LunaryAlarm] {event} {details}".strip())
 
+    def consume_pending_open_focus(self):
+        pending = getattr(self, "_pending_open_focus", False)
+        self._pending_open_focus = False
+        return bool(pending)
+
+    async def sync_boot_count(self):
+        """Sincroniza Settings.Global.BOOT_COUNT nativo para services.recovery (quando disponível)."""
+        native_alarm = getattr(self, "native_alarm", None)
+        if not self.supported or native_alarm is None:
+            return None
+        try:
+            raw = await asyncio.wait_for(native_alarm.get_diagnostics(), timeout=1.5)
+            if isinstance(raw, dict):
+                bc = raw.get("boot_count")
+                if isinstance(bc, int) and not isinstance(bc, bool) and bc >= 0:
+                    from services.recovery import set_boot_count
+                    set_boot_count(bc)
+                    return bc
+        except Exception:
+            pass
+        return None
+
     async def _tap(self, event):
-        if event.id == BACKGROUND_PHASE_ID and self._armed_deadline and (
+        from services.diagnostics import record_event
+        nid = getattr(event, "id", None)
+        record_event("notification_tap", nid=nid)
+        if nid == BACKGROUND_PHASE_ID and self._armed_deadline and (
                 datetime.now().astimezone() >= self._armed_deadline):
             self._completed_revision = self._phase_revision
-        if event.id in (BACKGROUND_PHASE_ID, PHASE_ID) and self.on_stop_alarm:
+        if nid in (BACKGROUND_PHASE_ID, PHASE_ID) and self.on_stop_alarm:
             self.on_stop_alarm()
-        if event.id in (STUDY_NOTIFICATION_ID, BACKGROUND_PHASE_ID, PHASE_ID) and self.open_focus:
-            self.open_focus()
+        if nid in (STUDY_NOTIFICATION_ID, BACKGROUND_PHASE_ID, PHASE_ID):
+            opened = False
+            if self.open_focus:
+                try:
+                    result = self.open_focus()
+                    opened = True if result is None else bool(result)
+                except Exception as exc:
+                    self._log("open_focus_error", err=type(exc).__name__)
+                    record_event("open_focus_error", err=type(exc).__name__)
+                    opened = False
+            self._pending_open_focus = not opened
 
     async def _action(self, event):
         if getattr(event, "action_id", None) == STOP_ALARM_ACTION_ID:
@@ -997,12 +1033,12 @@ class NativeAlerts:
         if not self.supported:
             await self.sync_restored_reminder()
             return
-        # A fresh Python session never resumes a previous live timer. Remove
-        # any orphaned phase alarm after process death/reboot.
-        if self._phase_revision == 0:
-            await self.sync_background_phase(revision=0)
-        if self._study_revision == 0:
-            await self._sync_study_notification(0, None)
+        # Remove alarmes/notificações órfãs apenas quando não há sessão ativa sendo retomada.
+        if not getattr(self, "_skip_initial_cleanup", False):
+            if self._phase_revision == 0:
+                await self.sync_background_phase(revision=0)
+            if self._study_revision == 0:
+                await self._sync_study_notification(0, None)
         while True:
             try:
                 await self.sync_restored_reminder()

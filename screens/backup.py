@@ -8,8 +8,6 @@ import flet as ft
 
 from datetime import datetime
 
-from styles import colors
-
 from services.statistics import duration_label
 from services.data_management import RESET_SUCCESS, DELETE_SUCCESS, INCOMPLETE
 
